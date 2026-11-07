@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/TestResults/
+.local/
+.tools/
+.env
+.env.*
+!*.example
+**/appsettings.Local.json
+supabase/.temp/
+supabase/.branches/
+.DS_Store
+*.user

@@ -1,0 +1,111 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Backend: derle",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "backend/YusufErp.slnx",
+        "--nologo",
+        "-flp:LogFile=${workspaceFolder}/.local/backend-build.log;Verbosity=minimal"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": "$msCompile",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "osx": {
+        "command": "/usr/local/share/dotnet/dotnet"
+      }
+    },
+    {
+      "label": "Backend: test et",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "test",
+        "backend/YusufErp.slnx",
+        "--nologo",
+        "--logger",
+        "trx;LogFileName=backend.trx",
+        "--results-directory",
+        ".local/TestResults"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": "$msCompile",
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "osx": {
+        "command": "/usr/local/share/dotnet/dotnet"
+      }
+    },
+    {
+      "label": "Yerel: kurulum durumunu kontrol et",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "scripts/check-local.sh"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Yerel: Supabase CLI hazirla",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "scripts/setup-supabase-cli.sh"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Yerel: Supabase baslat",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "scripts/local-services.sh",
+        "start"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Yerel: Supabase durdur",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "scripts/local-services.sh",
+        "stop"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Backend: dogrula",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "Backend: derle",
+        "Backend: test et"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

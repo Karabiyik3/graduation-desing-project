@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")/.."
+
+if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+    printf 'Docker kurulu ve calisir durumda olmali. Backend B00 icin F5 kullanabilirsin.\n' >&2
+    exit 1
+fi
+if [ ! -x .tools/supabase ]; then
+    printf 'Once VS Code gorevini calistir: Yerel: Supabase CLI hazirla\n' >&2
+    exit 1
+fi
+
+case "${1:-}" in
+    start)
+        network=yusuf-erp-local
+        if docker network inspect "$network" >/dev/null 2>&1; then
+            binding=$(docker network inspect --format '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}' "$network")
+            if [ "$binding" != '127.0.0.1' ]; then
+                printf 'Yerel ag 127.0.0.1 baglantisina ayarli degil; baslatma durduruldu.\n' >&2
+                exit 1
+            fi
+        else
+            docker network create --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null
+        fi
+        # CLI stdout contains local credentials; do not write it to the terminal or a log file.
+        .tools/supabase start --network-id "$network" >/dev/null
+        printf 'Yerel Supabase baslatildi. ERP semasi ve yetkilendirme B01/B02 kapsamindadir.\n'
+        ;;
+    stop)
+        .tools/supabase stop >/dev/null
+        printf 'Yerel Supabase durduruldu; veri silen reset/no-backup islemi uygulanmadi.\n'
+        ;;
+    *) printf 'Kullanim: local-services.sh start|stop\n' >&2; exit 1 ;;
+esac
