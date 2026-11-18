@@ -52,3 +52,42 @@ Gerekirse API klasöründe, Git'in dışladığı `appsettings.Local.json` oluş
 ASP.NET Core/OpenAPI paketleri bu bilgisayardaki 10.0.8 runtime ile eşleştirilmiştir; bağımlılık kilit dosyaları sürümleri kaydeder. EF Core/Npgsql bu adımda eklenmedi.
 
 Resmi başvurular: [ASP.NET Core OpenAPI](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/openapi/aspnetcore-openapi?view=aspnetcore-10.0), [VS Code C# çalıştırma ayarları](https://code.visualstudio.com/docs/csharp/debugger-settings), [Supabase yerel geliştirme](https://supabase.com/docs/guides/local-development), [Supabase CLI v3.0.0](https://github.com/supabase/cli/releases/tag/v3.0.0).
+
+## Arda - Frontend
+
+`frontend/` klasörü Arda'nın sorumluluğundaki web istemcisidir. React 19, TypeScript, Vite ve Tailwind CSS 4 kullanır.
+
+### Çalıştırma
+
+```bash
+cd frontend
+cp .env.example .env.local
+npm install
+npm run dev
+```
+
+Uygulama <http://localhost:3000> adresinde açılır. Üretim derlemesini ve tip kontrolünü `npm run build` çalıştırır.
+
+### Çalışma modları
+
+`VITE_DATA_MODE` değeri `frontend/.env.local` içinde ayarlanır. Gerçek anahtarlar bu dosyada kalır ve Git'e eklenmez.
+
+| Mod | Davranış |
+| --- | --- |
+| `demo` (varsayılan) | Backend veya Supabase gerektirmez. Girişte **Demo** seçilir ve dokuz rolden biriyle devam edilir. Tüm veriler sentetiktir, sayfa yenilenince sıfırlanır. |
+| `live` | Supabase ile e-posta ve şifreyle giriş yapar. ERP API uçları hazır olana kadar iş ekranları açılmaz, Demo butonu gösterilmez. `/api` istekleri `127.0.0.1:5080` adresine yönlendirilir. |
+
+### Durum
+
+- Ekranlar demo modunda sentetik veriyle çalışır, henüz gerçek ERP API'sine bağlı değildir.
+- Demo modunda **Giriş Yap** kimseyi içeri almaz, kimlik doğrulamanın bağlı olmadığını bildirir.
+- Canlı mod gerçek bir Supabase bağlantısıyla henüz doğrulanmadı. Kullanıcı adıyla giriş için backend desteği gerekir.
+- Backend girişi bağlanırken değiştirilecek yer `frontend/src/pages/login.tsx` içindeki `authenticate` fonksiyonudur.
+
+### Kod düzeni
+
+- `frontend/src/pages`: ekranlar.
+- `frontend/src/components`: uygulama yerleşimi ve ortak arayüz bileşenleri.
+- `frontend/src/data`: roller, izinler, sentetik veri ve demo veri deposu.
+- `frontend/src/hooks/use-auth.tsx`: demo ve canlı oturum yönetimi.
+- `frontend/src/lib`: API istemcisi, Supabase bağlantısı, menü ve yardımcılar.
