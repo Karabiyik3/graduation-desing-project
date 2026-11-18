@@ -15,12 +15,12 @@
         "cwd": "${workspaceFolder}"
       },
       "problemMatcher": "$msCompile",
+      "osx": {
+        "command": "/usr/local/share/dotnet/dotnet"
+      },
       "group": {
         "kind": "build",
         "isDefault": true
-      },
-      "osx": {
-        "command": "/usr/local/share/dotnet/dotnet"
       }
     },
     {
@@ -34,7 +34,9 @@
         "--logger",
         "trx;LogFileName=backend.trx",
         "--results-directory",
-        ".local/TestResults"
+        ".local/TestResults",
+        "--filter",
+        "Category!=PostgreSQL"
       ],
       "options": {
         "cwd": "${workspaceFolder}"
@@ -104,6 +106,241 @@
       "dependsOn": [
         "Backend: derle",
         "Backend: test et"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Veritabani: migration olustur",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "scripts/prepare-migration.sh"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Veritabani: yerel ayarlari hazirla",
+      "type": "process",
+      "command": "python3",
+      "args": [
+        "scripts/configure-local.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Veritabani: migration uygula",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "run",
+        "--project",
+        "${workspaceFolder}/backend/src/YusufErp.Api",
+        "--no-launch-profile",
+        "--",
+        "--migrate"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}/backend/src/YusufErp.Api",
+        "env": {
+          "ASPNETCORE_ENVIRONMENT": "Development"
+        }
+      },
+      "problemMatcher": "$msCompile",
+      "osx": {
+        "command": "/usr/local/share/dotnet/dotnet"
+      }
+    },
+    {
+      "label": "Veritabani: sentetik demo hazirla",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "run",
+        "--project",
+        "${workspaceFolder}/backend/src/YusufErp.Api",
+        "--no-launch-profile",
+        "--",
+        "--seed-demo"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}/backend/src/YusufErp.Api",
+        "env": {
+          "ASPNETCORE_ENVIRONMENT": "Development"
+        }
+      },
+      "problemMatcher": "$msCompile",
+      "osx": {
+        "command": "/usr/local/share/dotnet/dotnet"
+      }
+    },
+    {
+      "label": "Veritabani: tutarliligi kontrol et",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "run",
+        "--project",
+        "${workspaceFolder}/backend/src/YusufErp.Api",
+        "--no-launch-profile",
+        "--",
+        "--integrity"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}/backend/src/YusufErp.Api",
+        "env": {
+          "ASPNETCORE_ENVIRONMENT": "Development"
+        }
+      },
+      "problemMatcher": "$msCompile",
+      "osx": {
+        "command": "/usr/local/share/dotnet/dotnet"
+      }
+    },
+    {
+      "label": "Yerel: Docker Desktop kur",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "scripts/install-docker-mac.sh"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Yerel: ilk kurulum",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "Yerel: Supabase CLI hazirla",
+        "Yerel: Supabase baslat",
+        "Veritabani: yerel ayarlari hazirla",
+        "Veritabani: migration uygula",
+        "Veritabani: sentetik demo hazirla",
+        "Veritabani: tutarliligi kontrol et"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Backend: PostgreSQL entegrasyon testleri",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "test",
+        "backend/YusufErp.slnx",
+        "--nologo",
+        "--filter",
+        "Category=PostgreSQL",
+        "--logger",
+        "trx;LogFileName=postgresql.trx",
+        "--results-directory",
+        ".local/TestResults"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "YUSUF_ERP_POSTGRES_TESTS": "1"
+        }
+      },
+      "problemMatcher": "$msCompile",
+      "osx": {
+        "command": "/usr/local/share/dotnet/dotnet"
+      }
+    },
+    {
+      "label": "Veritabani: yerel yedek al",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "scripts/backup-local.sh",
+        "backup"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Veritabani: yedegi ayri veritabaninda dogrula",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "scripts/backup-local.sh",
+        "restore-check"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Yerel: erisim sinirini kontrol et",
+      "type": "process",
+      "command": "python3",
+      "args": [
+        "scripts/check-local-bindings.py",
+        "--allow-stopped"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Backend: yerel Auth dogrula",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "run",
+        "--project",
+        "${workspaceFolder}/backend/src/YusufErp.Api",
+        "--no-build",
+        "--no-launch-profile",
+        "--",
+        "--smoke-auth"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}/backend/src/YusufErp.Api",
+        "env": {
+          "ASPNETCORE_ENVIRONMENT": "Development"
+        }
+      },
+      "osx": {
+        "command": "/usr/local/share/dotnet/dotnet"
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Veritabani: sema ve demo hazirla",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "Veritabani: migration uygula",
+        "Veritabani: sentetik demo hazirla",
+        "Veritabani: tutarliligi kontrol et"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Backend: yerelde baslat",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "Yerel: Supabase baslat",
+        "Backend: dogrula"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Veritabani: yedek ve geri yukleme kontrolu",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "Veritabani: yerel yedek al",
+        "Veritabani: yedegi ayri veritabaninda dogrula"
       ],
       "problemMatcher": []
     },

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -eu
+cd "$(dirname "$0")/.."
+. scripts/local-env.sh
 
 missing=0
 if command -v dotnet >/dev/null 2>&1; then

@@ -2,19 +2,26 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Yusuf ERP - Backend (B00)",
+      "name": "Yusuf ERP - Backend",
       "type": "coreclr",
       "request": "launch",
-      "preLaunchTask": "Backend: dogrula",
+      "preLaunchTask": "Backend: yerelde baslat",
       "program": "${workspaceFolder}/backend/src/YusufErp.Api/bin/Debug/net10.0/YusufErp.Api.dll",
       "cwd": "${workspaceFolder}/backend/src/YusufErp.Api",
-      "console": "integratedTerminal",
-      "internalConsoleOptions": "neverOpen",
+      "console": "internalConsole",
+      "internalConsoleOptions": "openOnSessionStart",
+      "checkForDevCert": false,
       "stopAtEntry": false,
+      "serverReadyAction": {
+        "action": "openExternally",
+        "pattern": "\\bNow listening on:\\s+(https?://\\S+)",
+        "uriFormat": "%s/swagger"
+      },
       "env": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "ASPNETCORE_URLS": "http://127.0.0.1:5080"
-      }
+      },
+      "justMyCode": false
     }
   ]
 }

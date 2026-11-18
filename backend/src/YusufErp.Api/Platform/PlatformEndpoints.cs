@@ -13,15 +13,10 @@ public static class PlatformEndpoints
             .WithTags("Platform")
             .WithSummary("Checks the API process only; does not assert ERP readiness.");
 
-        endpoints.MapGet("/health/ready", () => Results.Problem(
-                statusCode: StatusCodes.Status503ServiceUnavailable,
-                title: "ERP prerequisites are not ready.",
-                detail: "Database schema verification and authentication are pending B01/B02. " +
-                        "Only the B00 API foundation is available.",
-                extensions: new Dictionary<string, object?> { ["code"] = "erp_not_initialized" }))
+        endpoints.MapGet("/health/ready", (ErpReadiness readiness, CancellationToken ct) => readiness.CheckAsync(ct))
             .WithName("GetReadiness")
             .WithTags("Platform")
-            .WithSummary("Returns unavailable until database and access prerequisites are implemented.")
+            .WithSummary("Checks the configured schema, runtime account and local Auth service.")
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         return endpoints;

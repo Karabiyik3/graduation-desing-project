@@ -1,57 +1,49 @@
 # Graduation Design Project - Yusuf Backend
 
-Yusuf'un S02-S08 ve S10 backend/veritabanı çalışma alanı. Tek ASP.NET Core host kullanılır. Uygulama VS Code içinden yerelde çalıştırılır. Uzak depo: [Karabiyik3/graduation-desing-project](https://github.com/Karabiyik3/graduation-desing-project).
+Yusuf'un S02–S08 ve S10 backend/veritabanı çalışma alanı. ASP.NET Core, EF Core/Npgsql ve yerel Supabase kullanılır. Proje yalnızca VS Code'dan çalıştırılır. Arda'nın frontend'i ve Cem'in S09/AI uygulaması bu çalışmanın dışındadır.
 
-Bu ilk değişiklik **B00 başlangıç aşamasını tamamlar**: solution derlendi, 16/16 test geçti ve VS Code F5 ile API yerel adreste başlatıldı. ERP iş modülleri, veritabanı tabloları ve giriş doğrulaması henüz uygulanmadı. Arda'nın frontend'i ve Cem'in S09/AI modülü bu çalışmanın dışında.
+Depo: [Karabiyik3/graduation-desing-project](https://github.com/Karabiyik3/graduation-desing-project). Gerçek doğrulama sonuçları ve kalan bağımlılıklar: [çalışma durumu](docs/PROGRESS.md).
 
-## VS Code'da başlatma
+## İlk kurulum
 
 1. VS Code'da **File > Open Workspace from File** ile `YusufErp.code-workspace` dosyasını aç.
-2. Soldaki **Run and Debug** bölümüne gir.
-3. **Yusuf ERP - Backend (B00)** seçiliyken yeşil **Start Debugging** düğmesine bas; F5 de aynı işi yapar.
-4. Backend önce derlenir ve başlangıç testleri çalışır; testler başarılıysa VS Code'un altındaki terminalde `http://127.0.0.1:5080` adresinde çalışır. Durdurmak için debug araç çubuğundaki kırmızı kareyi kullan.
+2. Docker Desktop açık olmalı. Mac'te **Settings > Resources > Network > Port binding behavior** ayarı **Localhost by default** olmalıdır. Başlatma görevi dış ağa açık bağlantı görürse servisleri veri silmeden durdurur.
+3. **Terminal > Run Task… > Yerel: ilk kurulum** seç. Yerel Supabase, özel ayarlar, ERP migration'ı ve sentetik demo hesapları hazırlanır. Mevcut iş verisi resetlenmez.
+4. **Run and Debug > Yusuf ERP - Backend** seçip **F5**'e bas. Yerel servis, derleme ve başlangıç/güvenlik testlerinden sonra Swagger açılır.
 
-Bu aşamada bir web ekranı yoktur; kök adresin 404 dönmesi normaldir. `GET /health/live` API sürecini kontrol eder. `GET /health/ready` B01/B02 tamamlanana kadar bilerek 503 döner. Geliştirme ortamındaki `GET /openapi/v1.json` mevcut API sözleşmesini verir.
+Yeni bir bilgisayarda .NET 10 SDK, C# Dev Kit, Docker Desktop ve Python 3 gerekir. macOS için **Yerel: Docker Desktop kur** görevi resmî uygulamayı hazırlar; ilk açılış ve lisans ekranını kullanıcı tamamlar.
 
-.NET **10.0.300** SDK ve Microsoft C# Dev Kit gerekir; bunlar bu bilgisayarda mevcut. VS Code eklenti tavsiyesi proje içinde kayıtlıdır. Mac'teki derleme görevinde kurulu SDK'nın standart yolu kullanılır.
+## Swagger ile deneme
 
-## Test ve yerel servis görevleri
+Adres: **http://127.0.0.1:5080/swagger**.
 
-VS Code'da **Terminal > Run Task** menüsünden seç:
+1. `.local/demo-accounts.json` içinden deneyeceğin rolün sentetik hesabını bul. Bu özel dosya Git'e eklenmez.
+2. **Identity > POST /api/development/token > Try it out** ile `email` ve `password` gönder.
+3. Dönen `accessToken` değerini üstteki **Authorize** alanına yapıştır.
+4. **GET /api/v1/me** ile rolünü kontrol et; sonra ilgili işleme **Try it out > Execute** ile istek gönder.
+
+Her yeni yazma işleminde yeni `requestId` UUID'si kullan. Ağ hatası nedeniyle aynı isteği tekrar gönderirken kimliği koru. Düzenlemelerde son `version` değerini `expectedVersion` olarak gönder. Swagger ve yerel giriş yardımcısı yalnızca Development ortamında açıktır. Ayrıntılı akışlar: [backend kullanımı](docs/BACKEND-WORKFLOWS.md).
+
+`/health/live` API sürecini, `/health/ready` şemayı, sınırlı uygulama hesabını ve yerel Auth erişimini kontrol eder. Eksik bağımlılıkta readiness `503` döner. Bu bilgisayarda 16 Kasım doğrulamasında readiness `200`, 65 backend testi ve dokuz gerçek yerel Auth rolü başarılıydı.
+
+Normal ERP işlemleri hazırdır. Cem'in S09 öneri/onay sözleşmesini bekleyen iki AI yazması kapalıdır; ayrıntılar çalışma durumu belgesindedir.
+
+## VS Code görevleri
 
 | Görev | İşlev |
 |---|---|
-| Backend: dogrula | Derleme ve testleri sırayla çalıştırır; F5 bu görevi kullanır |
-| Backend: derle | Solution'ı derler |
-| Backend: test et | API başlangıç/hata sözleşmesi ve sayfalama testlerini çalıştırır |
-| Yerel: kurulum durumunu kontrol et | .NET, Docker ve Supabase CLI durumunu denetler |
-| Yerel: Supabase CLI hazirla | Sabitlenmiş CLI'yi resmi GitHub sürümünden indirir ve SHA-256 doğrular |
-| Yerel: Supabase baslat | Docker hazırsa yalnızca bilgisayardan erişilen yerel servisleri başlatır |
-| Yerel: Supabase durdur | Veri silen reset kullanmadan servisleri durdurur |
+| Yerel: ilk kurulum | Servis, ayar, migration ve açık sentetik seed |
+| Backend: dogrula | Derleme ve veritabanından bağımsız testler |
+| Backend: PostgreSQL entegrasyon testleri | Ayrı geçici veritabanlarında gerçek işlem/erişim/çakışma testleri |
+| Backend: yerel Auth dogrula | F5 ile çalışan gerçek API'de dokuz sentetik rolün Supabase girişi |
+| Veritabani: tutarliligi kontrol et | Stok, muhasebe, ödeme ve enerji bütünlüğü |
+| Veritabani: yerel yedek al | Özel yerel PostgreSQL yedeği |
+| Veritabani: yedegi ayri veritabaninda dogrula | Çalışma verisine dokunmadan ayrı geri yükleme kontrolü |
+| Yerel: Supabase durdur | Verileri koruyarak yardımcı servisleri durdurma |
 
-İlk paket/CLI/konteyner indirmelerinde internet gerekir. Paketler ve imajlar hazırlandıktan sonra bulut hesabına veya yayına ihtiyaç yoktur. Docker motoru arka planda çalışır; proje görevleri VS Code'dan yönetilir. Docker henüz kurulu değil. B00 backend'i Docker'dan bağımsız çalışabilir; Supabase görevleri Docker kurulmadan başarılı sayılmaz.
+API'yi VS Code'daki kırmızı debug karesiyle durdur. Docker arka planda çalışır; bulut yayını veya bulut Supabase hesabı gerekmez. İlk paket/imaj indirmelerinde internet gerekir.
 
-Supabase yalnızca yerel PostgreSQL ve yönetilen Auth altyapısı için hazırlanır. Data API, Studio, Storage, Realtime, Analytics ve Edge Runtime kapalıdır. Başlangıçta hesap veya örnek veri üretilmez. ERP migration'ları B01'de EF Core/Npgsql ile eklenecektir. Bu yapılandırma, ERP veritabanı entegrasyonunun tamamlandığı anlamına gelmez.
-
-## Kod düzeni ve çalışma durumu
-
-- `backend/src/YusufErp.Api`: tek HTTP host, yapılandırma ve ortak API altyapısı.
-- `backend/src/YusufErp.Contracts`: framework/ORM'den bağımsız ortak DTO'lar.
-- `backend/modules`: Yusuf'a ait modüllerin sorumluluk sınırları; iş servisleri sonraki B adımlarında eklenecek.
-- `backend/tests`: backend doğrulamaları.
-- `supabase`: yerel servis ayarları; gerçek parola/anahtar içermez.
-- `docs/API-CONVENTIONS.md`: hata, tarih ve liste sözleşmeleri.
-- `docs/PROGRESS.md`: doğrulanan işler ve kalan bağımlılıklar.
-
-Çalışmaya devam ederken önce `AGENTS.md` okunur. Referans RAD/SDD dosyaları bu repoya kopyalanmadı; orijinal belgeler değiştirilmedi. Kaynak konumları ve sürümleri ilerleme belgesinde belirtilir.
-
-## Yerel ayarlar
-
-Gerekirse API klasöründe, Git'in dışladığı `appsettings.Local.json` oluştur. B00'da zorunlu tek uygulama ayarı `Api:ServiceName` değeridir ve örnek `appsettings.json` içinde vardır. Boş veya 80 karakterden uzun değer başlangıcı durdurur. Ortam değişkeni `Api__ServiceName` de kullanılabilir. Veritabanı/Auth bağlantı bilgileri B01/B02'de doğrulanacaktır; bugün bağlanıyormuş gibi örnek secret eklenmedi.
-
-ASP.NET Core/OpenAPI paketleri bu bilgisayardaki 10.0.8 runtime ile eşleştirilmiştir; bağımlılık kilit dosyaları sürümleri kaydeder. EF Core/Npgsql bu adımda eklenmedi.
-
-Resmi başvurular: [ASP.NET Core OpenAPI](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/openapi/aspnetcore-openapi?view=aspnetcore-10.0), [VS Code C# çalıştırma ayarları](https://code.visualstudio.com/docs/csharp/debugger-settings), [Supabase yerel geliştirme](https://supabase.com/docs/guides/local-development), [Supabase CLI v3.0.0](https://github.com/supabase/cli/releases/tag/v3.0.0).
+Yerel anahtarlar ve yönetim bağlantısı Git dışındadır. API, `erp_runtime` hesabını kullanır. Migration ve seed normal F5 açılışında uygulanmaz. Ayrıntılar: [yerel veritabanı](docs/LOCAL-DATABASE.md). Cem'e sunulan sınır: [S09 entegrasyonu](docs/AI-INTEGRATION.md).
 
 ## Arda - Frontend
 

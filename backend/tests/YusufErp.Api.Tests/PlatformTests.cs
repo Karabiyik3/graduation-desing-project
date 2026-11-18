@@ -111,6 +111,44 @@ public sealed class PlatformTests
         Assert.Contains("Api:ServiceName is required", error.Message);
     }
 
+    [Fact]
+    public async Task Cors_allows_only_the_explicitly_configured_frontend_origin()
+    {
+        await using var factory = CreateFactory().WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Api:AllowedOrigins:0"] = "http://127.0.0.1:3001" })));
+        using var client = factory.CreateClient();
+        foreach (var allowed in new[] { true, false })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Options, "/api/v1/products");
+            request.Headers.Add("Origin", allowed ? "http://127.0.0.1:3001" : "https://untrusted.example.invalid");
+            request.Headers.Add("Access-Control-Request-Method", "GET");
+            request.Headers.Add("Access-Control-Request-Headers", "authorization");
+            using var response = await client.SendAsync(request);
+            Assert.Equal(allowed, response.Headers.Contains("Access-Control-Allow-Origin"));
+            Assert.False(response.Headers.Contains("Access-Control-Allow-Credentials"));
+        }
+    }
+
+    [Theory]
+    [InlineData("Development", "/swagger", HttpStatusCode.OK)]
+    [InlineData("Development", "/swagger/swagger-ui-bundle.js", HttpStatusCode.OK)]
+    [InlineData("Production", "/swagger", HttpStatusCode.NotFound)]
+    [InlineData("Production", "/swagger/swagger-ui-bundle.js", HttpStatusCode.NotFound)]
+    public async Task Swagger_ui_and_bundled_assets_are_only_available_in_development(
+        string environment, string path, HttpStatusCode expected)
+    {
+        await using var factory = CreateFactory(environment);
+        using var client = factory.CreateClient();
+        using var response = await client.GetAsync(path);
+        Assert.Equal(expected, response.StatusCode);
+
+        if (environment == "Development" && path == "/swagger")
+        {
+            Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+            Assert.Contains("Yusuf ERP API", await response.Content.ReadAsStringAsync());
+        }
+    }
+
     [Theory]
     [InlineData("/__test/unexpected", HttpStatusCode.InternalServerError, "unexpected_error")]
     [InlineData("/__test/malformed", HttpStatusCode.BadRequest, "invalid_request")]
@@ -132,7 +170,7 @@ public sealed class PlatformTests
     }
 
     private static WebApplicationFactory<Program> CreateFactory(string environment = "Development") =>
-        new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment(environment));
+        new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseEnvironment(environment).ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?> { ["Erp:Enabled"] = "false" })));
 
     private static async Task<JsonElement> ReadJson(HttpResponseMessage response)
     {

@@ -1,0 +1,256 @@
+using Microsoft.EntityFrameworkCore;
+using YusufErp.Api.Domain;
+using YusufErp.Api.Identity;
+using YusufErp.Api.Modules;
+using YusufErp.Api.Persistence;
+using YusufErp.Contracts.Erp;
+
+namespace YusufErp.Api.Platform;
+
+public sealed record RequiredCapabilities(string[] AnyOf);
+
+public static class ErpEndpoints
+{
+    private static T Service<T>(HttpContext context) where T : notnull => context.RequestServices.GetRequiredService<T>();
+    private static Guid Id(HttpContext context) => Guid.Parse((string)context.Request.RouteValues["id"]!);
+    private static ActorDto Actor(HttpContext context) => (ActorDto)context.Items[typeof(ActorDto)]!;
+    private static RouteHandlerBuilder Needs(this RouteHandlerBuilder endpoint, params string[] anyOf) => endpoint.WithMetadata(new RequiredCapabilities(anyOf));
+
+    private static RouteHandlerBuilder Command<TIn, TOut>(RouteGroupBuilder group, string path, string operation, string[] capabilities,
+        Func<Command<TIn>, ActorDto, HttpContext, CancellationToken, Task<TOut>> handler, string method = "POST") =>
+        group.MapMethods(path, [method], (Command<TIn> command, HttpContext context, CommandExecutor executor, CancellationToken ct) =>
+            executor.RunAsync(operation, command, capabilities, actor => handler(command, actor, context, ct), ct,
+                context.Request.RouteValues["id"]?.ToString(), actor => AuthorizeInput(command.Data, actor, context.Request.RouteValues.ContainsKey("id"))))
+            .Needs(capabilities).WithName(operation).ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422).ProducesProblem(503);
+
+    public static void MapErpEndpoints(this WebApplication app)
+    {
+        var api = app.MapGroup("/api/v1").RequireAuthorization().AddEndpointFilter(async (invocation, next) =>
+        {
+            var context = invocation.HttpContext;
+            var permissions = context.GetEndpoint()?.Metadata.GetMetadata<RequiredCapabilities>()?.AnyOf ?? [];
+            context.Items[typeof(ActorDto)] = await Service<ActorAccess>(context).RequireAsync(context.RequestAborted, permissions);
+            return await next(invocation);
+        });
+        var identity = api.MapGroup("").WithTags("Identity");
+        identity.MapGet("/me", (HttpContext context) => Actor(context)).WithName("ResolveActor");
+        identity.MapGet("/users", (ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            report.PageAsync(db.Set<AppUser>().OrderBy(x => x.DisplayName).ThenBy(x => x.Id).Select(x => new { x.Id, x.DisplayName, x.Active, x.Version }), page, pageSize, ct)).Needs(Capabilities.Users);
+        identity.MapGet("/roles", (ErpDbContext db, CancellationToken ct) => db.Set<Role>().OrderBy(x => x.Name).Select(x => new { x.Id, x.Name }).ToArrayAsync(ct)).Needs(Capabilities.Users);
+        identity.MapPost("/users", async (Command<UserInput> command, IdentityService service, CommandExecutor executor, CancellationToken ct) =>
+        {
+            Rules.Require(command.Data is not null, "invalid_command", "A command data object is required.");
+            // Verify managed identity before opening the business transaction; permission is checked again inside it.
+            await service.VerifySubjectAsync(command.Data!.AuthSubject, ct);
+            return await executor.RunAsync("ProvisionAccount", command, [Capabilities.Users], _ => service.ProvisionAsync(command.Data, ct), ct);
+        }).Needs(Capabilities.Users).WithName("ProvisionAccount");
+        Command<RolesInput, EntityResult>(identity, "/users/{id:guid}/roles", "ChangeRoles", [Capabilities.Users],
+            (c, _, h, ct) => Service<IdentityService>(h).RolesAsync(Id(h), c.Data, ct), "PUT");
+
+        var inventory = api.MapGroup("").WithTags("Inventory");
+        Command<ProductInput, EntityResult>(inventory, "/products", "SaveProduct", [Capabilities.Master], (c, _, h, ct) => Service<ReferenceService>(h).ProductAsync(c.Data, ct));
+        Command<ProductInput, EntityResult>(inventory, "/products/{id:guid}", "UpdateProduct", [Capabilities.Master], (c, _, h, ct) => Service<ReferenceService>(h).ProductAsync(c.Data with { Id = Id(h) }, ct), "PUT");
+        Command<WarehouseInput, EntityResult>(inventory, "/warehouses", "SaveWarehouse", [Capabilities.Master], (c, _, h, ct) => Service<ReferenceService>(h).WarehouseAsync(c.Data, ct));
+        Command<WarehouseInput, EntityResult>(inventory, "/warehouses/{id:guid}", "UpdateWarehouse", [Capabilities.Master], (c, _, h, ct) => Service<ReferenceService>(h).WarehouseAsync(c.Data with { Id = Id(h) }, ct), "PUT");
+        inventory.MapGet("/products", (ErpDbContext db, ReportService report, string? search, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            report.PageAsync(db.Set<Product>().Where(x => search == null || x.Code.Contains(search) || x.Name.Contains(search)).OrderBy(x => x.Code)
+                .Select(x => new ProductDto(x.Id, x.Code, x.Name, x.Unit, x.ReorderLevel, x.Active, x.Version)), page, pageSize, ct)).Needs(Capabilities.Master, Capabilities.StockRead);
+        inventory.MapGet("/warehouses", (ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            report.PageAsync(db.Set<Warehouse>().OrderBy(x => x.Code).Select(x => new WarehouseDto(x.Id, x.Code, x.Name, x.Active, x.Version)), page, pageSize, ct)).Needs(Capabilities.Master, Capabilities.StockRead);
+        inventory.MapGet("/inventory", (ReportService report, Guid? productId, Guid? warehouseId, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            report.PageAsync(report.Inventory(productId, warehouseId), page, pageSize, ct)).Needs(Capabilities.StockRead);
+        Command<MovementInput, MovementResult>(inventory, "/stock-movements", "ApplyMovement", [Capabilities.StockMove], (c, _, h, ct) => Service<InventoryService>(h).ManualAsync(c.Data, c.RequestId, ct));
+        Command<ReversalInput, MovementResult>(inventory, "/stock-movements/{id:guid}/reversal", "ReverseMovement", [Capabilities.StockMove], (c, _, h, ct) => Service<InventoryService>(h).ReverseAsync(Id(h), c.Data, c.RequestId, ct));
+        inventory.MapGet("/stock-movements", (ErpDbContext db, ReportService report, Guid? productId, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            report.PageAsync(db.Set<StockLine>().Where(x => !productId.HasValue || x.ProductId == productId).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
+                .Select(x => new { x.Id, x.MovementId, x.ProductId, x.WarehouseId, x.SignedQuantity, x.SignedValue, x.CreatedAt }), page, pageSize, ct)).Needs(Capabilities.StockRead);
+
+        var commerce = api.MapGroup("").WithTags("Commerce");
+        Command<PartnerInput, EntityResult>(commerce, "/partners", "SavePartner", [Capabilities.Sales, Capabilities.Purchase], SavePartner);
+        Command<PartnerInput, EntityResult>(commerce, "/partners/{id:guid}", "UpdatePartner", [Capabilities.Sales, Capabilities.Purchase], (c, a, h, ct) => SavePartner(c with { Data = c.Data with { Id = Id(h) } }, a, h, ct), "PUT");
+        Command<OrderInput, OrderDto>(commerce, "/orders", "SaveOrder", [Capabilities.Sales, Capabilities.Purchase, Capabilities.PurchaseDraft], SaveOrder);
+        Command<OrderInput, OrderDto>(commerce, "/orders/{id:guid}", "UpdateOrder", [Capabilities.Sales, Capabilities.Purchase], (c, a, h, ct) => SaveOrder(c with { Data = c.Data with { Id = Id(h) } }, a, h, ct), "PUT");
+        Command<VersionInput, OrderDto>(commerce, "/purchase-orders/{id:guid}/submit", "SubmitPurchase", [Capabilities.Purchase], (c, _, h, ct) => Service<CommerceService>(h).SubmitAsync(Id(h), c.Data, ct));
+        Command<DecisionInput, OrderDto>(commerce, "/purchase-orders/{id:guid}/decision", "DecidePurchase", [Capabilities.Approve], (c, a, h, ct) => Service<CommerceService>(h).DecideAsync(Id(h), c.Data, a.Id, ct));
+        Command<FulfilmentInput, FulfilmentResult>(commerce, "/sales-orders/{id:guid}/deliveries", "Deliver", [Capabilities.Deliver], (c, _, h, ct) => Service<CommerceService>(h).FulfilAsync(Id(h), c.Data, c.RequestId, false, ct));
+        Command<FulfilmentInput, FulfilmentResult>(commerce, "/purchase-orders/{id:guid}/receipts", "Receive", [Capabilities.Receive], (c, _, h, ct) => Service<CommerceService>(h).FulfilAsync(Id(h), c.Data, c.RequestId, true, ct));
+        commerce.MapGet("/partners", (HttpContext h, ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+        {
+            var permissions = Actor(h).Permissions;
+            return report.PageAsync(db.Set<Partner>().Where(x => x.Kind == "Customer" ? permissions.Contains(Capabilities.Sales) : permissions.Contains(Capabilities.Purchase) || permissions.Contains(Capabilities.PurchaseDraft)).OrderBy(x => x.Code)
+                .Select(x => new PartnerDto(x.Id, x.Kind, x.Code, x.Name, x.Active, x.Version)), page, pageSize, ct);
+        }).Needs(Capabilities.Sales, Capabilities.Purchase, Capabilities.PurchaseDraft);
+        commerce.MapGet("/orders", (HttpContext h, ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+        {
+            var permissions = Actor(h).Permissions;
+            return report.PageAsync(db.Set<OrderRecord>().Where(x => permissions.Contains(Capabilities.CommercialSummary) || (x.Kind == "Sales" ? permissions.Contains(Capabilities.Sales) : permissions.Contains(Capabilities.Purchase)))
+                .OrderBy(x => x.Number).Select(x => new OrderDto(x.Id, x.Number, x.Kind, x.PartnerId, x.Status, x.Net, x.Tax, x.Version)), page, pageSize, ct);
+        }).Needs(Capabilities.Sales, Capabilities.Purchase, Capabilities.CommercialSummary);
+        commerce.MapGet("/orders/{id:guid}", async (Guid id, HttpContext h, ErpDbContext db, ReportService report, CancellationToken ct) =>
+        {
+            var kind = Rules.Found(await db.Set<OrderRecord>().FindAsync([id], ct)).Kind;
+            Rules.Require(Actor(h).Permissions.Contains(kind == "Sales" ? Capabilities.Sales : Capabilities.Purchase), "permission_denied", "Order detail is not permitted.", 403);
+            return await report.OrderAsync(id, ct);
+        }).Needs(Capabilities.Sales, Capabilities.Purchase);
+        commerce.MapGet("/fulfilment/orders", (HttpContext h, ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+        {
+            var permissions = Actor(h).Permissions;
+            return report.PageAsync(db.Set<OrderRecord>().Where(x => x.Kind == "Sales" ? permissions.Contains(Capabilities.Deliver) : permissions.Contains(Capabilities.Receive)).OrderBy(x => x.Number)
+                .Select(x => new { x.Id, x.Number, x.Kind, x.Status, x.Version }), page, pageSize, ct);
+        }).Needs(Capabilities.Deliver, Capabilities.Receive);
+        commerce.MapGet("/fulfilment/orders/{id:guid}", async (Guid id, HttpContext h, ErpDbContext db, CancellationToken ct) =>
+        {
+            var order = Rules.Found(await db.Set<OrderRecord>().FindAsync([id], ct));
+            Rules.Require(Actor(h).Permissions.Contains(order.Kind == "Sales" ? Capabilities.Deliver : Capabilities.Receive), "permission_denied", "Fulfilment is not permitted.", 403);
+            var lines = await db.Set<OrderLine>().Where(x => x.OrderId == id).Select(x => new { x.Id, x.ProductId, x.Quantity,
+                Fulfilled = order.Kind == "Sales" ? db.Set<DeliveryLine>().Where(y => y.OrderLineId == x.Id).Sum(y => y.Quantity) : db.Set<ReceiptLine>().Where(y => y.OrderLineId == x.Id).Sum(y => y.Quantity) }).ToArrayAsync(ct);
+            return new { order.Id, order.Number, order.Kind, order.Status, order.Version, lines };
+        }).Needs(Capabilities.Deliver, Capabilities.Receive);
+
+        var finance = api.MapGroup("").WithTags("Finance");
+        Command<JournalInput, EntityResult>(finance, "/journals", "PostJournal", [Capabilities.Finance], (c, _, h, ct) => Service<FinanceService>(h).ManualAsync(c.Data, c.RequestId, ct));
+        Command<ReversalInput, EntityResult>(finance, "/journals/{id:guid}/reversal", "ReverseJournal", [Capabilities.Finance], (c, _, h, ct) => Service<FinanceService>(h).ReverseAsync(Id(h), c.Data, c.RequestId, ct));
+        Command<InvoiceInput, InvoiceResult>(finance, "/invoices", "PostInvoice", [Capabilities.Finance], (c, _, h, ct) => Service<FinanceService>(h).InvoiceAsync(c.Data, c.RequestId, ct));
+        Command<PaymentInput, PaymentResult>(finance, "/payments", "AllocatePayment", [Capabilities.Finance], (c, _, h, ct) => Service<FinanceService>(h).PaymentAsync(c.Data, c.RequestId, ct));
+        finance.MapGet("/accounts", (ErpDbContext db, CancellationToken ct) => db.Set<Account>().Where(x => x.Active).OrderBy(x => x.Code).Select(x => new AccountDto(x.Id, x.Code, x.Name, x.Kind)).ToArrayAsync(ct)).Needs(Capabilities.Finance, Capabilities.FinanceRead);
+        finance.MapGet("/finance/sources", (ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            report.PageAsync(db.Set<OrderRecord>().Where(x => x.Status == "Approved" || x.Status == "Confirmed" || x.Status == "Fulfilled").OrderBy(x => x.Number)
+                .Select(x => new { x.Id, x.Number, x.Kind, x.PartnerId, x.Status, x.Version }), page, pageSize, ct)).Needs(Capabilities.Finance);
+        finance.MapGet("/finance/sources/{id:guid}", async (Guid id, ErpDbContext db, ReportService report, CancellationToken ct) =>
+        {
+            var order = await report.OrderAsync(id, ct);
+            Rules.Require(order.Order.Status is "Approved" or "Confirmed" or "Fulfilled", "invalid_invoice_source", "The source is not eligible.", 409);
+            var receipts = await db.Set<Receipt>().Where(x => x.OrderId == id).Select(x => new { x.Id, x.OrderId, x.MovementId, x.JournalId,
+                Lines = db.Set<ReceiptLine>().Where(line => line.ReceiptId == x.Id).Select(line => new { line.OrderLineId, line.Quantity, line.UnitCost }).ToArray() }).ToArrayAsync(ct);
+            var invoiced = await (from line in db.Set<InvoiceLine>() join invoice in db.Set<Invoice>() on line.InvoiceId equals invoice.Id
+                where invoice.OrderId == id group line by new { line.ProductId, invoice.ReceiptId } into g
+                select new { g.Key.ProductId, g.Key.ReceiptId, Quantity = g.Sum(x => x.Quantity), Net = g.Sum(x => x.Net), Tax = g.Sum(x => x.Tax) }).ToArrayAsync(ct);
+            return new { order, receipts, invoiced };
+        }).Needs(Capabilities.Finance);
+        finance.MapGet("/invoices", (ErpDbContext db, ReportService report, Guid? partnerId, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            report.PageAsync(db.Set<Invoice>().Where(x => !partnerId.HasValue || x.PartnerId == partnerId).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
+                .Select(x => new { x.Id, x.Number, x.Kind, x.PartnerId, x.OrderId, x.ReceiptId, x.Total, x.Status, x.JournalId, Outstanding = x.Total - db.Set<Allocation>().Where(a => a.InvoiceId == x.Id).Sum(a => a.Amount) }), page, pageSize, ct)).Needs(Capabilities.FinanceRead);
+        finance.MapGet("/finance/reports", (ReportService report, string kind, DateTimeOffset from, DateTimeOffset to, int page = 1, int pageSize = 25, CancellationToken ct = default) => report.FinanceAsync(kind, from, to, page, pageSize, ct)).Needs(Capabilities.FinanceRead);
+        finance.MapGet("/invoices/{id:guid}", async (Guid id, ErpDbContext db, CancellationToken ct) =>
+        {
+            var invoice = Rules.Found(await db.Set<Invoice>().Where(x => x.Id == id).Select(x => new { x.Id, x.Number, x.Kind, x.PartnerId, x.OrderId, x.ReceiptId, x.Total, x.Status, x.Version, x.JournalId,
+                Outstanding = x.Total - db.Set<Allocation>().Where(a => a.InvoiceId == x.Id).Sum(a => a.Amount) }).SingleOrDefaultAsync(ct));
+            var lines = await db.Set<InvoiceLine>().Where(x => x.InvoiceId == id).Select(x => new { x.Id, x.ProductId, x.Quantity, x.UnitPrice, x.DemoTaxRate, x.Net, x.Tax }).ToArrayAsync(ct);
+            return new { invoice, lines };
+        }).Needs(Capabilities.FinanceRead);
+        finance.MapGet("/payments/{id:guid}", async (Guid id, ErpDbContext db, CancellationToken ct) =>
+        {
+            var payment = Rules.Found(await db.Set<Payment>().Where(x => x.Id == id).Select(x => new { x.Id, x.PartnerId, x.CashAccountId, x.Amount, x.JournalId, x.CreatedAt }).SingleOrDefaultAsync(ct));
+            var allocations = await db.Set<Allocation>().Where(x => x.PaymentId == id).Select(x => new { x.InvoiceId, x.Amount }).ToArrayAsync(ct);
+            return new { payment, allocations, unallocated = payment.Amount - allocations.Sum(x => x.Amount) };
+        }).Needs(Capabilities.FinanceRead);
+
+        var production = api.MapGroup("").WithTags("Production");
+        Command<RecipeInput, EntityResult>(production, "/recipes", "SaveRecipe", [Capabilities.Production], (c, _, h, ct) => Service<ProductionService>(h).RecipeAsync(c.Data, ct));
+        Command<PlanInput, PlanResult>(production, "/production-orders", "PlanProduction", [Capabilities.Production], (c, _, h, ct) => Service<ProductionService>(h).PlanAsync(c.Data, ct));
+        Command<CompletionInput, CompletionResult>(production, "/production-orders/{id:guid}/completion", "CompleteBatch", [Capabilities.Production], (c, _, h, ct) => Service<ProductionService>(h).CompleteAsync(Id(h), c.Data, c.RequestId, ct));
+        production.MapGet("/recipes", (ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            report.PageAsync(db.Set<Recipe>().OrderBy(x => x.ProductId).ThenBy(x => x.RecipeVersion).Select(x => new { x.Id, x.ProductId, x.RecipeVersion, x.LaborPerUnit, x.OverheadPerUnit, x.Active }), page, pageSize, ct)).Needs(Capabilities.Production, Capabilities.ProductionRead);
+        production.MapGet("/production-orders", (ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            report.PageAsync(db.Set<ProductionOrder>().OrderBy(x => x.Number).Select(x => new { x.Id, x.Number, x.BomId, x.WarehouseId, x.Planned, x.Accepted, x.Rejected, x.Status, x.TotalCost, x.Version, x.MovementId, x.JournalId }), page, pageSize, ct)).Needs(Capabilities.Production, Capabilities.ProductionRead);
+        production.MapGet("/production/requirements", (ProductionService service, Guid recipeId, Guid warehouseId, decimal quantity, CancellationToken ct) => service.RequirementsAsync(recipeId, warehouseId, quantity, ct)).Needs(Capabilities.Production, Capabilities.ProductionRead);
+        production.MapGet("/recipes/{id:guid}", async (Guid id, ErpDbContext db, CancellationToken ct) =>
+        {
+            var recipe = Rules.Found(await db.Set<Recipe>().Where(x => x.Id == id).Select(x => new { x.Id, x.ProductId, x.RecipeVersion, x.LaborPerUnit, x.OverheadPerUnit, x.Active }).SingleOrDefaultAsync(ct));
+            var components = await db.Set<RecipeComponent>().Where(x => x.BomId == id).Select(x => new { x.ComponentId, x.QuantityPerUnit }).ToArrayAsync(ct);
+            return new { recipe, components };
+        }).Needs(Capabilities.Production, Capabilities.ProductionRead);
+        production.MapGet("/production/reports", (ErpDbContext db, ReportService report, Guid? batchId, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            report.PageAsync(db.Set<ProductionConsumption>().Where(x => !batchId.HasValue || x.ProductionOrderId == batchId).OrderBy(x => x.ProductionOrderId).ThenBy(x => x.ProductId)
+                .Select(x => new { x.ProductionOrderId, x.ProductId, x.PlannedQuantity, x.ActualQuantity, Variance = x.ActualQuantity - x.PlannedQuantity, x.MovementLineId }), page, pageSize, ct)).Needs(Capabilities.ProductionRead);
+
+        var hr = api.MapGroup("").WithTags("Human Resources");
+        Command<EmployeeInput, EntityResult>(hr, "/employees", "SaveEmployee", [Capabilities.Hr], (c, _, h, ct) => Service<HumanResourcesService>(h).EmployeeAsync(c.Data, ct));
+        Command<EmployeeInput, EntityResult>(hr, "/employees/{id:guid}", "UpdateEmployee", [Capabilities.Hr], (c, _, h, ct) => Service<HumanResourcesService>(h).EmployeeAsync(c.Data with { Id = Id(h) }, ct), "PUT");
+        Command<LeaveInput, LeaveDto>(hr, "/me/leave-requests", "RequestOwnLeave", [Capabilities.OwnLeave], (c, a, h, ct) => Service<HumanResourcesService>(h).RequestOwnAsync(c.Data, a, ct));
+        Command<DecisionInput, LeaveDto>(hr, "/leave-requests/{id:guid}/decision", "DecideLeave", [Capabilities.Hr], (c, a, h, ct) => Service<HumanResourcesService>(h).DecideAsync(Id(h), c.Data, a.Id, ct));
+        Command<TimeInput, EntityResult>(hr, "/time-entries", "ReviewTime", [Capabilities.Hr], (c, _, h, ct) => Service<HumanResourcesService>(h).TimeAsync(c.Data, ct));
+        Command<PayrollInput, PayrollResult>(hr, "/payroll-drafts", "CalculatePayrollDraft", [Capabilities.Hr], (c, _, h, ct) => Service<HumanResourcesService>(h).PayrollAsync(c.Data, ct));
+        hr.MapGet("/employees", (ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            report.PageAsync(db.Set<Employee>().OrderBy(x => x.Code).Select(x => new EmployeeDto(x.Id, x.Code, x.UserId, x.Name, x.DemoBaseSalary, x.LeaveAllowance, x.Active, x.Version)), page, pageSize, ct)).Needs(Capabilities.Hr);
+        hr.MapGet("/me/leave-context", (HttpContext h, HumanResourcesService service, int year, CancellationToken ct) => service.LeaveContextAsync(OwnEmployee(h), year, ct)).Needs(Capabilities.OwnLeave);
+        hr.MapGet("/me/leave-requests", (HttpContext h, ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+        {
+            var employeeId = OwnEmployee(h);
+            return report.PageAsync(db.Set<LeaveRequest>().Where(x => x.EmployeeId == employeeId).OrderByDescending(x => x.StartDate).ThenBy(x => x.Id)
+                .Select(x => new LeaveDto(x.Id, x.EmployeeId, x.StartDate, x.EndDate, x.WorkingDays, x.Category, x.Status, x.Version)), page, pageSize, ct);
+        }).Needs(Capabilities.OwnLeave);
+        hr.MapGet("/leave-requests", (ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            report.PageAsync(db.Set<LeaveRequest>().OrderBy(x => x.StartDate).ThenBy(x => x.Id).Select(x => new LeaveDto(x.Id, x.EmployeeId, x.StartDate, x.EndDate, x.WorkingDays, x.Category, x.Status, x.Version)), page, pageSize, ct)).Needs(Capabilities.Hr);
+        hr.MapGet("/time-entries", (ErpDbContext db, ReportService report, Guid employeeId, DateOnly from, DateOnly to, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+        {
+            Rules.Require(to >= from, "invalid_interval", "Use an ordered date interval.");
+            return report.PageAsync(db.Set<TimeEntry>().Where(x => x.EmployeeId == employeeId && x.Day >= from && x.Day <= to).OrderBy(x => x.Day).ThenBy(x => x.Kind)
+                .Select(x => new { x.Id, x.EmployeeId, x.Day, x.Kind, x.Hours, x.OvertimeRate, x.Reviewed, x.Version }), page, pageSize, ct);
+        }).Needs(Capabilities.Hr);
+        hr.MapGet("/payroll-drafts", (ErpDbContext db, ReportService report, Guid employeeId, string? period, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            report.PageAsync(db.Set<PayrollDraft>().Where(x => x.EmployeeId == employeeId && (period == null || x.Period == period)).OrderBy(x => x.Period).ThenBy(x => x.Revision)
+                .Select(x => new { x.Id, x.EmployeeId, x.Period, x.Revision, x.Base, x.Overtime, x.DemoDeductions, x.Gross, Net = x.Gross - x.DemoDeductions, Label = "Synthetic demo; not official payroll" }), page, pageSize, ct)).Needs(Capabilities.Hr);
+
+        var energy = api.MapGroup("").WithTags("Sustainability");
+        Command<ObservationInput, EntityResult>(energy, "/energy/observations", "RecordEnergy", [Capabilities.EnergyBatch, Capabilities.EnergyWarehouse], (c, a, h, ct) => Service<SustainabilityService>(h).ObservationAsync(c.Data, a, ct));
+        Command<TransportInput, TransportResult>(energy, "/transport/legs", "RecordTransport", [Capabilities.EnergyWarehouse], (c, _, h, ct) => Service<SustainabilityService>(h).TransportAsync(c.Data, ct));
+        Command<FactorInput, EntityResult>(energy, "/energy/factors", "SaveEnergyFactor", [Capabilities.EnergyBatch, Capabilities.EnergyWarehouse], (c, _, h, ct) => Service<SustainabilityService>(h).FactorAsync(c.Data, ct));
+        energy.MapGet("/sustainability/indicators", (HttpContext h, ReportService report, DateTimeOffset from, DateTimeOffset to, Guid? productionOrderId, Guid? warehouseId, Guid? legId, Guid? deliveryId, Guid? receiptId, Guid? movementId, string? convertToUnit, CancellationToken ct) =>
+            report.IndicatorsAsync(Actor(h), from, to, productionOrderId, warehouseId, legId, deliveryId, receiptId, movementId, convertToUnit, ct)).Needs(Capabilities.EnergyRead, Capabilities.EnergyBatch, Capabilities.EnergyWarehouse);
+        energy.MapGet("/energy/observations/{id:guid}", async (Guid id, HttpContext h, ErpDbContext db, CancellationToken ct) =>
+        {
+            var source = Rules.Found(await db.Set<EnergyObservation>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct));
+            using var metadata = System.Text.Json.JsonDocument.Parse(source.SourceMetadata);
+            var scope = metadata.RootElement.GetProperty("scope"); var permissions = Actor(h).Permissions;
+            var batch = scope.GetProperty("productionOrderIds").GetArrayLength() > 0;
+            var operational = scope.GetProperty("warehouseIds").GetArrayLength() > 0 || scope.GetProperty("legIds").GetArrayLength() > 0;
+            Rules.Require(permissions.Contains(Capabilities.EnergyRead) || (!batch || permissions.Contains(Capabilities.EnergyBatch)) && (!operational || permissions.Contains(Capabilities.EnergyWarehouse)),
+                "permission_denied", "Full source evidence requires access to every target scope.", 403);
+            var allocations = await db.Set<EnergyAllocation>().Where(x => x.ObservationId == id).Select(x => new { x.ProductionOrderId, x.WarehouseId, x.LegId, x.Quantity, x.Basis }).ToArrayAsync(ct);
+            return new { source.Id, source.Version, source.Carrier, source.Unit, source.Quantity, source.StartAt, source.EndAt, source.EvidenceStatus, source.SourceKey,
+                source.SourceMetadata, source.FactorId, source.SupersedesId, Active = !await db.Set<EnergyObservation>().AnyAsync(x => x.SupersedesId == id, ct), allocations };
+        }).Needs(Capabilities.EnergyRead, Capabilities.EnergyBatch, Capabilities.EnergyWarehouse);
+        energy.MapGet("/energy/factors", (ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            report.PageAsync(db.Set<EnergyFactor>().OrderBy(x => x.Carrier).ThenBy(x => x.FactorVersion).Select(x => new { x.Id, x.Carrier, x.FromUnit, x.ToUnit, x.Factor, x.Source, x.FactorVersion, x.ValidFrom, x.ValidTo }), page, pageSize, ct))
+            .Needs(Capabilities.EnergyRead, Capabilities.EnergyBatch, Capabilities.EnergyWarehouse);
+
+        var platform = api.MapGroup("").WithTags("Platform");
+        platform.MapGet("/dashboard", (HttpContext h, ReportService report, CancellationToken ct) => report.DashboardAsync(Actor(h), ct));
+        platform.MapGet("/audit", (ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            report.PageAsync(db.Set<AuditEvent>().OrderByDescending(x => x.OccurredAt).ThenBy(x => x.Id).Select(x => new { x.Id, x.ActorId, x.Operation, x.TargetType, x.TargetId, x.RequestId, x.Outcome, x.OccurredAt }), page, pageSize, ct)).Needs(Capabilities.Audit);
+
+        // Local-only provider forwarding for Swagger; no ERP passwords or alternative identity store.
+        if (app.Environment.IsDevelopment())
+            app.MapPost("/api/development/token", (LoginInput input, IdentityService identityService, HttpContext h, CancellationToken ct) =>
+            {
+                Rules.Require(h.Connection.RemoteIpAddress is not null && System.Net.IPAddress.IsLoopback(h.Connection.RemoteIpAddress), "loopback_required", "This development sign-in route is loopback-only.", 403);
+                h.Response.Headers.CacheControl = "no-store";
+                return identityService.LoginAsync(input, ct);
+            }).WithTags("Identity").WithName("LocalSupabaseSignIn").RequireRateLimiting("login");
+    }
+
+    private static Guid OwnEmployee(HttpContext context) => Actor(context).EmployeeId ?? throw new DomainException(403, "employee_not_linked", "An active linked employee record is required.");
+    private static void AuthorizeInput<T>(T input, ActorDto actor, bool routeHasId)
+    {
+        if (input is PartnerInput partner)
+            Rules.Require(actor.Permissions.Contains(partner.Kind == "Customer" ? Capabilities.Sales : Capabilities.Purchase), "permission_denied", "Partner management is not permitted for this kind.", 403);
+        if (input is OrderInput order)
+        {
+            var capability = order.Kind == "Sales" ? Capabilities.Sales : order.Id.HasValue || routeHasId ? Capabilities.Purchase : Capabilities.PurchaseDraft;
+            Rules.Require(actor.Permissions.Contains(capability), "permission_denied", "Order management is not permitted for this kind/state.", 403);
+        }
+    }
+    private static Task<EntityResult> SavePartner(Command<PartnerInput> command, ActorDto actor, HttpContext context, CancellationToken ct)
+    {
+        Rules.Require(actor.Permissions.Contains(command.Data.Kind == "Customer" ? Capabilities.Sales : Capabilities.Purchase), "permission_denied", "Partner management is not permitted for this kind.", 403);
+        return Service<ReferenceService>(context).PartnerAsync(command.Data, ct);
+    }
+    private static Task<OrderDto> SaveOrder(Command<OrderInput> command, ActorDto actor, HttpContext context, CancellationToken ct)
+    {
+        var allowed = command.Data.Kind == "Sales" ? actor.Permissions.Contains(Capabilities.Sales)
+            : command.Data.Id is null ? actor.Permissions.Contains(Capabilities.PurchaseDraft) : actor.Permissions.Contains(Capabilities.Purchase);
+        Rules.Require(allowed, "permission_denied", "Order management is not permitted for this kind/state.", 403);
+        return Service<CommerceService>(context).SaveAsync(command.Data, ct);
+    }
+}

@@ -1,16 +1,7 @@
-# Yusuf'un modülleri
+# Yusuf modül sınırları
 
-Bu dizin iş servislerinin sınırlarını ayırır; henüz ERP iş servisi uygulanmadı. Her modülün kodu kendi dizininde, yalnızca gerekli sözleşmeler ortak `YusufErp.Contracts` assembly'sinde yer alacak. API/DI kayıtları tek hostta yapılır.
+Bu dizin sorumluluk belgeleridir. Çalışan servisler tek ASP.NET Core host içinde `backend/src/YusufErp.Api/Modules`, kimlik kodu `Identity`, ortak komut/HTTP kodu `Platform`, EF modeli ve migration `Persistence` altındadır. Sözleşmeler framework bağımsız `YusufErp.Contracts/Erp` içindedir.
 
-| Dizin | Sorumluluk | Sonraki adım |
-|---|---|---|
-| IdentityAccess | S02 token doğrulama, actor ve ERP rolleri | B02 |
-| Commerce | S03 partner/sipariş, satın alma kararı, teslimat/mal kabulü | B05 |
-| Inventory | S04 ürün/depo, hareket/bakiye ve değerleme | B04 |
-| Finance | S05 demo fatura/ödeme ve muhasebe | B05 |
-| Production | S06 tek seviyeli reçete ve üretim | B06 |
-| HumanResources | S07 personel, kişisel izin, mesai ve demo bordro | B07 |
-| Sustainability | S08 enerji/nakliye girdileri ve göstergeler | B08 |
-| Platform | S10 ortak transaction, audit, idempotency ve tipli adaptörler | B03/B09 |
+Business coordinator, Inventory ve Finance aynı scoped context/transaction kullanır; alt servis bağımsız commit yapmaz. DI tek hostta kurulur. API listeleri DTO/projeksiyon döndürür. S01 frontend ve S09 AI uygulaması bulunmaz. S09 yazma sözleşmesi gelene kadar tipli AI yazma adaptörleri kapalıdır.
 
-S01 Web Client ve S09 Knowledge/AI bu dizine dahil değildir. Uygulanmamış modüllerin adına endpoint veya örnek iş sonucu eklenmez.
+Doğrulanan işler ve bağımlılıklar: `docs/PROGRESS.md`.

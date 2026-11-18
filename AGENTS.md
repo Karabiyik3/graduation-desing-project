@@ -1,12 +1,12 @@
 # Yusuf Backend ve Veritabanı Çalışma Planı
 
-> **3 Kasım 2026 kullanıcı kararı:** Çalışma deposu `Karabiyik3/graduation-desing-project`. Uygulama yerelde, yalnızca VS Code üzerinden çalıştırılacak. Bulut yayınlama yok. Yerel Supabase ve Docker kullanılacak. Yalnızca Yusuf'un kapsamı geliştirilecek. B00 derleme, 16/16 test ve VS Code F5 başlatmasıyla doğrulandı. Ayrıntılar `docs/PROGRESS.md` içinde; B01-B10 henüz tamamlanmadı.
+> **3 Kasım 2026 kullanıcı kararı:** Çalışma deposu `Karabiyik3/graduation-desing-project`. Uygulama yerelde, yalnızca VS Code üzerinden çalıştırılacak. Bulut yayınlama yok. Yerel Supabase ve Docker kullanılacak. Yalnızca Yusuf'un kapsamı geliştirilecek. 16 Kasım 2026: B01–B08 ve B10 backend kontrolleri tamamlandı. B09 dashboard/okuma adaptörleri hazır; iki AI yazması Cem’in S09 öneri/onay transaction sözleşmesini bekliyor. VS Code üzerinden 49/49 bağımsız ve 16/16 PostgreSQL testi, dokuz gerçek yerel Auth rolü, readiness ve ayrı kopyada yedek geri yüklemesi doğrulandı. Ayrıntılar `docs/PROGRESS.md` içinde.
 
 **Sorumlu:** Muhammet Yusuf Coşan — 21COMP1026  
 **Proje:** AI Assisted Enterprise Resource Planning System — COMP4912  
 **Plan tarihi:** 31 Ekim 2026  
 **Teknoloji yönü:** ASP.NET Core / .NET, EF Core, Npgsql ve Supabase PostgreSQL  
-**Planın yazıldığı 31 Ekim 2026 tarihindeki başlangıç durumu:** Kaynak çalışma alanında ERP uygulama kodu bulunmuyordu. Bu repodaki B00 başlangıcı 3 Kasım 2026 tarihinde eklendi. `work/` altındaki Python/Java dosyaları belge ve diyagram üretimi içindir. Aşağıdaki kutular yapılacak işleri gösterir; tamamlanmış uygulama veya test sonucu değildir.
+**Planın yazıldığı 31 Ekim 2026 tarihindeki başlangıç durumu:** Kaynak çalışma alanında ERP uygulama kodu bulunmuyordu. Bu repodaki B00 başlangıcı 3 Kasım 2026 tarihinde eklendi. `work/` altındaki Python/Java dosyaları belge ve diyagram üretimi içindir. Aşağıdaki kutular 16 Kasım 2026 doğrulamasından sonra güncellendi; açık kutular kalan işleri gösterir.
 
 Bu dosya Yusuf'un kişisel geliştirme kapsamını ve bu klasörde çalışacak kodlama AI'ının sınırlarını tanımlar. Frontend veya AI modülünü geliştirme görevi içermez. Dosyanın bulunması, kendiliğinden kodlamaya başlama talimatı değildir; kullanıcının verdiği geliştirme görevi esas alınır.
 
@@ -86,102 +86,104 @@ Takvim veya hafta taahhüdü yoktur. Sıra, teknik bağımlılıkları gösterir
 
 ### B01 — Veritabanı altyapısı ve temel tanımlar
 
-- [ ] Özel ERP şeması, EF Core modelleri ve sürümlü migration düzenini oluştur.
-- [ ] UUID, FK, UNIQUE, gerekli satır kısıtları ve sürüm alanlarını uygula.
-- [ ] Kullanıcı/rol, ürün/depo ve hesap tanımları gibi bağımlılıkları önce oluştur; modül tablolarını aşağıdaki adımlarda ekle.
-- [ ] Migration hesabı ile sınırlı runtime veritabanı hesabını ayır.
-- [ ] Başlangıç tasarımına uygun şekilde ERP şemasını Supabase Data API'den kapalı tut; tarayıcı rollerine ERP tablo erişimi verme.
-- [ ] Yalnızca sentetik veriyle, açıkça çalıştırılan seed düzeni oluştur. Her açılışta hesap/veri üretme.
+- [x] Özel ERP şeması, EF Core modelleri ve sürümlü migration düzenini oluştur.
+- [x] UUID, FK, UNIQUE, gerekli satır kısıtları ve sürüm alanlarını uygula.
+- [x] Kullanıcı/rol, ürün/depo ve hesap tanımları gibi bağımlılıkları önce oluştur; modül tablolarını aşağıdaki adımlarda ekle.
+- [x] Migration hesabı ile sınırlı runtime veritabanı hesabını ayır.
+- [x] Başlangıç tasarımına uygun şekilde ERP şemasını Supabase Data API'den kapalı tut; tarayıcı rollerine ERP tablo erişimi verme.
+- [x] Yalnızca sentetik veriyle, açıkça çalıştırılan seed düzeni oluştur. Her açılışta hesap/veri üretme.
 
 **Doğrulama:** İzole geliştirme ortamına sıfırdan kurulum yapılır; referans ve benzersizlik kuralları kontrol edilir. Gerçek veriye bağlı yıkıcı komut çalıştırılmaz.
 
 ### B02 — Kimlik ve yetkilendirme
 
-- [ ] Supabase kullanıcı JWT'sinin imza, issuer, audience ve süre kontrollerini uygula; güvenilen anahtar yapılandırmasını doğrula.
-- [ ] `app_users`, roller ve izinlerden güncel actor bağlamını çözümle.
-- [ ] Pasif/eşleştirilmemiş kullanıcıyı ve izin verilmeyen işlemi reddet.
-- [ ] Kullanıcı/rol yönetimi ile Auth kimliği eşleştirme servislerini oluştur.
-- [ ] Kimlik oluşturma ve ERP eşleştirmesinin ayrı hata durumlarını ele al; geçmişte referans verilen kullanıcıyı silme.
-- [ ] Çalışanın kişisel işlemlerinde employee ID'yi doğrulanmış kullanıcıdan çıkar; istemcinin gönderdiği başka kimliği kabul etme.
+- [x] Supabase kullanıcı JWT'sinin imza, issuer, audience ve süre kontrollerini uygula; güvenilen anahtar yapılandırmasını doğrula.
+- [x] `app_users`, roller ve izinlerden güncel actor bağlamını çözümle.
+- [x] Pasif/eşleştirilmemiş kullanıcıyı ve izin verilmeyen işlemi reddet.
+- [x] Kullanıcı/rol yönetimi ile Auth kimliği eşleştirme servislerini oluştur.
+- [x] Kimlik oluşturma ve ERP eşleştirmesinin ayrı hata durumlarını ele al; geçmişte referans verilen kullanıcıyı silme.
+- [x] Çalışanın kişisel işlemlerinde employee ID'yi doğrulanmış kullanıcıdan çıkar; istemcinin gönderdiği başka kimliği kabul etme.
 
 **Doğrulama:** Geçersiz token, kaldırılan rol, pasif kullanıcı, başka çalışana erişim ve doğrudan API çağrısı ile yetki aşımı kontrol edilir. Testler yalnızca menünün gizlenmesine dayanmaz.
 
 ### B03 — Ortak komut altyapısı
 
-- [ ] Paylaşılan transaction/unit of work ve çağıranın sahip olduğu commit sınırını oluştur.
-- [ ] `command_requests` üzerinden actor + işlem + requestId + içerik bağı ve önceki sonuç çözümlemesini uygula.
-- [ ] Sürüm çakışması, bakiye kilitleme ve sabit kilit sırası yaklaşımını oluştur.
-- [ ] `audit_events` ile başarılı işlem, reddetme ve hata kayıtlarını ayır; secret ve gereksiz kişisel veriyi loglama.
-- [ ] Beklenmeyen hatada rollback, güvenli hata cevabı ve correlation ID üret.
+- [x] Paylaşılan transaction/unit of work ve çağıranın sahip olduğu commit sınırını oluştur.
+- [x] `command_requests` üzerinden actor + işlem + requestId + içerik bağı ve önceki sonuç çözümlemesini uygula.
+- [x] Sürüm çakışması, bakiye kilitleme ve sabit kilit sırası yaklaşımını oluştur.
+- [x] `audit_events` ile başarılı işlem, reddetme ve hata kayıtlarını ayır; secret ve gereksiz kişisel veriyi loglama.
+- [x] Beklenmeyen hatada rollback, güvenli hata cevabı ve correlation ID üret.
 
 **Doğrulama:** Tekrarlanan istek ikinci iş kaydı oluşturmaz; farklı içerikle aynı kimlik reddedilir. Transaction ortasında hata verilince iş kayıtları birlikte geri alınır.
 
 ### B04 — Ürün, depo ve stok
 
-- [ ] Ürün/depo tanımı, gerekli liste/detay sorguları ve pasifleştirmeyi uygula.
-- [ ] Stok giriş/çıkış ve iki tarafı birlikte kaydedilen depo transferini uygula.
-- [ ] Hareket defteri ile güncel bakiye/maliyet görünümünü birlikte güncelle.
-- [ ] Ağırlıklı ortalama değerleme, yeniden sipariş eşiği ve yetkili stok sorgularını uygula.
-- [ ] Negatif stok, mükerrer hareket ve eksik transferi reddet.
+- [x] Ürün/depo tanımı, gerekli liste/detay sorguları ve pasifleştirmeyi uygula.
+- [x] Stok giriş/çıkış ve iki tarafı birlikte kaydedilen depo transferini uygula.
+- [x] Hareket defteri ile güncel bakiye/maliyet görünümünü birlikte güncelle.
+- [x] Ağırlıklı ortalama değerleme, yeniden sipariş eşiği ve yetkili stok sorgularını uygula.
+- [x] Negatif stok, mükerrer hareket ve eksik transferi reddet.
 
 **Doğrulama:** Stok yetersizliği, eş zamanlı çıkış, transferde miktar/değer korunumu ve defter-bakiye mutabakatı değerlendirilir.
 
 ### B05 — Finans çekirdeği ve ticari süreçler
 
-- [ ] Hesap planı, dengeli muhasebe fişi, kaynak referansı ve ters kayıt servisini oluştur.
-- [ ] Müşteri/tedarikçi ve satış/satın alma siparişlerini uygula.
-- [ ] Satın alma taslağı → onaya gönderme → yetkili karar akışını uygula.
-- [ ] Teslimatı sipariş, stok ve maliyet kaydıyla tek transaction içinde bağla.
-- [ ] Onaylı satın alma için mal kabulünü stok ve ilgili finans kaydıyla bağla.
-- [ ] Fatura, satır bazlı demo hesaplama ve bağlı muhasebe kaydını uygula.
-- [ ] Ödeme/tahsilat, faturalara dağıtım, kalan tutar ve yetkili finans raporlarını uygula.
-- [ ] Fazla teslim/mal kabulü, fazla ödeme dağıtımı ve dengesiz muhasebe kaydını reddet.
+- [x] Hesap planı, dengeli muhasebe fişi, kaynak referansı ve ters kayıt servisini oluştur.
+- [x] Müşteri/tedarikçi ve satış/satın alma siparişlerini uygula.
+- [x] Satın alma taslağı → onaya gönderme → yetkili karar akışını uygula.
+- [x] Teslimatı sipariş, stok ve maliyet kaydıyla tek transaction içinde bağla.
+- [x] Onaylı satın alma için mal kabulünü stok ve ilgili finans kaydıyla bağla.
+- [x] Fatura, satır bazlı demo hesaplama ve bağlı muhasebe kaydını uygula.
+- [x] Ödeme/tahsilat, faturalara dağıtım, kalan tutar ve yetkili finans raporlarını uygula.
+- [x] Fazla teslim/mal kabulü, fazla ödeme dağıtımı ve dengesiz muhasebe kaydını reddet.
 
 **Doğrulama:** Sipariş oluşturmak fiziksel stok düşürmez. Teslimat/mal kabulü yarıda kalırsa hiçbir parça tek başına kesinleşmez. Tekrar istek ve eş zamanlı ödeme sınırları kontrol edilir.
 
 ### B06 — Üretim
 
-- [ ] Tek seviyeli reçete ve bileşenlerini, kullanılan reçetenin sürümünü koruyarak uygula.
-- [ ] Üretim emri, planlanan malzeme ihtiyacı ve görünür eksikleri hesapla.
-- [ ] Planlama sırasında fiziksel stok tüketme.
-- [ ] Tamamlamada gerçek tüketim, sağlam/reddedilen çıktı, maliyet, stok ve finans etkilerini birlikte kaydet.
-- [ ] Planlanan/gerçek tüketim ve fire raporlarını üret.
+- [x] Tek seviyeli reçete ve bileşenlerini, kullanılan reçetenin sürümünü koruyarak uygula.
+- [x] Üretim emri, planlanan malzeme ihtiyacı ve görünür eksikleri hesapla.
+- [x] Planlama sırasında fiziksel stok tüketme.
+- [x] Tamamlamada gerçek tüketim, sağlam/reddedilen çıktı, maliyet, stok ve finans etkilerini birlikte kaydet.
+- [x] Planlanan/gerçek tüketim ve fire raporlarını üret.
 
 **Doğrulama:** Eksik stok veya tutarsız çıktı reddedilir. Tamamlama iki kez kayıt oluşturmaz. SDD'nin örnek maliyet hesabında parti maliyeti ile mevcut stok ortalaması birbirine karıştırılmaz.
 
 ### B07 — İnsan kaynakları
 
-- [ ] Sentetik personel kayıtları ve erişimi sınırlı DTO'ları oluştur.
-- [ ] Kişisel izin talebi, çakışma/hak kontrolü ve yetkili onay/reddetmeyi uygula.
-- [ ] İzin hakkını talep anında azaltma; onaylı kullanımdan türet.
-- [ ] Çalışma/mesai kayıtları ve açıklanabilir demo bordro taslağını uygula.
-- [ ] Ücret ve diğer İK alanlarını yetkisiz yanıtlardan çıkar.
+- [x] Sentetik personel kayıtları ve erişimi sınırlı DTO'ları oluştur.
+- [x] Kişisel izin talebi, çakışma/hak kontrolü ve yetkili onay/reddetmeyi uygula.
+- [x] İzin hakkını talep anında azaltma; onaylı kullanımdan türet.
+- [x] Çalışma/mesai kayıtları ve açıklanabilir demo bordro taslağını uygula.
+- [x] Ücret ve diğer İK alanlarını yetkisiz yanıtlardan çıkar.
 
 **Doğrulama:** Başkasının adına talep, eş zamanlı izin hakkı kullanımı, yetkisiz ücret erişimi ve eksik bordro girdileri kontrol edilir. Resmî bordro veya ödeme entegrasyonu eklenmez.
 
 ### B08 — Enerji ve nakliye
 
-- [ ] Tüketim, kaynak, dönem, birim ve Measured/Estimated/Unknown durumunu sakla.
-- [ ] Uyumlu sayaç farkı ve mesafe × litre/100 km hesaplarını backend'de uygula.
-- [ ] Enerjiyi üretim/depo/taşıma kaydına; tek yolculuğu uygun sevkiyatlara kontrollü dağıt.
-- [ ] Kaynak miktarını aşan dağıtımı ve ana toplam + alt dağıtımların çift sayımını engelle.
-- [ ] Gerçek kayıt tahminin yerini aldığında geçmiş bağı koru; ikisini aktif toplamda birlikte sayma.
-- [ ] Belgelenmiş katsayı olmadan litre ile kWh'yi toplama/dönüştürme.
-- [ ] Geçerli çıktı/sevkiyat miktarıyla birim başına gösterge üret; eksikte nedenli “hesaplanamadı” sonucu döndür.
+- [x] Tüketim, kaynak, dönem, birim ve Measured/Estimated/Unknown durumunu sakla.
+- [x] Uyumlu sayaç farkı ve mesafe × litre/100 km hesaplarını backend'de uygula.
+- [x] Enerjiyi üretim/depo/taşıma kaydına; tek yolculuğu uygun sevkiyatlara kontrollü dağıt.
+- [x] Kaynak miktarını aşan dağıtımı ve ana toplam + alt dağıtımların çift sayımını engelle.
+- [x] Gerçek kayıt tahminin yerini aldığında geçmiş bağı koru; ikisini aktif toplamda birlikte sayma.
+- [x] Belgelenmiş katsayı olmadan litre ile kWh'yi toplama/dönüştürme.
+- [x] Geçerli çıktı/sevkiyat miktarıyla birim başına gösterge üret; eksikte nedenli “hesaplanamadı” sonucu döndür.
 
 **Doğrulama:** 196/98 = 2 kWh/adet ve 200 × 8/100 = 16 tahmini litre örneklerini sentetik veriyle doğrula. Sıfır/eksik payda, birim uyuşmazlığı, tahminin değiştirilmesi ve ortak yolculuk dağıtımını kontrol et. Bunları gerçek saha sonucu olarak raporlama.
 
 ### B09 — Dashboard ve Cem'e sunulacak backend sınırı
 
-- [ ] Rol bazlı dashboard özetleri ve yetkili audit sorgularını oluştur.
-- [ ] `IErpTools` için sabit, tipli işleyici sözleşmeleri ve backend adaptörleri sun: stok, malzeme ihtiyacı, izin verilen finans özeti, kişisel izin bağlamı, enerji göstergeleri.
-- [ ] Araç adaptörlerini mevcut ERP servislerine bağla; ayrı bir AI muhasebe/stok yazma yolu oluşturma.
+- [x] Rol bazlı dashboard özetleri ve yetkili audit sorgularını oluştur.
+- [x] `IErpTools` için sabit, tipli işleyici sözleşmeleri ve backend adaptörleri sun: stok, malzeme ihtiyacı, izin verilen finans özeti, kişisel izin bağlamı, enerji göstergeleri.
+- [x] Araç adaptörlerini mevcut ERP servislerine bağla; ayrı bir AI muhasebe/stok yazma yolu oluşturma.
 - [ ] Yalnızca `CreatePurchaseDraft` ve `RequestOwnLeave` için normal iş servislerini kullanan kontrollü yürütme sınırını sağla.
 - [ ] Çağrıda güncel kullanıcı yetkisi, kişisel kayıt sahipliği, gerekli sürüm ve idempotency denetimini koru. Normal satın alma onayını atlama.
 - [ ] AI yolundaki yazma için S09 ile sunucuda doğrulanmış öneri/onay ve kaynak sürümü bağlamını ortak transaction sözleşmesine bağla. Modelden/istemciden gelen `confirmed=true` yeterli değildir. Bu sözleşme hazır değilse AI yazmasını tamamlanmış gösterme veya onayı atlayan geçici yol açma.
-- [ ] Dönen veriye kaynak kimliği, sorgu zamanı ve uygun olduğunda hesap yöntemi ekle.
-- [ ] Modelden gelen SQL, tablo/metot adı, kod veya kullanıcı rolü beyanını çalıştırma.
-- [ ] Arda ve Cem'in bağlanabilmesi için sözleşmeleri ve örnek istek/cevapları belgele; eksik bağımlılıkları not et.
+- [x] Dönen veriye kaynak kimliği, sorgu zamanı ve uygun olduğunda hesap yöntemi ekle.
+- [x] Modelden gelen SQL, tablo/metot adı, kod veya kullanıcı rolü beyanını çalıştırma.
+- [x] Arda ve Cem'in bağlanabilmesi için sözleşmeleri ve örnek istek/cevapları belgele; eksik bağımlılıkları not et.
+
+**16 Kasım durumu:** Beş okuma adaptörü, dashboard ve audit hazır. Yukarıdaki üç açık kutu iki AI yazma metodunun S09 entegrasyonunu kapsar; metotlar şu anda `503 ai_confirmation_contract_pending` döndürür. Normal ERP satın alma taslağı ve kişisel izin servisleri çalışır.
 
 **Cem'e ait sınır:** Sohbet, RAG, model çağrısı, belge/sürüm/kaynak yönetimi, AI önerisini saklama ve öneri onay akışının S09 koordinasyonu bu adıma dahil değildir. Ortak transaction ve güven sınırı sözleşmesi netleşmeden onların uygulamasını yazma. AI modülü gelmediğinde bu bağımlılığı açık bırak; çalışıyormuş gibi sahte AI sonucu üretme.
 
@@ -189,14 +191,14 @@ Takvim veya hafta taahhüdü yoktur. Sıra, teknik bağımlılıkları gösterir
 
 ### B10 — Backend entegrasyonu ve çalıştırma hazırlığı
 
-- [ ] Modüller arası satış → teslimat → stok/finans ve satın alma → mal kabulü → fatura/ödeme akışlarını doğrula.
-- [ ] Üretim → stok/finans ve üretim/nakliye → enerji raporu bağlantılarını doğrula.
-- [ ] İzole PostgreSQL ortamında transaction, kilit, FK ve eş zamanlılık davranışları için anlamlı entegrasyon kontrolleri yap.
-- [ ] İşleme sonradan ulaşan tekrar istek, kayıt sürümü değişikliği ve yetki kaldırılmasını doğrula.
-- [ ] Başlangıç/kapanış, veritabanı hatası ve bağlantı kesilmesinde yanlış başarı verilmemesini ele al.
-- [ ] Yerel kurulum, migration/seed çalıştırma ve yedek/geri yükleme adımlarını backend açısından belgele.
-- [ ] Yedeklemede veritabanının özel belge dosyaları ve yönetilen Auth ayarlarının tamamı olmadığını belirt; ortak geri yüklemede ekip bağımlılıklarını kaydet.
-- [ ] Yalnızca gerçekten ölçülen backend davranışlarını raporla; çalıştırılamayan veya entegrasyon bekleyen kontrolleri açık bırak.
+- [x] Modüller arası satış → teslimat → stok/finans ve satın alma → mal kabulü → fatura/ödeme akışlarını doğrula.
+- [x] Üretim → stok/finans ve üretim/nakliye → enerji raporu bağlantılarını doğrula.
+- [x] İzole PostgreSQL ortamında transaction, kilit, FK ve eş zamanlılık davranışları için anlamlı entegrasyon kontrolleri yap.
+- [x] İşleme sonradan ulaşan tekrar istek, kayıt sürümü değişikliği ve yetki kaldırılmasını doğrula.
+- [x] Başlangıç/kapanış, veritabanı hatası ve bağlantı kesilmesinde yanlış başarı verilmemesini ele al.
+- [x] Yerel kurulum, migration/seed çalıştırma ve yedek/geri yükleme adımlarını backend açısından belgele.
+- [x] Yedeklemede veritabanının özel belge dosyaları ve yönetilen Auth ayarlarının tamamı olmadığını belirt; ortak geri yüklemede ekip bağımlılıklarını kaydet.
+- [x] Yalnızca gerçekten ölçülen backend davranışlarını raporla; çalıştırılamayan veya entegrasyon bekleyen kontrolleri açık bırak.
 
 ## 5. Yusuf'un tablo kapsamı
 

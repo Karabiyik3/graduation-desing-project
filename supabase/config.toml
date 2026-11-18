@@ -26,7 +26,7 @@ enable_anonymous_sign_ins = false
 [studio]
 enabled = false
 
-[inbucket]
+[local_smtp]
 enabled = false
 
 [storage]

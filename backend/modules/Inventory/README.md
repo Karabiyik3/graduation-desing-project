@@ -1,3 +1,7 @@
 # S04 - Inventory
 
-Yusuf'un backend kapsamında. İş servisi henüz uygulanmadı. Sorumluluk ve bağımlılık sınırları için üst dizindeki README.md ve kökteki AGENTS.md okunur.
+Ürün/depo, stok hareketi, değerleme, transfer ve manuel ters kayıt.
+
+Uygulama dosyaları tek host içinde `backend/src/YusufErp.Api/` altındadır: Modules/ReferenceService.cs, Modules/InventoryService.cs. Ortak DTO ve arayüzler `YusufErp.Contracts/Erp/` içindedir.
+
+Gerçek doğrulamalar ve kalan bağımlılıklar için `docs/PROGRESS.md`; kullanım için `docs/BACKEND-WORKFLOWS.md` okunur. Frontend ve S09 uygulaması bu modülün kapsamı değildir.

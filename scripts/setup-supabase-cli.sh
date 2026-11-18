@@ -3,6 +3,10 @@ set -eu
 cd "$(dirname "$0")/.."
 
 version=3.0.0
+if [ -x .tools/supabase ] && [ "$(.tools/supabase --version 2>/dev/null)" = "$version" ]; then
+    printf 'Sabitlenmis Supabase CLI zaten hazir.\n'
+    exit 0
+fi
 platform="$(uname -s)-$(uname -m)"
 case "$platform" in
     Darwin-arm64) target=darwin_arm64; checksum=3b0bfc4602cd7d55ffc78a6b72443d3b8e5fdd856b777e75977978dceb3e44cc ;;

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 cd "$(dirname "$0")/.."
+. scripts/local-env.sh
 
 if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
     printf 'Docker kurulu ve calisir durumda olmali. Backend B00 icin F5 kullanabilirsin.\n' >&2
@@ -13,6 +14,8 @@ fi
 
 case "${1:-}" in
     start)
+        mkdir -p .local
+        printf 'starting\n' > .local/supabase-state.txt
         network=yusuf-erp-local
         if docker network inspect "$network" >/dev/null 2>&1; then
             binding=$(docker network inspect --format '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}' "$network")
@@ -25,10 +28,17 @@ case "${1:-}" in
         fi
         # CLI stdout contains local credentials; do not write it to the terminal or a log file.
         .tools/supabase start --network-id "$network" >/dev/null
-        printf 'Yerel Supabase baslatildi. ERP semasi ve yetkilendirme B01/B02 kapsamindadir.\n'
+        if ! python3 scripts/check-local-bindings.py; then
+            .tools/supabase stop >/dev/null
+            printf 'binding_blocked\n' > .local/supabase-state.txt
+            exit 1
+        fi
+        printf 'ready\n' > .local/supabase-state.txt
+        printf 'Yerel Supabase baslatildi. Yerel ayarlar ve ERP migration gorevleri kullanilabilir.\n'
         ;;
     stop)
         .tools/supabase stop >/dev/null
+        printf 'stopped\n' > .local/supabase-state.txt
         printf 'Yerel Supabase durduruldu; veri silen reset/no-backup islemi uygulanmadi.\n'
         ;;
     *) printf 'Kullanim: local-services.sh start|stop\n' >&2; exit 1 ;;

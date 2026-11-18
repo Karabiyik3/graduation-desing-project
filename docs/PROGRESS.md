@@ -1,39 +1,57 @@
 # Yusuf çalışma durumu
 
-Tarih: 3 Kasım 2026. Tamamlanan ilk çalışma grubu: B00 (başlangıç altyapısı). Kullanıcı kararı: yalnızca VS Code'dan yerel çalışma; yerel Supabase/Docker; Yusuf'un kapsamı. Uzak depo tarayıcı oturumunda özel ve boş olarak görüldü. Yerel `origin` aynı URL'ye bağlı; uzak depoya henüz kod gönderilmedi.
+## Güncel durum — 16 Kasım 2026
 
-## Hazırlananlar
+Yusuf'un S02–S08/S10 kapsamındaki normal ERP backend'i yerelde uygulanıp doğrulandı. **B01–B08 tamamlandı; B09 dashboard, audit ve beş okuma adaptörü hazır; B09 AI yazma entegrasyonu Cem'in S09 sözleşmesini bekliyor. B10 backend kontrolleri tamamlandı.** Bu kayıt bütün ekip projesinin veya AI entegrasyonunun tamamlandığı anlamına gelmez.
 
-- Tek ASP.NET Core host, ortak DTO assembly'si ve modül sınırları.
-- Zorunlu yapılandırma doğrulaması, merkezi güvenli hata yanıtları ve correlation ID.
-- Development OpenAPI, gerçek süreç liveness ve B01/B02'yi bekleyen readiness.
-- Sayfalama DTO'ları, filtre ve tarih/saat sözleşmeleri.
-- VS Code F5/derleme/test görevleri ve yerel Supabase hazırlık görevleri.
-- Ayrı test projesi: başlangıç, hata güvenliği, OpenAPI görünürlüğü ve sayfalama sınırları.
+Uygulama, derleme, testler, Supabase CLI, migration, seed ve yedek işlemleri yalnızca VS Code görevleri/F5 üzerinden çalıştırıldı. Docker Desktop yardımcı servisleri yerelde çalıştırıyor. Kullanıcı **Localhost by default** ayarını uyguladı; gateway ve PostgreSQL bağlantıları yalnızca `127.0.0.1`/`::1` üzerinde doğrulandı. Bulut kurulumu yapılmadı.
 
-## Doğrulama
+## Uygulanan kapsam
 
-- VS Code çalışma alanı açıldı; solution ve üç C# projesi tanındı. Yerel Git dalı `yusuf/backend-b00` görünüyor.
-- VS Code üzerinden paket restore yapıldı. OpenAPI'nin dolaylı bağımlılığı, [güvenlik düzeltmesi](https://github.com/advisories/GHSA-v5pm-xwqc-g5wc) içeren `Microsoft.OpenApi` 2.7.5'e sabitlendi; güncel restore çıktısında paket hatası yok.
-- Dokuz JSON dosyası, proje/solution XML'i ve Supabase TOML sözdizimi doğrulandı. Üç yerel servis betiği `bash -n` kontrolünden geçti.
-- Tam solution derlemesi kullanıcı tarafından VS Code görevinden başlatıldı ve başarılı tamamlandı. API, ortak DTO ve test assembly çıktıları üretildi.
-- VS Code F5 akışındaki `Backend: dogrula` görevi derleme ve testleri sırayla çalıştırdı. Sonuç: **16 testin 16'sı başarılı; başarısız, atlanan veya yarıda kalan test yok.** TRX raporu Git dışındaki `.local/TestResults/backend.trx` içinde.
-- Kapsanan kontroller: süreç liveness, UTC yanıt zamanı, geçerli/bozuk correlation ID, hata gövdesi-başlık bağı, güvenli 400/500 yanıtı, eksik zorunlu ayarda başlangıcın reddi, 404/503 davranışı, desteklenmeyen Accept başlığında JSON hata, Development/Production OpenAPI ayrımı ve geçersiz/taşan sayfalama.
-- F5 sonrasında gerçek API işlemi `127.0.0.1:5080` üzerinde dinlemeye başladı; bu, `lsof` ile doğrulandı. Uygulama, testler ve debugger VS Code tarafından başlatıldı; terminal aracıyla ayrı bir API/test işlemi çalıştırılmadı.
-- B00 kutuları bu sonuçlardan sonra işaretlendi. Bu testler veritabanı, iş modülü, transaction veya AI doğrulaması değildir.
-- Docker/Supabase başlatma ve gerçek PostgreSQL kontrolleri çalıştırılmadı.
+| İş grubu | Sonuç |
+|---|---|
+| B00 başlangıç | Tek .NET host, ortak DTO, güvenli hatalar/correlation ID, OpenAPI/Swagger ve VS Code görevleri |
+| B01 veritabanı | Özel `erp` şemasında 41 tablo, EF migration, FK/UNIQUE/CHECK/sürüm alanları, sınırlı `erp_runtime` hesabı ve açık sentetik seed |
+| B02 kimlik | Yerel Supabase Auth, JWT güven kontrolleri, güncel kullanıcı/rol/izin çözümleme, mevcut Auth kimliğini ERP'ye eşleştirme ve kişisel çalışan bağlamı |
+| B03 ortak komut | Serializable transaction, sıralı kilitler, sürüm kontrolü, içerik/hedefe bağlı requestId tekrarı, birlikte commit edilen başarı audit'i; ayrı hata/reddetme audit'i |
+| B04 stok | Ürün/depo, giriş/çıkış/transfer, ağırlıklı ortalama, bakiye–defter bağı ve bağlantılı manuel ters kayıt |
+| B05 ticaret/finans | Müşteri/tedarikçi, satış/satın alma, satın alma kararı, teslimat/mal kabulü, kaynakla bağlı fatura, ödeme dağıtımı ve dengeli muhasebe |
+| B06 üretim | Değişmez reçete sürümleri, ihtiyaç/eksik hesabı, stok tüketmeyen plan, gerçek tüketim–sağlam/fire–maliyet–stok/finans tamamlama ve rapor |
+| B07 İK | Personel, kişisel izin/hak/çakışma, yetkili karar, incelenmiş mesai ve önceki hesap özetini koruyan demo bordro |
+| B08 sürdürülebilirlik | Measured/Estimated/Unknown, sayaç/yakıt hesabı, kaynak ve dağıtım sınırları, tahminin değiştirilmesi, belgeli dönüşüm ve gerekçeli birim başına göstergeler |
+| B09 ortak sınır | Rol dashboard'ları, yetkili audit ve `IErpTools` beş tipli okuma adaptörü hazır; iki AI yazması kapalı |
+| B10 yerel hazırlık | Gerçek PostgreSQL akış/çakışma/rollback kontrolleri, gerçek Auth, tutarlılık, yedek ve ayrı kopyada geri yükleme |
 
-## Kalan bağımlılıklar ve sonraki işler
+Normal API üzerinden satın alma taslağı ve kişisel izin talebi çalışır. **AI üzerinden `CreatePurchaseDraft` ve `RequestOwnLeave`, `503 ai_confirmation_contract_pending` döndürür.** Öneri sahibi/onayı/süresi/kaynak sürümü doğrulaması ve aynı transaction'a katılım Cem ile birlikte bağlanmadan bu metotlar açılmaz. Ayrıntı: [S09 bağlantı sözleşmesi](AI-INTEGRATION.md).
 
-- Docker kurulu değil; yerel Supabase henüz başlatılmadı. B00 API/test doğrulaması tamamlandı; sıradaki çalışma grubu B01 veritabanı altyapısıdır. Supabase config/task hazırlığı çalışma kanıtı değildir.
-- B01: EF Core/Npgsql, özel ERP şeması, temel modeller, migration/runtime hesap ayrımı ve açık seed.
-- B02: yerel Supabase Auth güven ayarları, JWT doğrulama ve güncel ERP rol/actor çözümleme.
-- B03-B10: ortak transaction/komut altyapısı, iş modülleri ve gerçek PostgreSQL entegrasyon kontrolleri.
-- S09 öneri/onay transaction sözleşmesi Cem ile entegrasyon bağımlılığıdır; AI uygulaması üretilmedi.
-- GitHub uygulama bağlantısı bu özel depoya erişemiyor; tarayıcı erişebiliyor. Uzak senkronizasyon için VS Code Git kimlik doğrulaması veya uygulama depo erişimi gerekecek.
+## Gerçek doğrulama sonuçları
 
-## Kaynak ve kapsam denetimi
+- **49/49 başlangıç, API, model, hesaplama, token ve CORS testi geçti.** Son VS Code TRX bitişi: 16 Kasım 2026 13:39:31 +03. Başarısız veya atlanan test yok.
+- **16/16 gerçek PostgreSQL entegrasyon testi geçti.** Son VS Code TRX bitişi: 16 Kasım 2026 13:24:07 +03. Başarısız veya atlanan test yok. Ayrı geçici `erp_test_...` veritabanları kullanıldı; çalışma veritabanına iş testi verisi eklenmedi.
+- İki test grubunda toplam **65/65 test başarılı**. TRX raporları Git dışındaki `.local/TestResults/backend.trx` ve `postgresql.trx` içindedir.
+- F5 ile çalışan gerçek API'ye **dokuz sentetik Supabase hesabıyla** giriş yapıldı; her subject'in beklenen güncel ERP rolüne çözüldüğü doğrulandı. Manager'ın personel ayrıntısına erişimi `403` olarak kontrol edildi. `.local/auth-smoke-state.txt`: `ready:9_roles`. Bu, izole test imzasından ayrı gerçek Auth kontrolüdür.
+- Swagger'da bütün backend modülleri ve **Authorize** görüldü. **Try it out > Execute** ile `/health/ready`, **200** ve `status: ready`, `database: ready`, `authentication: ready` döndürdü. 15 Kasım'daki kurulum bekleyen `503` artık güncel sonuç değildir.
+- Migration/seed tamamlandı: 41 ERP tablosu, dokuz sentetik hesap, rol/izin kataloğu, demo hesap planı, iki ürün ve iki depo hazır. Başlangıç ticari stoku oluşturulmadı. Gerçek kişi veya dış e-posta daveti kullanılmadı.
+- Yerel tutarlılık görevi geçti. PostgreSQL yedeği alındı ve **ayrı veritabanına geri yüklenip tutarlılığı doğrulandı**. Çalışma veritabanının üzerine yazılmadı. `.local/backups/state.txt`: `restore_ready:erp_restore_20261116102728_76979`.
 
-Kapsam planı, kullanıcının verdiği `/Users/yusuf/Documents/Codex/2026-10-02/3-a/AGENTS.md` dosyasından taşındı. Başvuru tasarımı: aynı klasörün `outputs/SDD_21COMP1026_21SOFT1025_22soft1054.pdf` dosyası, 23 Ekim 2026 v1.0 Draft; kapsam/mimari/çalışma ortamı/HTTP hata bölümleri okundu. Belgeler ve üretim kaynakları değiştirilmedi.
+PostgreSQL testleri satış/satın alma → stok/finans → fatura/ödeme, transfer/ters kayıt, eş zamanlı stok çıkışı, rol kaldırıldıktan sonra tekrar istek, finans hatasında ortak rollback, eş zamanlı izin hakkı, üretim maliyeti/enerjisi, enerji değiştirme ve nakliye dağıtımını kapsar. FK/UNIQUE, eski sürüm, DDL ve defter değiştirme izinleri de kontrol edildi. Kayıtlar gönderildikten sonra gerçek PostgreSQL bağlantısı kesilerek stok/komut kayıtlarının birlikte geri alındığı doğrulandı.
 
-Bütün yeni uygulama dosyaları backend, ortak DTO, backend testi veya yerel çalıştırma altyapısıdır. Frontend/S09 uygulaması, gerçek kullanıcı, bulut kaynak, e-fatura/banka/bordro entegrasyonu veya veri silen migration eklenmedi. Henüz actor, stok, muhasebe, enerji veya transaction davranışının tamamlandığı iddia edilmez.
+Üretim örneğinde parti maliyeti `29.500 / 98 = 301,0204`; mevcut stokla birleşen değer `35.400 / 118 = 300` olarak ayrı doğrulandı. Enerjide `196 / 98 = 2 kWh/adet`, nakliyede `200 × 8 / 100 = 16` tahmini litre ve ortak yolculuğun çift sayılmaması sentetik veriyle kontrol edildi. Bunlar saha ölçümü, AI başarı oranı veya performans garantisi değildir.
+
+## Kullanım ve kalan bağımlılıklar
+
+1. VS Code'da `YusufErp.code-workspace` dosyasını aç; Docker Desktop açık olsun. Bu bilgisayarda ilk kurulum tamamlandı.
+2. **Run and Debug > Yusuf ERP - Backend > F5** ile başlat. Swagger: `http://127.0.0.1:5080/swagger`.
+3. `.local/demo-accounts.json` içindeki sentetik hesapla Swagger'da giriş yap; `accessToken` ile **Authorize** kullan. Adımlar ve görevler [README](../README.md), iş kuralları [backend kullanımı](BACKEND-WORKFLOWS.md) içindedir.
+
+Normal F5 açılışı migration/seed uygulamaz. Beklenen iş kuralı hatalarının HTTP yanıtını durdurmaması için debug profilinde `justMyCode: false` kullanılır; izin/hata denetimleri korunur. Varsayılan build görevi yeniden **Backend: derle** olarak ayarlandı.
+
+Cem'in S09 öneri/onay transaction sözleşmesi ve iki AI yazmasının birlikte testi bekliyor. Arda'nın frontend'i ve Cem'in sohbet/RAG/model uygulaması bu çalışmanın dışındadır. Ortak tam geri yüklemede özel belge/Storage dosyaları ve Auth ayarları ekipçe ayrıca uzlaştırılır; PostgreSQL dump'ı bunların tamamı değildir. Ayrıntı: [yerel veritabanı](LOCAL-DATABASE.md).
+
+## Git durumu ve kapsam denetimi
+
+B00 temeli 7 Kasım'da `f42ad40` commit'i ile `origin/yusuf/backend-b00` dalına gönderilmişti. **Bu sonraki backend/Swagger/veritabanı değişiklikleri henüz commit edilmedi veya pushlanmadı.** 16 Kasım son uzak depo kontrolü HTTPS kimlik doğrulaması eksikliği nedeniyle tamamlanamadı; başkasından yeni push olup olmadığı kesinleştirilemez. Mevcut yerel uzak referansta yalnızca B00 dalı görülüyor.
+
+Değişen dosyalar backend API/DTO/iş servisleri/EF migration/testler, `.vscode`, yerel Supabase/bakım betikleri ve kullanım belgeleridir. React/frontend, S09 tabloları, RAG/embedding/prompt/model bağlantısı, gerçek banka/e-fatura/bordro entegrasyonu veya bulut yayını eklenmedi. Yerel bağlantı bilgileri, demo parolaları, yedekler ve test çıktıları Git dışındadır.
+
+Kapsam kaynağı kullanıcının verdiği `3-a/AGENTS.md` planıdır; yalnızca bu depodaki kopyanın durum kutuları güncellendi. Başvuru SDD/RAD belgeleri ve belge üretim kaynakları değiştirilmedi. Orijinal B00 doğrulaması 16 test, 15 Kasım Swagger eklemesi 20 testti; yukarıdaki 65 test güncel genişletilmiş backend doğrulamasıdır.
