@@ -1,0 +1,161 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans/latin-400.css";
+@import "@fontsource/ibm-plex-sans/latin-ext-400.css";
+@import "@fontsource/ibm-plex-sans/latin-500.css";
+@import "@fontsource/ibm-plex-sans/latin-ext-500.css";
+@import "@fontsource/ibm-plex-sans/latin-600.css";
+@import "@fontsource/ibm-plex-sans/latin-ext-600.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-ext-400.css";
+
+:root {
+  color-scheme: light;
+  --bg: #f5f4ef;
+  --surface: #ffffff;
+  --surface-2: #efeee7;
+  --ink: #1b2421;
+  --ink-2: #5d6864;
+  --line: #e0ded5;
+  --line-strong: #c9c7bc;
+  --brand: #0f5c4d;
+  --brand-hover: #0b4a3e;
+  --on-brand: #ffffff;
+  --brand-soft: #e1eee9;
+  --on-brand-soft: #0b4a3e;
+  --ok: #1b6b47;
+  --ok-soft: #e2f1e8;
+  --warn: #8f5407;
+  --warn-soft: #fbefd9;
+  --bad: #a93226;
+  --bad-soft: #fbe8e5;
+  --info: #285a87;
+  --info-soft: #e5eef6;
+  --side: #14211d;
+  --side-ink: #c6d2cd;
+  --side-ink-2: #84958e;
+  --side-hover: #1f302b;
+  --side-active: #27413a;
+  --side-line: #24352f;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1513;
+  --surface: #161e1b;
+  --surface-2: #1e2824;
+  --ink: #e6ece9;
+  --ink-2: #98a6a0;
+  --line: #28332f;
+  --line-strong: #3a4742;
+  --brand: #55c4a4;
+  --brand-hover: #6fd3b6;
+  --on-brand: #06211a;
+  --brand-soft: #173029;
+  --on-brand-soft: #8fdcc5;
+  --ok: #6fd09c;
+  --ok-soft: #16301f;
+  --warn: #e9b65c;
+  --warn-soft: #352809;
+  --bad: #f19a8e;
+  --bad-soft: #3a1a16;
+  --info: #8fbde6;
+  --info-soft: #182b3c;
+  --side: #0b110f;
+  --side-ink: #c6d2cd;
+  --side-ink-2: #7c8c86;
+  --side-hover: #16201c;
+  --side-active: #1f302a;
+  --side-line: #1c2723;
+}
+
+@theme inline {
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-muted: var(--surface-2);
+  --color-muted-foreground: var(--ink-2);
+  --color-border: var(--line);
+  --color-input: var(--line-strong);
+  --color-ring: var(--brand);
+  --color-primary: var(--brand);
+  --color-primary-hover: var(--brand-hover);
+  --color-primary-foreground: var(--on-brand);
+  --color-primary-soft: var(--brand-soft);
+  --color-on-primary-soft: var(--on-brand-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-side: var(--side);
+  --color-side-ink: var(--side-ink);
+  --color-side-ink-2: var(--side-ink-2);
+  --color-side-hover: var(--side-hover);
+  --color-side-active: var(--side-active);
+  --color-side-line: var(--side-line);
+}
+
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--line);
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  button:not(:disabled),
+  [role="button"] {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+@utility num {
+  font-family: var(--font-mono);
+  font-size: 0.93em;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+@keyframes login-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  18%,
+  78% {
+    opacity: 1;
+  }
+}
+
+@utility animate-login-fade {
+  animation: login-fade 9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

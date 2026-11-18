@@ -1,0 +1,356 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardHeader } from "@/components/ui/card";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { FormDialog, Modal, ModalFooter } from "@/components/ui/dialogs";
+import { Input, Select } from "@/components/ui/input";
+import { DefinitionList, EmptyState, ErrorNote, PageHeader, StatusBadge, attempt, useSubmit } from "@/components/ui/kit";
+import { Label } from "@/components/ui/label";
+import { onHand, orderTotal, partnerName, productName, warehouseName } from "@/data/selectors";
+import { createOrder, decidePurchase, fulfilOrder, postInvoice, submitPurchase, useDb } from "@/data/store";
+import type { Order, OrderKind, OrderLine } from "@/data/types";
+import { useActor } from "@/hooks/use-auth";
+import { date, dateTime, money, qty } from "@/lib/format";
+
+const COPY = {
+  sales: { title: "Satış Siparişleri", one: "Satış siparişi", base: "/sales", partner: "Müşteri", partnerKind: "Müşteri", action: "Teslimat", doc: "Teslimatlar", description: "Sipariş fiziksel stoğu düşürmez, stok teslimatta azalır." },
+  purchase: { title: "Satın Alma", one: "Satın alma", base: "/purchasing", partner: "Tedarikçi", partnerKind: "Tedarikçi", action: "Mal kabul", doc: "Mal kabulleri", description: "Taslak, onaya gönderilir; yetkili karardan sonra mal kabul yapılır." },
+} as const;
+
+interface DraftLine {
+  productId: string;
+  qty: string;
+  price: string;
+}
+
+function OrderDialog({ kind, open, onClose }: { kind: OrderKind; open: boolean; onClose: () => void }) {
+  const db = useDb();
+  const navigate = useNavigate();
+  const copy = COPY[kind];
+  const partners = db.partners.filter((p) => p.kind === copy.partnerKind && p.active);
+  const products = db.products.filter((p) => p.active && (kind === "sales" ? p.type !== "Hammadde" : p.type !== "Mamul"));
+  const warehouses = db.warehouses.filter((w) => w.active);
+  const blank = (): DraftLine => {
+    const product = products[0];
+    return { productId: product.id, qty: "1", price: kind === "sales" ? String(product.salePrice) : "" };
+  };
+  const [partnerId, setPartnerId] = useState("");
+  const [warehouseId, setWarehouseId] = useState("");
+  const [note, setNote] = useState("");
+  const [lines, setLines] = useState<DraftLine[]>([]);
+  const { error, clearError, submit } = useSubmit(onClose);
+
+  useEffect(() => {
+    if (!open) return;
+    setPartnerId(partners[0]?.id ?? "");
+    setWarehouseId(kind === "sales" ? "DEP-MRK" : "DEP-URT");
+    setNote("");
+    setLines([blank()]);
+    clearError();
+    // Form yalnızca pencere açıldığında sıfırlanır.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const patch = (index: number, change: Partial<DraftLine>) =>
+    setLines((current) => current.map((line, i) => (i === index ? { ...line, ...change } : line)));
+
+  const total = lines.reduce((sum, l) => sum + Number(l.qty) * Number(l.price), 0);
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    submit(() => {
+      const id = createOrder({
+        kind,
+        partnerId,
+        warehouseId,
+        note: note.trim(),
+        lines: lines.map((l) => ({ productId: l.productId, qty: Number(l.qty), price: Number(l.price), vat: 20 })),
+      });
+      navigate(`${copy.base}/${id}`);
+    }, kind === "sales" ? "Sipariş oluşturuldu." : "Taslak oluşturuldu.");
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} wide title={kind === "sales" ? "Yeni satış siparişi" : "Yeni satın alma taslağı"}>
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label htmlFor="partner" className="text-xs">{copy.partner}</Label>
+            <Select id="partner" value={partnerId} onChange={(e) => setPartnerId(e.target.value)}>
+              {partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="warehouse" className="text-xs">Depo</Label>
+            <Select id="warehouse" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
+              {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </Select>
+          </div>
+        </div>
+        <fieldset className="space-y-2">
+          <legend className="mb-1 text-xs font-medium">Satırlar</legend>
+          {lines.map((line, index) => (
+            <div key={index} className="grid grid-cols-[1fr_72px_96px_32px] items-center gap-1.5">
+              <Select
+                aria-label="Ürün"
+                value={line.productId}
+                onChange={(e) => {
+                  const product = products.find((p) => p.id === e.target.value);
+                  patch(index, { productId: e.target.value, price: kind === "sales" ? String(product?.salePrice ?? "") : line.price });
+                }}
+              >
+                {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </Select>
+              <Input aria-label="Miktar" type="number" min="0" step="any" required value={line.qty} onChange={(e) => patch(index, { qty: e.target.value })} />
+              <Input aria-label="Birim fiyat" placeholder="Fiyat" type="number" min="0" step="any" required value={line.price} onChange={(e) => patch(index, { price: e.target.value })} />
+              <Button variant="ghost" size="icon" className="size-8" aria-label="Satırı sil" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, i) => i !== index))}>
+                <Trash2 />
+              </Button>
+            </div>
+          ))}
+          <div className="flex items-center justify-between">
+            <Button variant="ghost" size="sm" onClick={() => setLines([...lines, blank()])}><Plus />Satır ekle</Button>
+            <span className="text-xs text-muted-foreground">KDV hariç <span className="num text-foreground">{money(total || 0)}</span> · %20 KDV (demo)</span>
+          </div>
+        </fieldset>
+        <div className="space-y-1">
+          <Label htmlFor="note" className="text-xs">Not</Label>
+          <Input id="note" value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <ModalFooter onClose={onClose} submitLabel="Oluştur" />
+      </form>
+    </Modal>
+  );
+}
+
+export function OrdersPage({ kind }: { kind: OrderKind }) {
+  const db = useDb();
+  const { can } = useActor();
+  const navigate = useNavigate();
+  const [status, setStatus] = useState("");
+  const [creating, setCreating] = useState(false);
+  const copy = COPY[kind];
+  const all = db.orders.filter((o) => o.kind === kind);
+  const statuses = [...new Set(all.map((o) => o.status))];
+  const columns: Column<Order>[] = [
+    { header: "No", cell: (o) => o.id, mono: true, sort: (o) => o.id },
+    { header: copy.partner, cell: (o) => <span className="font-medium">{partnerName(db, o.partnerId)}</span>, sort: (o) => partnerName(db, o.partnerId) },
+    { header: "Tarih", cell: (o) => date(o.date), mono: true, sort: (o) => o.date },
+    { header: "Depo", cell: (o) => warehouseName(db, o.warehouseId), optional: true },
+    { header: "Tutar (KDV dahil)", align: "right", mono: true, cell: (o) => money(orderTotal(o).gross), sort: (o) => orderTotal(o).gross },
+    { header: "Durum", cell: (o) => <StatusBadge status={o.status} />, sort: (o) => o.status },
+  ];
+  return (
+    <>
+      <PageHeader
+        title={copy.title}
+        description={copy.description}
+        actions={can(kind === "sales" ? "sales.write" : "purchase.write") && <Button onClick={() => setCreating(true)}><Plus />{kind === "sales" ? "Yeni sipariş" : "Yeni taslak"}</Button>}
+      />
+      <Card>
+        <DataTable
+          caption={copy.title}
+          columns={columns}
+          rows={all.filter((o) => !status || o.status === status)}
+          rowKey={(o) => o.id}
+          onRowClick={(o) => navigate(`${copy.base}/${o.id}`)}
+          search={(o) => `${o.id} ${partnerName(db, o.partnerId)}`}
+          searchPlaceholder={`No veya ${copy.partner.toLocaleLowerCase("tr")} ara`}
+          toolbar={
+            <Select aria-label="Durum" className="w-40" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">Tüm durumlar</option>
+              {statuses.map((s) => <option key={s}>{s}</option>)}
+            </Select>
+          }
+        />
+      </Card>
+      {creating && <OrderDialog kind={kind} open onClose={() => setCreating(false)} />}
+    </>
+  );
+}
+
+function FulfilDialog({ order, open, onClose }: { order: Order; open: boolean; onClose: () => void }) {
+  const db = useDb();
+  const copy = COPY[order.kind];
+  const pending = order.lines.filter((l) => l.fulfilled < l.qty);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const { error, clearError, submit } = useSubmit(onClose);
+
+  useEffect(() => {
+    if (!open) return;
+    setValues(Object.fromEntries(pending.map((l) => [l.productId, String(l.qty - l.fulfilled)])));
+    clearError();
+    // Miktarlar yalnızca pencere açıldığında kalan değere döner.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    submit(
+      () => fulfilOrder(order.id, Object.fromEntries(Object.entries(values).map(([key, value]) => [key, Number(value)]))),
+      `${copy.action} kaydedildi. Stok ve muhasebe birlikte güncellendi.`,
+    );
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`${copy.action} · ${order.id}`}
+      description={`${warehouseName(db, order.warehouseId)} deposu. Stok ve muhasebe kaydı tek işlemde yazılır.`}
+    >
+      <form onSubmit={handleSubmit} className="space-y-3">
+        {pending.map((line) => (
+          <div key={line.productId} className="grid grid-cols-[1fr_96px] items-center gap-3">
+            <Label htmlFor={line.productId} className="block text-[13px]">
+              {productName(db, line.productId)}
+              <span className="block text-xs font-normal text-muted-foreground">
+                Kalan {qty(line.qty - line.fulfilled)}
+                {order.kind === "sales" && ` · Depoda ${qty(onHand(db, line.productId, order.warehouseId))}`}
+              </span>
+            </Label>
+            <Input
+              id={line.productId}
+              type="number"
+              min="0"
+              step="any"
+              value={values[line.productId] ?? ""}
+              onChange={(e) => setValues({ ...values, [line.productId]: e.target.value })}
+            />
+          </div>
+        ))}
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <ModalFooter onClose={onClose} submitLabel={`${copy.action} kaydet`} />
+      </form>
+    </Modal>
+  );
+}
+
+export function OrderDetailPage({ kind }: { kind: OrderKind }) {
+  const { id } = useParams();
+  const db = useDb();
+  const { can } = useActor();
+  const [dialog, setDialog] = useState<"fulfil" | "approve" | "reject" | null>(null);
+  const copy = COPY[kind];
+  const order = db.orders.find((o) => o.id === id && o.kind === kind);
+  if (!order) return <EmptyState title="Sipariş bulunamadı" />;
+
+  const total = orderTotal(order);
+  const open = order.status === "Onaylandı" || order.status === "Kısmi";
+  const canFulfil = open && can(kind === "sales" ? "sales.deliver" : "purchase.receive");
+  const canInvoice = can("finance.write") && order.lines.some((l) => l.fulfilled > l.invoiced);
+  const invoices = db.invoices.filter((i) => i.orderId === order.id);
+
+  const lineColumns: Column<OrderLine>[] = [
+    { header: "Ürün", cell: (l) => <span className="font-medium">{productName(db, l.productId)}</span> },
+    { header: "Miktar", align: "right", mono: true, cell: (l) => qty(l.qty) },
+    { header: kind === "sales" ? "Teslim" : "Kabul", align: "right", mono: true, cell: (l) => qty(l.fulfilled) },
+    { header: "Faturalanan", align: "right", mono: true, cell: (l) => qty(l.invoiced), optional: true },
+    { header: "Birim fiyat", align: "right", mono: true, cell: (l) => money(l.price), optional: true },
+    { header: "Tutar", align: "right", mono: true, cell: (l) => money(l.qty * l.price) },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        back={
+          <Link to={copy.base} className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+            <ArrowLeft className="size-3.5" />{copy.title}
+          </Link>
+        }
+        title={<span className="flex items-center gap-2.5">{order.id}<StatusBadge status={order.status} /></span>}
+        description={partnerName(db, order.partnerId)}
+        actions={
+          <>
+            {order.status === "Taslak" && can("purchase.write") && (
+              <Button onClick={() => attempt(() => submitPurchase(order.id, order.version), "Onaya gönderildi.")}>Onaya gönder</Button>
+            )}
+            {order.status === "Onay Bekliyor" && can("purchase.decide") && (
+              <>
+                <Button variant="destructive" onClick={() => setDialog("reject")}>Reddet</Button>
+                <Button onClick={() => setDialog("approve")}>Onayla</Button>
+              </>
+            )}
+            {canInvoice && <Button variant="outline" onClick={() => attempt(() => postInvoice(order.id), "Fatura ve muhasebe kaydı oluşturuldu.")}>Fatura kes</Button>}
+            {canFulfil && <Button onClick={() => setDialog("fulfil")}>{copy.action}</Button>}
+          </>
+        }
+      />
+
+      <div className="space-y-4">
+        <Card>
+          <DefinitionList
+            items={[
+              ["Tarih", date(order.date)],
+              ["Depo", warehouseName(db, order.warehouseId)],
+              ["Oluşturan", order.createdBy],
+              ["Sürüm", `v${order.version}`],
+              ["Net", <span className="num">{money(total.net)}</span>],
+              ["KDV (demo)", <span className="num">{money(total.vat)}</span>],
+              ["Toplam", <span className="num">{money(total.gross)}</span>],
+              ["Not", order.note || "—"],
+            ]}
+          />
+        </Card>
+        <Card>
+          <CardHeader title="Satırlar" />
+          <DataTable caption="Sipariş satırları" columns={lineColumns} rows={order.lines} rowKey={(l) => l.productId} />
+        </Card>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader title={copy.doc} />
+            {order.fulfilments.length === 0 ? (
+              <EmptyState title="Henüz kayıt yok" />
+            ) : (
+              <ul>
+                {order.fulfilments.map((f) => (
+                  <li key={f.id} className="border-b px-4 py-2.5 text-[13px] last:border-b-0">
+                    <div className="flex justify-between gap-3"><span className="num font-medium">{f.id}</span><span className="text-xs text-muted-foreground">{date(f.date)} · {f.by}</span></div>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{f.lines.map((l) => `${productName(db, l.productId)} × ${qty(l.qty)}`).join(", ")}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+          <Card>
+            <CardHeader title={kind === "purchase" ? "Kararlar ve faturalar" : "Faturalar"} />
+            {order.decisions.length + invoices.length === 0 ? (
+              <EmptyState title="Henüz kayıt yok" />
+            ) : (
+              <ul>
+                {order.decisions.map((d) => (
+                  <li key={d.at} className="border-b px-4 py-2.5 text-[13px] last:border-b-0">
+                    <div className="flex items-center justify-between gap-3"><StatusBadge status={d.decision} /><span className="text-xs text-muted-foreground">{d.by} · {dateTime(d.at)}</span></div>
+                    {d.note && <p className="mt-1 text-xs text-muted-foreground">{d.note}</p>}
+                  </li>
+                ))}
+                {invoices.map((invoice) => (
+                  <li key={invoice.id} className="border-b px-4 py-2.5 text-[13px] last:border-b-0">
+                    {can("finance.read") ? <Link className="num text-primary hover:underline" to={`/invoices/${invoice.id}`}>{invoice.id}</Link> : <span className="num">{invoice.id}</span>}
+                    <span className="ml-2 text-xs text-muted-foreground">{date(invoice.date)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      </div>
+
+      <FulfilDialog order={order} open={dialog === "fulfil"} onClose={() => setDialog(null)} />
+      <FormDialog
+        open={dialog === "approve" || dialog === "reject"}
+        onClose={() => setDialog(null)}
+        title={dialog === "reject" ? "Satın almayı reddet" : "Satın almayı onayla"}
+        description={`${order.id} · ${money(total.gross)}`}
+        fields={[{ name: "note", label: dialog === "reject" ? "Ret gerekçesi" : "Not (isteğe bağlı)", type: "textarea", required: dialog === "reject" }]}
+        submitLabel={dialog === "reject" ? "Reddet" : "Onayla"}
+        danger={dialog === "reject"}
+        success="Karar kaydedildi."
+        onSubmit={(v) => decidePurchase(order.id, dialog === "reject" ? "Reddedildi" : "Onaylandı", v.note, order.version)}
+      />
+    </>
+  );
+}

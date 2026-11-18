@@ -2,5 +2,9 @@
   "folders": [{ "path": "." }],
   "settings": {
     "dotnet.defaultSolution": "backend/YusufErp.slnx"
+  },
+  "launch": {
+    "configurations": [],
+    "compounds": []
   }
 }

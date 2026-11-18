@@ -1,0 +1,126 @@
+import type { Actor, Db, Role } from "@/data/types";
+
+/** Tüm kişi, firma ve tutarlar sentetiktir. */
+export const PERSONAS: Record<Role, Actor> = {
+  admin: { name: "Selin Karaca", email: "yonetici@demo.invalid", role: "admin", employeeId: "PER-001" },
+  manager: { name: "Kerem Ulusoy", email: "mudur@demo.invalid", role: "manager", employeeId: "PER-002" },
+  sales: { name: "Ece Tanrıverdi", email: "satis@demo.invalid", role: "sales", employeeId: "PER-003" },
+  purchasing: { name: "Mert Sönmez", email: "satinalma@demo.invalid", role: "purchasing", employeeId: "PER-004" },
+  warehouse: { name: "Hakan Oral", email: "depo@demo.invalid", role: "warehouse", employeeId: "PER-005" },
+  finance: { name: "Derya Kılıç", email: "finans@demo.invalid", role: "finance", employeeId: "PER-006" },
+  production: { name: "Onur Bayraktar", email: "uretim@demo.invalid", role: "production", employeeId: "PER-007" },
+  hr: { name: "Zeynep Aydemir", email: "ik@demo.invalid", role: "hr", employeeId: "PER-008" },
+  employee: { name: "Can Erdem", email: "calisan@demo.invalid", role: "employee", employeeId: "PER-009" },
+};
+
+export function createBaseDb(): Db {
+  return {
+    seq: {},
+    users: Object.values(PERSONAS).map((persona, index) => ({
+      ...persona,
+      id: `KUL-${String(index + 1).padStart(3, "0")}`,
+      active: true,
+    })),
+    products: [
+      { id: "HM-100", name: "Ahşap Tabla", type: "Hammadde", unit: "adet", reorderLevel: 60, salePrice: 0, active: true },
+      { id: "HM-110", name: "Metal Ayak", type: "Hammadde", unit: "adet", reorderLevel: 200, salePrice: 0, active: true },
+      { id: "HM-120", name: "Vida Seti", type: "Hammadde", unit: "paket", reorderLevel: 150, salePrice: 0, active: true },
+      { id: "HM-130", name: "Döşeme Kumaşı", type: "Hammadde", unit: "m", reorderLevel: 120, salePrice: 0, active: true },
+      { id: "HM-140", name: "Sünger Blok", type: "Hammadde", unit: "adet", reorderLevel: 80, salePrice: 0, active: true },
+      { id: "MM-200", name: "Çalışma Masası", type: "Mamul", unit: "adet", reorderLevel: 30, salePrice: 4850, active: true },
+      { id: "MM-210", name: "Ofis Sandalyesi", type: "Mamul", unit: "adet", reorderLevel: 40, salePrice: 2950, active: true },
+      { id: "TC-300", name: "Masa Lambası", type: "Ticari", unit: "adet", reorderLevel: 25, salePrice: 690, active: true },
+      { id: "TC-310", name: "Kablo Düzenleyici", type: "Ticari", unit: "adet", reorderLevel: 50, salePrice: 180, active: false },
+    ],
+    warehouses: [
+      { id: "DEP-MRK", name: "Merkez Depo", city: "Ankara", active: true },
+      { id: "DEP-URT", name: "Üretim Deposu", city: "Ankara", active: true },
+      { id: "DEP-IZM", name: "Ege Dağıtım", city: "İzmir", active: true },
+    ],
+    balances: [],
+    movements: [],
+    partners: [
+      { id: "MUS-001", name: "Kuzey Ofis Çözümleri", kind: "Müşteri", taxNo: "1000000011", city: "Ankara", termDays: 30, active: true },
+      { id: "MUS-002", name: "Mavi Kule Yapı", kind: "Müşteri", taxNo: "1000000022", city: "İstanbul", termDays: 45, active: true },
+      { id: "MUS-003", name: "Atölye 34 Tasarım", kind: "Müşteri", taxNo: "1000000033", city: "İzmir", termDays: 15, active: true },
+      { id: "TED-001", name: "Orman Levha Sanayi", kind: "Tedarikçi", taxNo: "2000000011", city: "Kastamonu", termDays: 30, active: true },
+      { id: "TED-002", name: "Demirtaş Metal", kind: "Tedarikçi", taxNo: "2000000022", city: "Kayseri", termDays: 30, active: true },
+      { id: "TED-003", name: "Yumuşak Tekstil", kind: "Tedarikçi", taxNo: "2000000033", city: "Bursa", termDays: 60, active: true },
+    ],
+    orders: [],
+    invoices: [],
+    payments: [],
+    accounts: [
+      { code: "102", name: "Bankalar", type: "Varlık" },
+      { code: "100", name: "Kasa", type: "Varlık" },
+      { code: "120", name: "Alıcılar", type: "Varlık" },
+      { code: "150", name: "İlk Madde ve Malzeme", type: "Varlık" },
+      { code: "152", name: "Mamuller", type: "Varlık" },
+      { code: "153", name: "Ticari Mallar", type: "Varlık" },
+      { code: "191", name: "İndirilecek KDV", type: "Varlık" },
+      { code: "320", name: "Satıcılar", type: "Borç" },
+      { code: "329", name: "Faturası Bekleyen Alımlar", type: "Borç" },
+      { code: "391", name: "Hesaplanan KDV", type: "Borç" },
+      { code: "500", name: "Sermaye", type: "Borç" },
+      { code: "600", name: "Yurt İçi Satışlar", type: "Gelir" },
+      { code: "621", name: "Satılan Malın Maliyeti", type: "Gider" },
+      { code: "770", name: "Genel Yönetim Giderleri", type: "Gider" },
+    ],
+    journals: [],
+    boms: [
+      {
+        id: "REC-200",
+        productId: "MM-200",
+        version: 2,
+        outputQty: 1,
+        active: true,
+        components: [
+          { productId: "HM-100", qty: 1 },
+          { productId: "HM-110", qty: 4 },
+          { productId: "HM-120", qty: 1 },
+        ],
+      },
+      {
+        id: "REC-210",
+        productId: "MM-210",
+        version: 1,
+        outputQty: 1,
+        active: true,
+        components: [
+          { productId: "HM-110", qty: 5 },
+          { productId: "HM-130", qty: 1.5 },
+          { productId: "HM-140", qty: 2 },
+          { productId: "HM-120", qty: 1 },
+        ],
+      },
+    ],
+    productionOrders: [],
+    employees: [
+      { id: "PER-001", name: "Selin Karaca", department: "Bilgi Sistemleri", title: "Sistem Yöneticisi", hireDate: "2021-03-15", salary: 72000, leaveEntitlement: 20, active: true },
+      { id: "PER-002", name: "Kerem Ulusoy", department: "Yönetim", title: "Genel Müdür", hireDate: "2018-01-08", salary: 145000, leaveEntitlement: 26, active: true },
+      { id: "PER-003", name: "Ece Tanrıverdi", department: "Satış", title: "Satış Uzmanı", hireDate: "2022-06-01", salary: 54000, leaveEntitlement: 14, active: true },
+      { id: "PER-004", name: "Mert Sönmez", department: "Satın Alma", title: "Satın Alma Uzmanı", hireDate: "2020-09-14", salary: 56000, leaveEntitlement: 20, active: true },
+      { id: "PER-005", name: "Hakan Oral", department: "Lojistik", title: "Depo Sorumlusu", hireDate: "2019-02-11", salary: 49000, leaveEntitlement: 20, active: true },
+      { id: "PER-006", name: "Derya Kılıç", department: "Finans", title: "Finans Uzmanı", hireDate: "2020-11-02", salary: 61000, leaveEntitlement: 20, active: true },
+      { id: "PER-007", name: "Onur Bayraktar", department: "Üretim", title: "Üretim Planlayıcı", hireDate: "2021-08-23", salary: 58000, leaveEntitlement: 20, active: true },
+      { id: "PER-008", name: "Zeynep Aydemir", department: "İnsan Kaynakları", title: "İK Uzmanı", hireDate: "2022-01-17", salary: 53000, leaveEntitlement: 14, active: true },
+      { id: "PER-009", name: "Can Erdem", department: "Üretim", title: "Montaj Operatörü", hireDate: "2023-04-03", salary: 38000, leaveEntitlement: 14, active: true },
+    ],
+    leaves: [],
+    timeEntries: [],
+    observations: [
+      { id: "ENJ-001", period: "2026-10", source: "Üretim Hattı 1 sayacı", kind: "Elektrik", unit: "kWh", status: "Measured", qty: 196, basis: "Sayaç farkı: 12.596 − 12.400" },
+      { id: "ENJ-002", period: "2026-10", source: "Merkez Depo sayacı", kind: "Elektrik", unit: "kWh", status: "Estimated", qty: 340, basis: "Önceki dönem ortalaması" },
+      { id: "ENJ-003", period: "2026-10", source: "Ege Dağıtım sayacı", kind: "Elektrik", unit: "kWh", status: "Unknown", qty: null, basis: "Sayaç okuması alınamadı" },
+      { id: "ENJ-004", period: "2026-10", source: "34 DMO 01 yakıt", kind: "Yakıt", unit: "L", status: "Estimated", qty: 16, basis: "200 km × 8 L/100 km" },
+    ],
+    allocations: [
+      { id: "DAG-001", observationId: "ENJ-001", targetType: "Üretim", target: "URT-0001", qty: 196 },
+      { id: "DAG-002", observationId: "ENJ-004", targetType: "Sevkiyat", target: "TES-0001", qty: 16 },
+    ],
+    transportLegs: [
+      { id: "NAK-001", date: "2026-10-20", vehicle: "34 DMO 01", route: "Ankara → Kırıkkale → Ankara", km: 200, litersPer100: 8, observationId: "ENJ-004" },
+    ],
+    audit: [],
+  };
+}
