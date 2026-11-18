@@ -62,3 +62,17 @@ Ticari süreçler, stok ve finans aynı scoped context ve transaction'ı kullan�
 Başarı audit'i ve önceki istek sonucu iş kayıtlarıyla birlikte commit edilir. Reddetme/hata audit'i ayrı işlemde, veritabanı erişilebiliyorsa yazılır. Token, parola, tam istek içeriği ve gereksiz personel verisi audit'e yazılmaz. Hareket/muhasebe geçmişi SQL izinleri, trigger ve uygulama denetimiyle doğrudan düzenleme/silmeye kapalıdır.
 
 Gerçekleştirilen doğrulamalar ve bekleyen entegrasyonlar `docs/PROGRESS.md` içindedir. S09 sınırı `docs/AI-INTEGRATION.md` içindedir.
+
+## Arda'nın web istemcisiyle yerel bağlantı
+
+VS Code'dan açılan Vite sunucusu `/api` isteklerini yerel backend'e yönlendirir. İstemcinin varsayılan API kökü `/api` olduğu için oturum açtıktan sonra `api.get("/v1/me")` çağrısı yapılır. Yanıtın `roles`, `permissions` ve `employeeId` alanları güncel ERP eşleştirmesinden gelir. Örneğin Manager finans özetini okuyabilir (`finance.summary`). Fişler `finance.detail`, personel ve izin kararları `hr.manage` gerektirir. Kişisel izin işlemleri ayrı `hr.own` iznini ve etkin çalışan eşleştirmesini kullanır.
+
+| İstemcinin ihtiyacı | API ve yanıt |
+|---|---|
+| Fiş listesi | `GET /api/v1/journals?page=1&pageSize=25`. En yeni fiş önce gelir. İsteğe bağlı `sourceId` kaynak kaydına göre süzer. Liste ve detay, borç/alacak toplamlarını, kaynak türü ve kimliğini, asıl ve ters fiş bağlantılarını içerir. |
+| Fiş ayrıntısı | `GET /api/v1/journals/{id}` → `journal` ve `lines`. Satırlarda `accountId`, `accountCode`, `accountName`, `debit` ve `credit` bulunur. Yetkisiz rol 403 alır. |
+| Üretim malzeme maliyeti | `GET /api/v1/production/requirements` için `recipeId`, `warehouseId` ve `quantity` gönderilir. Her satırın `plannedCost` değeri, gereken miktar × seçilen depodaki ortalama birim maliyettir ve kuruşa yuvarlanır. Stok gereken miktarın altında olsa da bütün ihtiyaç fiyatlanır. Pozitif bakiye yoksa sonuç `null` olur. Bu alan malzeme tahminidir. Gerçekleşen parti maliyeti tamamlama işleminde hesaplanır. |
+| Planın ilk tahmini | `POST /api/v1/production-orders` yanıtındaki `requirements` plan anındaki maliyetleri içerir. Aynı komut tekrarlandığında ilk sonuç döner. Ayrı GET sorgusu deponun o anki bakiyesini kullanır. |
+| Sayfalama | ERP listelerinde `totalCount` ve önceki istemcilerin kullandığı `total` aynı toplam kayıt sayısını verir. |
+
+Canlı girişten sonra iş ekranlarını açmak ve demo rol kontrollerini `/me` izinlerine bağlamak frontend entegrasyonunda Arda'nın sorumluluğundadır.

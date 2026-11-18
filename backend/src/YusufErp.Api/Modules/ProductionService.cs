@@ -32,13 +32,24 @@ public sealed class ProductionService(ErpDbContext db, InventoryService inventor
         Rules.Require(recipe.Active, "inactive_recipe", "The recipe is inactive.");
         var warehouse = Rules.Found(await db.Set<Warehouse>().FindAsync([warehouseId], ct));
         Rules.Require(warehouse.Active, "inactive_warehouse", "The warehouse is inactive.");
-        var components = await db.Set<RecipeComponent>().Where(x => x.BomId == recipeId).ToArrayAsync(ct);
+        var stock = db.Set<StockBalance>().Where(balance => balance.WarehouseId == warehouseId);
+        var rows = await (from component in db.Set<RecipeComponent>()
+                          where component.BomId == recipeId
+                          join balance in stock on component.ComponentId equals balance.ProductId into balances
+                          from balance in balances.DefaultIfEmpty()
+                          orderby component.ComponentId
+                          select new { component.ComponentId, component.QuantityPerUnit,
+                              Quantity = (decimal?)balance.Quantity ?? 0m,
+                              Value = (decimal?)balance.InventoryValue ?? 0m }).ToArrayAsync(ct);
+
         var result = new List<MaterialRequirement>();
-        foreach (var item in components)
+        foreach (var row in rows)
         {
-            var required = quantity * item.QuantityPerUnit; Rules.Precision(required);
-            var available = await db.Set<StockBalance>().Where(x => x.ProductId == item.ComponentId && x.WarehouseId == warehouseId).Select(x => x.Quantity).SingleOrDefaultAsync(ct);
-            result.Add(new(item.ComponentId, required, available, Math.Max(0, required - available)));
+            var required = quantity * row.QuantityPerUnit;
+            Rules.Precision(required);
+            // Price the entire requirement, including a shortage, at the warehouse average.
+            decimal? plannedCost = row.Quantity > 0 ? Rules.Money(required * row.Value / row.Quantity) : null;
+            result.Add(new(row.ComponentId, required, row.Quantity, Math.Max(0m, required - row.Quantity), plannedCost));
         }
         return result.ToArray();
     }

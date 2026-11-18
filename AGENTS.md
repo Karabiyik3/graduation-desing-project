@@ -2,6 +2,8 @@
 
 > **3 Kasım 2026 kullanıcı kararı:** Çalışma deposu `Karabiyik3/graduation-desing-project`. Uygulama yerelde, yalnızca VS Code üzerinden çalıştırılacak. Bulut yayınlama yok. Yerel Supabase ve Docker kullanılacak. Yalnızca Yusuf'un kapsamı geliştirilecek. 16 Kasım 2026: B01–B08 ve B10 backend kontrolleri tamamlandı. B09 dashboard/okuma adaptörleri hazır; iki AI yazması Cem’in S09 öneri/onay transaction sözleşmesini bekliyor. VS Code üzerinden 49/49 bağımsız ve 16/16 PostgreSQL testi, dokuz gerçek yerel Auth rolü, readiness ve ayrı kopyada yedek geri yüklemesi doğrulandı. Ayrıntılar `docs/PROGRESS.md` içinde.
 
+> **18 Kasım 2026:** Arda’nın iki frontend commit’iyle birleştirildi. Fiş liste/detay, malzeme plan maliyeti ve istemci sayfalama alanı hazır. VS Code’da 68/68 test ve mevcut web istemcisi üzerinden iki yerel rol doğrulandı. B09 AI yazmaları S09 onay sözleşmesini bekliyor.
+
 **Sorumlu:** Muhammet Yusuf Coşan — 21COMP1026  
 **Proje:** AI Assisted Enterprise Resource Planning System — COMP4912  
 **Plan tarihi:** 31 Ekim 2026  

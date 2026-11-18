@@ -33,6 +33,32 @@ public sealed class ReportService(ErpDbContext db, TimeProvider time)
         return new(CommerceService.Dto(order), lines);
     }
 
+    private IQueryable<JournalSummary> JournalSummaries(IQueryable<Journal> journals) =>
+        from journal in journals
+        orderby journal.PostedAt descending, journal.Id
+        select new JournalSummary(journal.Id, journal.Reference, journal.SourceType, journal.SourceId,
+            journal.PostedAt, journal.Reason, journal.ReversalOf,
+            db.Set<Journal>().Where(other => other.ReversalOf == journal.Id).Select(other => (Guid?)other.Id).FirstOrDefault(),
+            db.Set<JournalLine>().Where(line => line.JournalId == journal.Id).Sum(line => line.Debit),
+            db.Set<JournalLine>().Where(line => line.JournalId == journal.Id).Sum(line => line.Credit));
+
+    public Task<PageDto<JournalSummary>> JournalsAsync(Guid? sourceId, int page, int pageSize, CancellationToken ct)
+    {
+        var journals = db.Set<Journal>().Where(journal => !sourceId.HasValue || journal.SourceId == sourceId);
+        return PageAsync(JournalSummaries(journals), page, pageSize, ct);
+    }
+
+    public async Task<JournalDetail> JournalAsync(Guid id, CancellationToken ct)
+    {
+        var journal = Rules.Found(await JournalSummaries(db.Set<Journal>().Where(entry => entry.Id == id)).SingleOrDefaultAsync(ct));
+        var lines = await (from line in db.Set<JournalLine>()
+                           join account in db.Set<Account>() on line.AccountId equals account.Id
+                           where line.JournalId == id
+                           orderby account.Code, line.Id
+                           select new JournalPostingLine(line.Id, account.Id, account.Code, account.Name, line.Debit, line.Credit)).ToArrayAsync(ct);
+        return new(journal, lines);
+    }
+
     public async Task<object> FinanceAsync(string kind, DateTimeOffset start, DateTimeOffset end, int page, int pageSize, CancellationToken ct)
     {
         Rules.Period(start, end);

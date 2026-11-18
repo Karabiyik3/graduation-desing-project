@@ -1,6 +1,14 @@
 # Yusuf çalışma durumu
 
-## Güncel durum — 16 Kasım 2026
+## 18 Kasım 2026 — Arda’nın istemcisiyle bağlantı
+
+Arda’nın `fdd2792` ve `c21d895` commit’leri Yusuf’un dalının geçmişine alındı. VS Code görevleri ile README iki ekibin adımlarını içeriyor. Backend’e yetkili muhasebe fişi listesi ve ayrıntısı, üretim malzeme satırı için tahmini maliyet ve listelerde `totalCount` alanı eklendi. [İstemci için API ayrıntıları](BACKEND-WORKFLOWS.md#ardanın-web-istemcisiyle-yerel-bağlantı)
+
+VS Code üzerinden **49/49 backend testi ve 19/19 PostgreSQL entegrasyon testi geçti**. Yeni üç senaryo fişin ters kayıt ve satır bağlantılarını, depo ortalamasından plan maliyetini ve S09 araçlarının kişisel erişim/onay sınırlarını denetler.
+
+Web istemcisinin mevcut Supabase ve API modülleri, Vite proxy ve yerel ERP birlikte çalıştırıldı. İki sentetik hesapta gerçek girişten sonra `/api/v1/me` beklenen kullanıcıları döndürdü. Manager personel ve fiş listelerinde 403 aldı. Accountant fiş listesini okudu ve iki toplam alanı eşleşti. Bu doğrulama istemci modülleri üzerinden yapıldı. Ekranda gerçek oturumdan iş ekranlarına geçişi Arda, sunucuda öneri onayını Cem bağlayacak. İki AI yazması bu onayı bekliyor.
+
+## 16 Kasım 2026 — Backend doğrulaması
 
 Yusuf'un S02–S08/S10 kapsamındaki normal ERP backend'i yerelde uygulanıp doğrulandı. **B01–B08 tamamlandı; B09 dashboard, audit ve beş okuma adaptörü hazır; B09 AI yazma entegrasyonu Cem'in S09 sözleşmesini bekliyor. B10 backend kontrolleri tamamlandı.** Bu kayıt bütün ekip projesinin veya AI entegrasyonunun tamamlandığı anlamına gelmez.
 
@@ -50,7 +58,7 @@ Cem'in S09 öneri/onay transaction sözleşmesi ve iki AI yazmasının birlikte 
 
 ## Git durumu ve kapsam denetimi
 
-B00 temeli 7 Kasım'da `f42ad40` commit'i ile `origin/yusuf/backend-b00` dalına gönderilmişti. **Bu sonraki backend/Swagger/veritabanı değişiklikleri henüz commit edilmedi veya pushlanmadı.** 16 Kasım son uzak depo kontrolü HTTPS kimlik doğrulaması eksikliği nedeniyle tamamlanamadı; başkasından yeni push olup olmadığı kesinleştirilemez. Mevcut yerel uzak referansta yalnızca B00 dalı görülüyor.
+B00 temeli 7 Kasım'da `f42ad40` commit'i ile `origin/yusuf/backend-b00` dalına gönderilmişti. 16 Kasım itibarıyla backend/Swagger/veritabanı değişiklikleri yereldeydi. 16 Kasım son uzak depo kontrolü HTTPS kimlik doğrulaması eksikliği nedeniyle tamamlanamadı; başkasından yeni push olup olmadığı kesinleştirilemez. Mevcut yerel uzak referansta yalnızca B00 dalı görülüyor.
 
 Değişen dosyalar backend API/DTO/iş servisleri/EF migration/testler, `.vscode`, yerel Supabase/bakım betikleri ve kullanım belgeleridir. React/frontend, S09 tabloları, RAG/embedding/prompt/model bağlantısı, gerçek banka/e-fatura/bordro entegrasyonu veya bulut yayını eklenmedi. Yerel bağlantı bilgileri, demo parolaları, yedekler ve test çıktıları Git dışındadır.
 

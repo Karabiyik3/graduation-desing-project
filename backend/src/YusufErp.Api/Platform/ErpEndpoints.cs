@@ -108,6 +108,10 @@ public static class ErpEndpoints
         }).Needs(Capabilities.Deliver, Capabilities.Receive);
 
         var finance = api.MapGroup("").WithTags("Finance");
+        finance.MapGet("/journals", (ReportService reports, Guid? sourceId, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            reports.JournalsAsync(sourceId, page, pageSize, ct)).Needs(Capabilities.FinanceRead).WithName("ListJournals");
+        finance.MapGet("/journals/{id:guid}", (Guid id, ReportService reports, CancellationToken ct) =>
+            reports.JournalAsync(id, ct)).Needs(Capabilities.FinanceRead).WithName("GetJournal");
         Command<JournalInput, EntityResult>(finance, "/journals", "PostJournal", [Capabilities.Finance], (c, _, h, ct) => Service<FinanceService>(h).ManualAsync(c.Data, c.RequestId, ct));
         Command<ReversalInput, EntityResult>(finance, "/journals/{id:guid}/reversal", "ReverseJournal", [Capabilities.Finance], (c, _, h, ct) => Service<FinanceService>(h).ReverseAsync(Id(h), c.Data, c.RequestId, ct));
         Command<InvoiceInput, InvoiceResult>(finance, "/invoices", "PostInvoice", [Capabilities.Finance], (c, _, h, ct) => Service<FinanceService>(h).InvoiceAsync(c.Data, c.RequestId, ct));

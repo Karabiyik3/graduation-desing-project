@@ -24,7 +24,7 @@ Adres: **http://127.0.0.1:5080/swagger**.
 
 Her yeni yazma işleminde yeni `requestId` UUID'si kullan. Ağ hatası nedeniyle aynı isteği tekrar gönderirken kimliği koru. Düzenlemelerde son `version` değerini `expectedVersion` olarak gönder. Swagger ve yerel giriş yardımcısı yalnızca Development ortamında açıktır. Ayrıntılı akışlar: [backend kullanımı](docs/BACKEND-WORKFLOWS.md).
 
-`/health/live` API sürecini, `/health/ready` şemayı, sınırlı uygulama hesabını ve yerel Auth erişimini kontrol eder. Eksik bağımlılıkta readiness `503` döner. Bu bilgisayarda 16 Kasım doğrulamasında readiness `200`, 65 backend testi ve dokuz gerçek yerel Auth rolü başarılıydı.
+`/health/live` API sürecini, `/health/ready` şemayı, sınırlı uygulama hesabını ve yerel Auth erişimini kontrol eder. Eksik bağımlılıkta readiness `503` döner. 18 Kasım’da 68 backend testi geçti. Yerel web istemcisinin API bağlantısı Manager ve Accountant hesaplarıyla doğrulandı.
 
 Normal ERP işlemleri hazırdır. Cem'in S09 öneri/onay sözleşmesini bekleyen iki AI yazması kapalıdır; ayrıntılar çalışma durumu belgesindedir.
 
