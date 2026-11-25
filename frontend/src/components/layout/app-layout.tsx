@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { ChevronsUpDown, FlaskConical, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ROLE_LABELS, can } from "@/data/permissions";
+import { ROLE_LABELS } from "@/data/permissions";
 import { PERSONAS } from "@/data/seed";
 import type { Role } from "@/data/types";
 import { useActor, useAuth } from "@/hooks/use-auth";
@@ -21,12 +21,11 @@ function Logo({ compact }: { compact?: boolean }) {
   );
 }
 
-function SidebarContent({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
-  const { actor } = useActor();
+function SidebarContent({ collapsed, onNavigate, groups }: { collapsed: boolean; onNavigate?: () => void; groups: typeof NAV_GROUPS }) {
   return (
     <nav aria-label="Ana menü" className="flex-1 overflow-y-auto px-2 py-3">
-      {NAV_GROUPS.map((group) => {
-        const items = group.items.filter((item) => !item.permission || can(actor.role, item.permission));
+      {groups.map((group) => {
+        const items = group.items;
         if (items.length === 0) return null;
         return (
           <div key={group.label} className="mb-4">
@@ -105,7 +104,9 @@ function RoleSwitcher() {
   );
 }
 
-export function AppLayout() {
+export function AppLayout({ live, children }: { live?: { groups: typeof NAV_GROUPS; name: string; roles: string[] }; children?: ReactNode }) {
+  const { can, signOut } = useAuth();
+  const groups = live?.groups ?? NAV_GROUPS.map(group => ({ ...group, items: group.items.filter(item => !item.permission || can(item.permission)) }));
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const { theme, toggle } = useTheme();
@@ -121,7 +122,7 @@ export function AppLayout() {
         <div className={cn("flex h-13 items-center border-b border-side-line text-white", collapsed ? "justify-center" : "px-4")}>
           <Logo compact={collapsed} />
         </div>
-        <SidebarContent collapsed={collapsed} />
+        <SidebarContent groups={groups} collapsed={collapsed} />
         <button
           type="button"
           aria-label={collapsed ? "Menüyü genişlet" : "Menüyü daralt"}
@@ -142,7 +143,7 @@ export function AppLayout() {
                 <X className="size-4" />
               </button>
             </div>
-            <SidebarContent collapsed={false} onNavigate={() => setDrawer(false)} />
+            <SidebarContent groups={groups} collapsed={false} onNavigate={() => setDrawer(false)} />
           </aside>
         </div>
       )}
@@ -152,24 +153,27 @@ export function AppLayout() {
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Menüyü aç" onClick={() => setDrawer(true)}>
             <Menu />
           </Button>
-          <span
+          {live ? <span className="text-sm text-muted-foreground">Yerel ERP</span> : <span
             className="inline-flex items-center gap-1.5 rounded bg-warn-soft px-2 py-1 text-xs font-medium text-warn"
             title="Kayıtlar tarayıcı belleğinde tutulur, sayfa yenilenince başa döner. Backend bağlı değildir."
           >
             <FlaskConical className="size-3.5" aria-hidden />
             Demo veri
             <span className="hidden font-normal md:inline">· sayfa yenilenince sıfırlanır</span>
-          </span>
+          </span>}
           <div className="ml-auto flex items-center gap-1">
             <Button variant="ghost" size="icon" aria-label={theme === "dark" ? "Açık tema" : "Koyu tema"} onClick={toggle}>
               {theme === "dark" ? <Sun /> : <Moon />}
             </Button>
-            <RoleSwitcher />
+            {live ? <>
+              <span className="text-right text-xs">{live.name}<br />{live.roles.join(" · ")}</span>
+              <Button variant="ghost" aria-label="Çıkış yap" onClick={() => void signOut()}><LogOut /></Button>
+            </> : <RoleSwitcher />}
           </div>
         </header>
         <main id="main" className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-[1280px] px-4 py-5 sm:px-6">
-            <Outlet />
+            {children ?? <Outlet />}
           </div>
         </main>
       </div>

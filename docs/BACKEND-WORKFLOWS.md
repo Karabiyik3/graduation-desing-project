@@ -75,4 +75,4 @@ VS Code'dan açılan Vite sunucusu `/api` isteklerini yerel backend'e yönlendir
 | Planın ilk tahmini | `POST /api/v1/production-orders` yanıtındaki `requirements` plan anındaki maliyetleri içerir. Aynı komut tekrarlandığında ilk sonuç döner. Ayrı GET sorgusu deponun o anki bakiyesini kullanır. |
 | Sayfalama | ERP listelerinde `totalCount` ve önceki istemcilerin kullandığı `total` aynı toplam kayıt sayısını verir. |
 
-Canlı girişten sonra iş ekranlarını açmak ve demo rol kontrollerini `/me` izinlerine bağlamak frontend entegrasyonunda Arda'nın sorumluluğundadır.
+Canlı sitede oturum açıldıktan sonra menü `/me` izinleriyle kurulur. Sipariş listesi isteğe bağlı `kind=Purchase` veya `kind=Sales` filtresini sayfalamadan önce uygular. VS Code başlatma görevi ve roller arası test adımları ana README’dedir.

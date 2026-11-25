@@ -80,10 +80,11 @@ public static class ErpEndpoints
             return report.PageAsync(db.Set<Partner>().Where(x => x.Kind == "Customer" ? permissions.Contains(Capabilities.Sales) : permissions.Contains(Capabilities.Purchase) || permissions.Contains(Capabilities.PurchaseDraft)).OrderBy(x => x.Code)
                 .Select(x => new PartnerDto(x.Id, x.Kind, x.Code, x.Name, x.Active, x.Version)), page, pageSize, ct);
         }).Needs(Capabilities.Sales, Capabilities.Purchase, Capabilities.PurchaseDraft);
-        commerce.MapGet("/orders", (HttpContext h, ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+        commerce.MapGet("/orders", (HttpContext h, ErpDbContext db, ReportService report, string? kind, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
         {
             var permissions = Actor(h).Permissions;
-            return report.PageAsync(db.Set<OrderRecord>().Where(x => permissions.Contains(Capabilities.CommercialSummary) || (x.Kind == "Sales" ? permissions.Contains(Capabilities.Sales) : permissions.Contains(Capabilities.Purchase)))
+            return report.PageAsync(db.Set<OrderRecord>().Where(x => kind == null || x.Kind == kind)
+                .Where(x => permissions.Contains(Capabilities.CommercialSummary) || (x.Kind == "Sales" ? permissions.Contains(Capabilities.Sales) : permissions.Contains(Capabilities.Purchase)))
                 .OrderBy(x => x.Number).Select(x => new OrderDto(x.Id, x.Number, x.Kind, x.PartnerId, x.Status, x.Net, x.Tax, x.Version)), page, pageSize, ct);
         }).Needs(Capabilities.Sales, Capabilities.Purchase, Capabilities.CommercialSummary);
         commerce.MapGet("/orders/{id:guid}", async (Guid id, HttpContext h, ErpDbContext db, ReportService report, CancellationToken ct) =>

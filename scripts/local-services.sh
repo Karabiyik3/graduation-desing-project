@@ -27,6 +27,13 @@ case "${1:-}" in
             docker network create --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null
         fi
         # CLI stdout contains local credentials; do not write it to the terminal or a log file.
+        # Docker Desktop can restore the existing database before its health check is ready.
+        project_id=$(python3 scripts/local_config.py project)
+        for attempt in {1..30}; do
+            state=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "supabase_db_${project_id}" 2>/dev/null || true)
+            [ "$state" = starting ] || break
+            sleep 2
+        done
         .tools/supabase start --network-id "$network" >/dev/null
         if ! python3 scripts/check-local-bindings.py; then
             .tools/supabase stop >/dev/null

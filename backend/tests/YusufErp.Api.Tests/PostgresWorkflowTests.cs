@@ -20,6 +20,12 @@ public sealed class PostgresWorkflowTests
         order = await f.SendAsync<DecisionInput, OrderDto>("Manager", $"/api/v1/purchase-orders/{order.Id}/decision", new(order.Version, true, "Synthetic approval"));
         using var purchaser = f.Client("Purchasing Officer");
         var detail = (await purchaser.GetFromJsonAsync<OrderDetail>($"/api/v1/orders/{order.Id}"))!;
+        using var manager = f.Client("Manager");
+        var purchases = await manager.GetFromJsonAsync<PageDto<OrderDto>>("/api/v1/orders?kind=Purchase");
+        var sales = await manager.GetFromJsonAsync<PageDto<OrderDto>>("/api/v1/orders?kind=Sales");
+        Assert.Equal(order.Id, Assert.Single(purchases!.Items).Id);
+        Assert.Empty(sales!.Items);
+        Assert.Equal(0, sales.TotalCount);
         var receipt = await f.SendAsync<FulfilmentInput, FulfilmentResult>("Warehouse Officer", $"/api/v1/purchase-orders/{order.Id}/receipts", new(order.Version, f.A, [new(detail.Lines[0].Id, 100)]));
         var invoice = await f.SendAsync<InvoiceInput, InvoiceResult>("Accountant", "/api/v1/invoices", new("TEST-PINV", "Purchase", supplier.Id, order.Id, receipt.Id, receipt.OrderVersion, [new(f.Raw, 100, 10, .2m)]));
         var payment = await f.SendAsync<PaymentInput, PaymentResult>("Accountant", "/api/v1/payments", new(supplier.Id, f.Cash, 1200, [new(invoice.Id, 1200)]));

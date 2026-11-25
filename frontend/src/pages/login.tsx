@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Eye, EyeOff, ServerOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, EyeOff } from "lucide-react";
 import loginLogo from "@/assets/logo.png";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -204,23 +204,6 @@ export function LoginPage() {
           )}
         </div>
       </main>
-    </div>
-  );
-}
-
-export function LiveModePage() {
-  const { liveEmail, signOut } = useAuth();
-  return (
-    <div className="flex h-full flex-col items-center justify-center p-6 text-center">
-      <ServerOff className="mb-3 size-6 text-muted-foreground" aria-hidden />
-      <h1 className="text-lg font-semibold">ERP API henüz hazır değil</h1>
-      <p className="mt-1 max-w-md text-[13px] text-muted-foreground">
-        {liveEmail} olarak giriş yaptınız, ancak rol ve iş verisi sağlayan backend uçları henüz bulunmuyor. Ekranları
-        görmek için demo modunu kullanın.
-      </p>
-      <Button variant="outline" className="mt-5" onClick={() => void signOut()}>
-        Çıkış yap
-      </Button>
     </div>
   );
 }

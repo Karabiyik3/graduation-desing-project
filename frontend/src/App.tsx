@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { lazy, Suspense, type ReactElement } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "@/components/layout/app-layout";
 import type { Permission } from "@/data/permissions";
@@ -11,10 +11,12 @@ import { DashboardPage } from "@/pages/dashboard";
 import { AccountingPage, InvoiceDetailPage, InvoicesPage, PaymentsPage } from "@/pages/finance";
 import { HrPage, MyLeavePage } from "@/pages/hr";
 import { InventoryPage } from "@/pages/inventory";
-import { LiveModePage, LoginPage } from "@/pages/login";
+import { LoginPage } from "@/pages/login";
 import { ForbiddenPage, NotFoundPage } from "@/pages/not-found";
 import { ProductionDetailPage, ProductionPage } from "@/pages/production";
 import { SustainabilityPage } from "@/pages/sustainability";
+
+const LiveEntry = lazy(() => import("@/live/workspace").then(module => ({ default: module.LiveEntry })));
 
 function Guard({ permission, children }: { permission: Permission; children: ReactElement }) {
   const { can } = useAuth();
@@ -22,11 +24,10 @@ function Guard({ permission, children }: { permission: Permission; children: Rea
 }
 
 function Protected() {
-  const { actor, liveEmail, loading } = useAuth();
+  const { actor, loading } = useAuth();
   if (loading) {
     return <div className="flex h-full items-center justify-center text-muted-foreground">Yükleniyor…</div>;
   }
-  if (DATA_MODE === "live") return liveEmail ? <LiveModePage /> : <Navigate to="/login" replace />;
   return actor ? <AppLayout /> : <Navigate to="/login" replace />;
 }
 
@@ -51,6 +52,12 @@ const guarded: [string, Permission, ReactElement][] = [
 ];
 
 export function App() {
+  if (DATA_MODE === "live") return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/*" element={<Suspense fallback={<p className="p-6">Yükleniyor…</p>}><LiveEntry /></Suspense>} />
+    </Routes>
+  );
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />

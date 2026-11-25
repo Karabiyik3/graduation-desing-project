@@ -40,18 +40,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (DATA_MODE !== "live") return;
+    let active = true;
     let unsubscribe: (() => void) | undefined;
-    getSupabase()
-      .then(async (supabase) => {
-        const { data } = await supabase.auth.getSession();
-        setLiveEmail(data.session?.user.email ?? null);
-        unsubscribe = supabase.auth.onAuthStateChange((_event, session) => {
+    getSupabase().then(({ auth }) => {
+      if (!active) return;
+      const { data } = auth.onAuthStateChange((_event, session) => {
+        if (active) {
           setLiveEmail(session?.user.email ?? null);
-        }).data.subscription.unsubscribe;
-      })
-      .catch(() => setLiveEmail(null))
-      .finally(() => setLoading(false));
-    return () => unsubscribe?.();
+          setLoading(false);
+        }
+      });
+      unsubscribe = () => data.subscription.unsubscribe();
+    }).catch(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
   }, []);
 
   const signInDemo = useCallback((role: Role) => {

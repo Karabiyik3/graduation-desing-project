@@ -1,6 +1,6 @@
 # Graduation Design Project - Yusuf Backend
 
-Yusuf'un S02–S08 ve S10 backend/veritabanı çalışma alanı. ASP.NET Core, EF Core/Npgsql ve yerel Supabase kullanılır. Proje yalnızca VS Code'dan çalıştırılır. Arda'nın frontend'i ve Cem'in S09/AI uygulaması bu çalışmanın dışındadır.
+Yusuf'un S02–S08 ve S10 backend/veritabanı çalışma alanı. ASP.NET Core, EF Core/Npgsql ve yerel Supabase kullanılır. Proje yalnızca VS Code'dan çalıştırılır. Web istemcisi yerel ERP API’sine bağlanır. Cem’in S09/AI uygulaması ayrı geliştirilir.
 
 Depo: [Karabiyik3/graduation-desing-project](https://github.com/Karabiyik3/graduation-desing-project). Gerçek doğrulama sonuçları ve kalan bağımlılıklar: [çalışma durumu](docs/PROGRESS.md).
 
@@ -12,6 +12,21 @@ Depo: [Karabiyik3/graduation-desing-project](https://github.com/Karabiyik3/gradu
 4. **Run and Debug > Yusuf ERP - Backend** seçip **F5**'e bas. Yerel servis, derleme ve başlangıç/güvenlik testlerinden sonra Swagger açılır.
 
 Yeni bir bilgisayarda .NET 10 SDK, C# Dev Kit, Docker Desktop ve Python 3 gerekir. macOS için **Yerel: Docker Desktop kur** görevi resmî uygulamayı hazırlar; ilk açılış ve lisans ekranını kullanıcı tamamlar.
+
+## Siteyi VS Code’dan açma
+
+İlk kurulumdan sonra **Terminal → Run Task… → Site: veritabanıyla başlat** görevini seç. Docker Desktop açıkken görev Supabase’i hazırlar, yerel API ve web sunucusunu başlatır. Node.js 20 ve npm gerekir. Adres [yerel ERP sitesi](http://127.0.0.1:3000). VS Code’dan görevi sonlandırmak bu görevin başlattığı API ve web sunucusunu kapatır.
+
+VS Code’da `.local/demo-accounts.json` dosyasını aç. Seçtiğin rolün `Email` ve `Password` değerleriyle giriş yap. Menü ve veri erişimini ERP’nin döndürdüğü izinler belirler. Ekrandaki **Çıkış yap** düğmesiyle hesap değiştirebilirsin.
+
+| Uçtan uca satın alma denemesi | Sitedeki işlem |
+|---|---|
+| Purchasing Officer | **İş Ortakları** ekranında bir tedarikçi oluştur. **Satın Alma** ekranında ürün, miktar ve fiyat girip siparişi kaydet. Siparişi seç ve **Onaya gönder**. |
+| Manager | **Satın Alma** ekranında aynı numarayı seç. Karar ve gerekçe girip kaydet. |
+| Warehouse Officer | **Mal kabulü ve teslimat** ekranında siparişi seç, depoyu ve miktarı girip mal kabulünü kaydet. **Stok Durumu** ekranını yenileyip miktarı kontrol et. |
+| Accountant | **Faturalar** ekranında sipariş kaynağını açıp mal kabulünden fatura oluştur. **Ödemeler** ekranında faturayı seçip kasa ve tutar gir. Faturanın kalan bakiyesi güncellenir. |
+
+Site yerel veritabanını kullanır. Her ekip üyesi kendi bilgisayarında başlattığında kendi kayıtlarını görür.
 
 ## Swagger ile deneme
 
@@ -49,36 +64,16 @@ Yerel anahtarlar ve yönetim bağlantısı Git dışındadır. API, `erp_runtime
 
 `frontend/` klasörü Arda'nın sorumluluğundaki web istemcisidir. React 19, TypeScript, Vite ve Tailwind CSS 4 kullanır.
 
-### Çalıştırma
-
-```bash
-cd frontend
-cp .env.example .env.local
-npm install
-npm run dev
-```
-
-Uygulama <http://localhost:3000> adresinde açılır. Üretim derlemesini ve tip kontrolünü `npm run build` çalıştırır.
-
 ### Çalışma modları
 
-`VITE_DATA_MODE` değeri `frontend/.env.local` içinde ayarlanır. Gerçek anahtarlar bu dosyada kalır ve Git'e eklenmez.
-
-| Mod | Davranış |
-| --- | --- |
-| `demo` (varsayılan) | Backend veya Supabase gerektirmez. Girişte **Demo** seçilir ve dokuz rolden biriyle devam edilir. Tüm veriler sentetiktir, sayfa yenilenince sıfırlanır. |
-| `live` | Supabase ile e-posta ve şifreyle giriş yapar. ERP API uçları hazır olana kadar iş ekranları açılmaz, Demo butonu gösterilmez. `/api` istekleri `127.0.0.1:5080` adresine yönlendirilir. |
-
-### Durum
-
-- Ekranlar demo modunda sentetik veriyle çalışır, henüz gerçek ERP API'sine bağlı değildir.
-- Demo modunda **Giriş Yap** kimseyi içeri almaz, kimlik doğrulamanın bağlı olmadığını bildirir.
-- Canlı mod gerçek bir Supabase bağlantısıyla henüz doğrulanmadı. Kullanıcı adıyla giriş için backend desteği gerekir.
-- Backend girişi bağlanırken değiştirilecek yer `frontend/src/pages/login.tsx` içindeki `authenticate` fonksiyonudur.
+- **Site: veritabanıyla başlat** görevi canlı veri modunu seçer. Tarayıcıya yerel Supabase adresi ve yayımlanabilir anahtar verilir. ERP işlemleri `/api/v1` üzerinden .NET’e gider.
+- **Frontend: demo (bellekte)** görevi Arda’nın bağımsız ekran demosunu açar. Bu modda sayfayı yenilemek örnek veriyi başlangıç durumuna döndürür.
+- **Frontend: build** TypeScript ve Vite derlemesini çalıştırır.
 
 ### Kod düzeni
 
-- `frontend/src/pages`: ekranlar.
+- `frontend/src/pages`: giriş ve demo ekranları.
+- `frontend/src/live`: gerçek ERP oturumu, sorgular ve işlem formları.
 - `frontend/src/components`: uygulama yerleşimi ve ortak arayüz bileşenleri.
 - `frontend/src/data`: roller, izinler, sentetik veri ve demo veri deposu.
 - `frontend/src/hooks/use-auth.tsx`: demo ve canlı oturum yönetimi.

@@ -1,5 +1,11 @@
 # Yusuf çalışma durumu
 
+## 25 Kasım 2026 — Yerel siteden PostgreSQL’e
+
+VS Code üzerinden çalışan canlı sitede dört ayrı Supabase hesabı kullanıldı. Purchasing Officer `WEB-TEST-2511-SAT` siparişini gönderdi, Manager onayladı, Warehouse Officer 10 adet mal kabulü yaptı. Sayfa yeniden yüklendiğinde stok 10 adetti. Bağımsız PostgreSQL sorguları ürünün 250 stok değerini ve siparişin mal kabulü, stok hareketi ve yevmiye fişi bağlantılarını doğruladı. Accountant mal kabulünden 250 tutarında fatura kaydedip ödemesini girdi. Fatura listesi yeniden yüklendiğinde kalan bakiye 0 oldu. Aynı stoktan 11 adet çıkış denemesi sitede HTTP 409 olarak göründü. PostgreSQL miktarı 10 olarak korudu. Bu sentetik kayıtlar yerel çalışma veritabanında görülebilir.
+
+Dokuz rolün izin verilen menüleri tarayıcıda açıldı. Manager ile muhasebe sayfasına doğrudan gidildiğinde erişim reddedildi. Canlı ve demo istemci derlemeleri, 49 uygulama testi ve ayrı PostgreSQL veritabanları kullanan 19 entegrasyon testi geçti. Canlı formların yanı sıra bütün ERP uçları yerel Swagger üzerinden incelenebilir. [VS Code başlangıcı ve test adımları](../README.md#siteyi-vs-codedan-açma)
+
 ## 18 Kasım 2026 — Arda’nın istemcisiyle bağlantı
 
 Arda’nın `fdd2792` ve `c21d895` commit’leri Yusuf’un dalının geçmişine alındı. VS Code görevleri ile README iki ekibin adımlarını içeriyor. Backend’e yetkili muhasebe fişi listesi ve ayrıntısı, üretim malzeme satırı için tahmini maliyet ve listelerde `totalCount` alanı eklendi. [İstemci için API ayrıntıları](BACKEND-WORKFLOWS.md#ardanın-web-istemcisiyle-yerel-bağlantı)
