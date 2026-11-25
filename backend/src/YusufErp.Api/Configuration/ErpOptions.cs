@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Npgsql;
 using YusufErp.Api.Domain;
 
@@ -37,12 +38,26 @@ public sealed class AuthOptions
 
 public static class ConnectionRules
 {
-    public static void ValidateRuntime(string connection, bool development)
+    internal static string? HostedProject(Uri? issuer)
+    {
+        if (issuer?.Scheme != "https" || !issuer.IsDefaultPort || issuer.AbsolutePath.TrimEnd('/') != "/auth/v1")
+            return null;
+        var match = Regex.Match(issuer.Host, @"^([a-z0-9]{20})\.supabase\.co$");
+        return match.Success ? match.Groups[1].Value : null;
+    }
+
+    internal static bool IsSessionPooler(NpgsqlConnectionStringBuilder connection) =>
+        connection.Port == 5432 && Regex.IsMatch(connection.Host ?? "", @"^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$");
+
+    public static void ValidateRuntime(string connection, bool development, string? issuer = null)
     {
         NpgsqlConnectionStringBuilder parsed;
         try { parsed = new(connection); }
         catch (ArgumentException) { throw new DomainException(503, "invalid_database_configuration", "Configure the private ERP database connection."); }
-        Rules.Require(parsed.Username == "erp_runtime" && !string.IsNullOrWhiteSpace(parsed.Password),
+        var project = Uri.TryCreate(issuer, UriKind.Absolute, out var uri) ? HostedProject(uri) : null;
+        var isRuntime = IsSessionPooler(parsed) ? project is not null && parsed.Username == $"erp_runtime.{project}"
+            : parsed.Username == "erp_runtime";
+        Rules.Require(isRuntime && !string.IsNullOrWhiteSpace(parsed.Password),
             "invalid_database_configuration", "The API must use the dedicated erp_runtime account.", 503);
         var local = parsed.Host is "127.0.0.1" or "localhost" or "::1";
         Rules.Require(development && local || parsed.SslMode == SslMode.VerifyFull,

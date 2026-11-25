@@ -80,6 +80,17 @@ public sealed class DomainRulesTests
     }
 
     [Fact]
+    public void Supabase_session_pooler_requires_runtime_role_for_the_auth_project()
+    {
+        const string issuer = "https://abcdefghijklmnopqrst.supabase.co/auth/v1";
+        const string runtime = "Host=aws-1-ap-southeast-1.pooler.supabase.com;Port=5432;Username=erp_runtime.abcdefghijklmnopqrst;Password=example;SSL Mode=VerifyFull";
+        ConnectionRules.ValidateRuntime(runtime, true, issuer);
+        Assert.Throws<DomainException>(() => ConnectionRules.ValidateRuntime(runtime, true, "https://xxxxxxxxxxxxxxxxxxxx.supabase.co/auth/v1"));
+        Assert.Throws<DomainException>(() => ConnectionRules.ValidateRuntime(runtime.Replace("erp_runtime.", "postgres."), true, issuer));
+        Assert.Throws<DomainException>(() => ConnectionRules.ValidateRuntime(runtime.Replace("VerifyFull", "Require"), true, issuer));
+    }
+
+    [Fact]
     public void Jwt_configuration_pins_the_issuer_jwks_and_rejects_remote_shared_secret()
     {
         Assert.Throws<DomainException>(() => new AuthOptions { Issuer = "https://auth.example.invalid/auth/v1", JwksUrl = "https://attacker.invalid/keys" }.Validate(false));

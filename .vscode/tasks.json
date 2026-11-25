@@ -410,6 +410,69 @@
         "panel": "dedicated",
         "reveal": "always"
       }
+    },
+    {
+      "label": "Ortak test: ilk kurulum",
+      "type": "process",
+      "command": "python3",
+      "args": [
+        "scripts/shared_test.py",
+        "setup"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "focus": true,
+        "panel": "dedicated",
+        "reveal": "always"
+      },
+      "windows": {
+        "command": "python"
+      }
+    },
+    {
+      "label": "Ortak test: siteyi başlat",
+      "type": "process",
+      "command": "python3",
+      "args": [
+        "scripts/site-local.py",
+        "--shared"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "focus": false,
+        "panel": "dedicated",
+        "reveal": "always"
+      },
+      "windows": {
+        "command": "python"
+      }
+    },
+    {
+      "label": "Ortak test: hesapları doğrula",
+      "type": "process",
+      "command": "python3",
+      "args": [
+        "scripts/shared_test.py",
+        "verify"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "focus": false,
+        "panel": "dedicated",
+        "reveal": "always"
+      },
+      "windows": {
+        "command": "python"
+      }
     }
   ]
 }

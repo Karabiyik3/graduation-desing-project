@@ -12,7 +12,7 @@ namespace YusufErp.Api.Persistence;
 
 public static class DatabaseMaintenance
 {
-    private static readonly HashSet<string> Modes = ["--migrate", "--seed-demo", "--integrity", "--smoke-auth"];
+    private static readonly HashSet<string> Modes = ["--migrate", "--seed-demo", "--integrity", "--smoke-auth", "--setup-shared", "--smoke-shared"];
     public static string[] ConfigurationArgs(string[] args)
     {
         var filtered = new List<string>();
@@ -26,14 +26,30 @@ public static class DatabaseMaintenance
     }
     public static async Task<bool> TryRunAsync(WebApplication app, string[] args)
     {
-        var mode = args.FirstOrDefault(x => x is "--migrate" or "--seed-demo" or "--integrity" or "--smoke-auth");
+        var mode = args.FirstOrDefault(Modes.Contains);
         if (mode is null) return false;
+        var shared = mode is "--setup-shared" or "--smoke-shared";
         var stage = "configuration";
         var rootPath = FindRoot(app.Environment.ContentRootPath);
+        var statusFile = Path.Combine(rootPath, shared ? ".local/shared-maintenance-state.txt" : ".local/maintenance-state.txt");
         try
         {
             Rules.Require(app.Environment.IsDevelopment(), "local_only", "Maintenance is available only in the local development profile.");
-            var root = FindRoot(app.Environment.ContentRootPath);
+            var root = rootPath;
+            if (shared)
+            {
+                var auth = app.Services.GetRequiredService<IOptions<AuthOptions>>().Value;
+                var project = ConnectionRules.HostedProject(new Uri(auth.Issuer));
+                Rules.Require(project is not null, "shared_supabase_required", "Shared setup requires an explicit hosted Supabase project.");
+                stage = mode == "--setup-shared" ? "shared_setup" : "auth_smoke";
+                if (mode == "--setup-shared")
+                    await SetupSharedAsync(app, root, project!);
+                else
+                    await SmokeAuthAsync(app, root, shared: true);
+                await File.WriteAllTextAsync(statusFile, mode + ": ready\n");
+                Console.WriteLine(mode == "--setup-shared" ? "Ortak ERP şeması ve test hesapları hazırlandı." : "Dokuz ortak test hesabı ERP API üzerinden doğrulandı.");
+                return true;
+            }
             using var adminFile = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(root, ".local/database-admin.json")));
             var adminConnection = adminFile.RootElement.GetProperty("MigrationConnection").GetString()!;
             var parsed = new NpgsqlConnectionStringBuilder(adminConnection);
@@ -54,16 +70,7 @@ public static class DatabaseMaintenance
                     stage = "database_connection";
                     await connection.OpenAsync();
                     stage = "runtime_role";
-                    await using var create = new NpgsqlCommand("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'erp_runtime') THEN CREATE ROLE erp_runtime LOGIN NOCREATEDB NOCREATEROLE NOINHERIT; END IF; END $$", connection);
-                    await create.ExecuteNonQueryAsync();
-                    // Supabase's postgres role cannot explicitly alter superuser/BYPASSRLS attributes.
-                    // New roles default to false; verify those flags instead of requiring a superuser operation.
-                    await using var verify = new NpgsqlCommand("SELECT COUNT(*) FROM pg_roles WHERE rolname='erp_runtime' AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolinherit", connection);
-                    Rules.Require((long)(await verify.ExecuteScalarAsync())! == 1, "runtime_role_not_restricted", "The existing runtime role has unexpected privileges.");
-                    var password = runtime.Password ?? throw new InvalidOperationException();
-                    // Secret is read only from the private local settings, escaped as a PostgreSQL literal and never logged.
-                    await using var configure = new NpgsqlCommand("ALTER ROLE erp_runtime WITH LOGIN NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD '" + password.Replace("'", "''", StringComparison.Ordinal) + "'", connection);
-                    await configure.ExecuteNonQueryAsync();
+                    await ConfigureRuntimeAsync(connection, runtime.Password!);
                 }
                 stage = "migration";
                 await admin.Database.MigrateAsync();
@@ -76,7 +83,7 @@ public static class DatabaseMaintenance
                 stage = "seed_catalog";
                 await SeedCatalog.ApplyAsync(admin, CancellationToken.None);
                 stage = "seed_auth";
-                await SeedDemoUsersAsync(app, admin, root);
+                await SeedDemoUsersAsync(app, admin, root, shared: false);
                 Console.WriteLine("Sentetik demo kayitlari hazirlandi. Giris bilgileri yalnizca Git disindaki .local/demo-accounts.json dosyasindadir.");
             }
             else if (mode == "--smoke-auth")
@@ -92,17 +99,85 @@ public static class DatabaseMaintenance
                 Rules.Require(issues == 0, "integrity_failed", "ERP ledger integrity checks found inconsistencies.");
                 Console.WriteLine("Stok, muhasebe, odeme ve enerji tutarlilik kontrolleri basarili.");
             }
-            await File.WriteAllTextAsync(Path.Combine(rootPath, ".local/maintenance-state.txt"), mode + ": ready\n");
+            await File.WriteAllTextAsync(statusFile, mode + ": ready\n");
         }
         catch (Exception exception)
         {
             var sqlException = exception as PostgresException ?? exception.InnerException as PostgresException;
             var safeCode = exception is DomainException domain ? domain.Code : sqlException?.SqlState ?? exception.GetType().Name;
-            await File.WriteAllTextAsync(Path.Combine(rootPath, ".local/maintenance-state.txt"), mode + ": " + stage + ": " + safeCode + "\n");
-            Console.Error.WriteLine($"Yerel veritabani gorevi tamamlanamadi ({safeCode}). Docker/Supabase, yerel ayarlar ve migration durumunu kontrol et. Gizli hata ayrintilari yazdirilmadi.");
+            await File.WriteAllTextAsync(statusFile, mode + ": " + stage + ": " + safeCode + "\n");
+            Console.Error.WriteLine($"Veritabanı görevi {stage} aşamasında tamamlanamadı ({safeCode}).");
             Environment.ExitCode = 1;
         }
         return true;
+    }
+
+    private static async Task ConfigureRuntimeAsync(NpgsqlConnection connection, string password)
+    {
+        await using var create = new NpgsqlCommand("""
+            DO $$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'erp_runtime') THEN
+                    CREATE ROLE erp_runtime LOGIN NOCREATEDB NOCREATEROLE NOINHERIT;
+                END IF;
+            END $$
+            """, connection);
+        await create.ExecuteNonQueryAsync();
+        await using var verify = new NpgsqlCommand("""
+            SELECT COUNT(*) FROM pg_roles
+            WHERE rolname = 'erp_runtime' AND NOT rolsuper AND NOT rolbypassrls
+              AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolinherit AND NOT rolreplication
+              AND NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member = pg_roles.oid)
+            """, connection);
+        Rules.Require((long)(await verify.ExecuteScalarAsync())! == 1, "runtime_role_not_restricted", "The existing runtime role has unexpected privileges.");
+
+        // PostgreSQL accepts a SCRAM verifier, allowing setup to keep the password out of SQL statements.
+        const int iterations = 4096;
+        var salt = RandomNumberGenerator.GetBytes(16);
+        var salted = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, 32);
+        var clientKey = HMACSHA256.HashData(salted, "Client Key"u8);
+        var serverKey = HMACSHA256.HashData(salted, "Server Key"u8);
+        var verifier = $"SCRAM-SHA-256${iterations}:{Convert.ToBase64String(salt)}${Convert.ToBase64String(SHA256.HashData(clientKey))}:{Convert.ToBase64String(serverKey)}";
+        await using var configure = new NpgsqlCommand($"ALTER ROLE erp_runtime LOGIN PASSWORD '{verifier}'", connection);
+        await configure.ExecuteNonQueryAsync();
+    }
+
+    private static async Task SetupSharedAsync(WebApplication app, string root, string project)
+    {
+        var erp = app.Services.GetRequiredService<IOptions<ErpOptions>>().Value;
+        var auth = app.Services.GetRequiredService<IOptions<AuthOptions>>().Value;
+        var maintenance = new NpgsqlConnectionStringBuilder(erp.MigrationConnection);
+        var runtime = new NpgsqlConnectionStringBuilder(erp.RuntimeConnection);
+        Rules.Require(ConnectionRules.IsSessionPooler(maintenance) && maintenance.Host == runtime.Host &&
+            maintenance.Username == $"postgres.{project}" && runtime.Username == $"erp_runtime.{project}" &&
+            maintenance.Database == "postgres" && runtime.Database == maintenance.Database &&
+            maintenance.SslMode == SslMode.VerifyFull && auth.AdminKey.StartsWith("sb_secret_", StringComparison.Ordinal),
+            "invalid_shared_setup", "Shared setup requires the project's verified session pooler and server secret.");
+
+        using var authCheck = new HttpRequestMessage(HttpMethod.Get, auth.Issuer.TrimEnd('/') + "/admin/users?per_page=1");
+        authCheck.Headers.Add("apikey", auth.AdminKey);
+        using var authClient = app.Services.GetRequiredService<IHttpClientFactory>().CreateClient("SupabaseAuth");
+        using var authResponse = await authClient.SendAsync(authCheck);
+        Rules.Require(authResponse.IsSuccessStatusCode, "shared_auth_key_invalid", "The shared Supabase secret does not have Auth administration access.");
+
+        await using var connection = new NpgsqlConnection(maintenance.ConnectionString);
+        await connection.OpenAsync();
+        await using var setupLock = new NpgsqlCommand("SELECT pg_try_advisory_lock(159776862, 1)", connection);
+        Rules.Require(await setupLock.ExecuteScalarAsync() is true, "shared_setup_in_progress", "Shared setup is already running.");
+        try
+        {
+            await ConfigureRuntimeAsync(connection, runtime.Password!);
+            await using var db = new ErpDbContext(new DbContextOptionsBuilder<ErpDbContext>()
+                .UseNpgsql(maintenance.ConnectionString, settings => settings.MigrationsHistoryTable("__EFMigrationsHistory", "erp")).Options);
+            await db.Database.MigrateAsync();
+            await DatabaseSecurity.ApplyRuntimeGrantsAsync(db, CancellationToken.None);
+            await SeedCatalog.ApplyAsync(db, CancellationToken.None);
+            await SeedDemoUsersAsync(app, db, root, shared: true);
+        }
+        finally
+        {
+            await using var release = new NpgsqlCommand("SELECT pg_advisory_unlock(159776862, 1)", connection);
+            await release.ExecuteNonQueryAsync();
+        }
     }
 
     public static string FindRoot(string start)
@@ -132,12 +207,12 @@ public static class DatabaseMaintenance
 
     private sealed record DemoAccount(string Email, string Password, Guid AuthSubject, string Role);
 
-    private static async Task SmokeAuthAsync(WebApplication app, string root)
+    private static async Task SmokeAuthAsync(WebApplication app, string root, bool shared = false)
     {
-        var accounts = JsonSerializer.Deserialize<List<DemoAccount>>(await File.ReadAllTextAsync(Path.Combine(root, ".local/demo-accounts.json")))!;
+        var accounts = JsonSerializer.Deserialize<List<DemoAccount>>(await File.ReadAllTextAsync(Path.Combine(root, shared ? ".local/shared-demo-accounts.json" : ".local/demo-accounts.json")))!;
         using var client = app.Services.GetRequiredService<IHttpClientFactory>().CreateClient("SupabaseAuth");
         client.Timeout = TimeSpan.FromSeconds(30);
-        var api = new Uri("http://127.0.0.1:5080");
+        var api = new Uri(shared ? "http://127.0.0.1:5081" : "http://127.0.0.1:5080");
         foreach (var account in accounts)
         {
             await File.WriteAllTextAsync(Path.Combine(root, ".local/auth-smoke-state.txt"), "sign_in:" + account.Role + "\n");
@@ -159,33 +234,40 @@ public static class DatabaseMaintenance
                 Rules.Require(response.StatusCode == System.Net.HttpStatusCode.Forbidden, "smoke_sensitive_access", "Manager summary must not grant HR detail access.");
             }
         }
-        await File.WriteAllTextAsync(Path.Combine(root, ".local/auth-smoke-state.txt"), "ready:9_roles\n");
+        if (!shared) await File.WriteAllTextAsync(Path.Combine(root, ".local/auth-smoke-state.txt"), "ready:9_roles\n");
     }
 
-    private static async Task SeedDemoUsersAsync(WebApplication app, ErpDbContext db, string root)
+    private static async Task SeedDemoUsersAsync(WebApplication app, ErpDbContext db, string root, bool shared)
     {
         var options = app.Services.GetRequiredService<IOptions<AuthOptions>>().Value;
-        Rules.Require(AuthOptions.IsLoopback(new Uri(options.Issuer)) && !string.IsNullOrEmpty(options.AdminKey), "local_only", "Synthetic account seeding requires local Auth administration.");
-        var file = Path.Combine(root, ".local/demo-accounts.json");
+        Rules.Require((shared || AuthOptions.IsLoopback(new Uri(options.Issuer))) && !string.IsNullOrEmpty(options.AdminKey), "local_only", "Synthetic account seeding requires local Auth administration.");
+        var file = Path.Combine(root, shared ? ".local/shared-demo-accounts.json" : ".local/demo-accounts.json");
         var accounts = File.Exists(file) ? JsonSerializer.Deserialize<List<DemoAccount>>(await File.ReadAllTextAsync(file))! : [];
         var roles = await db.Set<Role>().ToDictionaryAsync(x => x.Name);
         using var client = app.Services.GetRequiredService<IHttpClientFactory>().CreateClient("SupabaseAuth");
         client.DefaultRequestHeaders.Add("apikey", options.AdminKey);
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", options.AdminKey);
+        if (!options.AdminKey.StartsWith("sb_secret_", StringComparison.Ordinal))
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", options.AdminKey);
         foreach (var pair in Capabilities.RolePermissions.Select((entry, index) => (entry.Key, Index: index)))
         {
             var account = accounts.SingleOrDefault(x => x.Role == pair.Key);
             if (account is null)
             {
-                var email = "demo-" + pair.Index + "@yusuf-erp.invalid";
+                var email = shared
+                    ? $"erp-test-{pair.Index}-{Guid.NewGuid():N}@yusuf-erp.invalid"
+                    : "demo-" + pair.Index + "@yusuf-erp.invalid";
                 var password = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
                 using var response = await client.PostAsJsonAsync(options.Issuer.TrimEnd('/') + "/admin/users", new { email, password, email_confirm = true });
                 Rules.Require(response.IsSuccessStatusCode, "demo_account_creation_failed", "Demo Auth provisioning failed. Existing unmapped identities need reconciliation.", 503);
                 using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
                 account = new(email, password, document.RootElement.GetProperty("id").GetGuid(), pair.Key);
                 accounts.Add(account);
-                await File.WriteAllTextAsync(file, JsonSerializer.Serialize(accounts, new JsonSerializerOptions { WriteIndented = true }));
-                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                var temp = file + ".tmp";
+                var fileOptions = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, Share = FileShare.None };
+                if (!OperatingSystem.IsWindows()) fileOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                await using (var stream = new FileStream(temp, fileOptions))
+                    await JsonSerializer.SerializeAsync(stream, accounts, new JsonSerializerOptions { WriteIndented = true });
+                File.Move(temp, file, overwrite: true);
             }
             if (!await db.Set<AppUser>().AnyAsync(x => x.Id == account.AuthSubject))
             {

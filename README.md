@@ -28,6 +28,17 @@ VS Code’da `.local/demo-accounts.json` dosyasını aç. Seçtiğin rolün `Ema
 
 Site yerel veritabanını kullanır. Her ekip üyesi kendi bilgisayarında başlattığında kendi kayıtlarını görür.
 
+## Ekip olarak ortak veritabanında test
+
+Bu profil sitenin ve .NET API’nin herkesin bilgisayarında VS Code’dan çalışmasını sağlar. Supabase Auth ve PostgreSQL ekip projesinde ortaktır. Ortak site [127.0.0.1:3002](http://127.0.0.1:3002) adresinde açılır. Docker yalnızca yerel profil için gerekir.
+
+1. Proje sahibi, VS Code’da **Terminal → Run Task… → Ortak test: ilk kurulum** görevini bir kez çalıştırır. Projenin PostgreSQL parolasını ve [API Keys](https://supabase.com/dashboard/project/ntvpstjcdibnvocmetns/settings/api-keys) ekranındaki Secret key’i gizli alanlara girer. Görev ERP migration’ını, temel katalog kayıtlarını, sınırlı `erp_runtime` bağlantısını ve dokuz sentetik Auth hesabını hazırlar.
+2. Her ekip üyesi bu dalı çeker ve `YusufErp.code-workspace` dosyasını açar. Proje sahibinden `.local/shared-runtime.secret` dosyasını özel kanaldan alıp kendi `.local` klasörüne koyar. Bu dosya .NET API’nin ortak test veritabanına erişimini sağlar.
+3. **Ortak test: siteyi başlat** görevini seçer ve proje sahibinden aldığı ERP test e-postası/parolasıyla siteye girer. Proje sahibi hesapları kendi `.local/shared-demo-accounts.json` dosyasında bulur. Yerel test hesapları ayrı Supabase projesine aittir.
+4. Proje sahibi site çalışırken **Ortak test: hesapları doğrula** görevini seçebilir. Görev dokuz Auth hesabının ERP karşılığını ve Manager rolünün İK detaylarında erişim reddini doğrular.
+
+Ortak ortama yeni sentetik sipariş ve stok kayıtları girilebilir. Kurulum yeni test kataloğu ve hesapları oluşturur. Önceki yerel işlemler o bilgisayarın veritabanında kalır. Proje sahibinin PostgreSQL parolası ve Secret key’i ilk kurulum içindir. Ekip paylaşımında sınırlı bağlantı dosyası ve rolüne ait ERP hesap bilgileri kullanılır.
+
 ## Swagger ile deneme
 
 Adres: **http://127.0.0.1:5080/swagger**.

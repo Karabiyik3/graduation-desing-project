@@ -10,7 +10,7 @@ public sealed class ErpOptionsValidator(IHostEnvironment environment, IOptions<A
         if (!options.Enabled) return ValidateOptionsResult.Success;
         try
         {
-            ConnectionRules.ValidateRuntime(options.RuntimeConnection, environment.IsDevelopment());
+            ConnectionRules.ValidateRuntime(options.RuntimeConnection, environment.IsDevelopment(), auth.Value.Issuer);
             auth.Value.Validate(environment.IsDevelopment());
             return ValidateOptionsResult.Success;
         }

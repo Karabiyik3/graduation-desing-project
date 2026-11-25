@@ -15,7 +15,7 @@ export default defineConfig({
     fs: { allow: [__dirname] },
     proxy: {
       "/api": {
-        target: "http://127.0.0.1:5080",
+        target: `http://127.0.0.1:${process.env.YUSUF_ERP_API_PORT || "5080"}`,
         changeOrigin: true,
       },
     },
