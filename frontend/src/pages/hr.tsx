@@ -12,7 +12,7 @@ import type { Employee, LeaveRequest, TimeEntry } from "@/data/types";
 import { useActor } from "@/hooks/use-auth";
 import { date, money, qty } from "@/lib/format";
 
-const LEAVE_TYPES = ["Yıllık", "Mazeret", "Hastalık"].map((value) => ({ value, label: value }));
+const LEAVE_TYPES = ["Annual", "Personal", "Sick"].map((value) => ({ value, label: value }));
 
 const leavePeriod = (l: LeaveRequest) => `${date(l.start)} – ${date(l.end)}`;
 
@@ -24,40 +24,40 @@ export function MyLeavePage() {
   if (!employee) return null;
   const balance = leaveBalance(db, employee);
   const columns: Column<LeaveRequest>[] = [
-    { header: "No", cell: (l) => l.id, mono: true },
-    { header: "Tür", cell: (l) => l.type },
-    { header: "Dönem", cell: leavePeriod, mono: true, sort: (l) => l.start },
-    { header: "Gün", align: "right", mono: true, cell: (l) => l.days },
-    { header: "Durum", cell: (l) => <StatusBadge status={l.status} /> },
-    { header: "Karar notu", cell: (l) => l.decisionNote || "—", optional: true },
+    { header: "No.", cell: (l) => l.id, mono: true },
+    { header: "Type", cell: (l) => l.type },
+    { header: "Period", cell: leavePeriod, mono: true, sort: (l) => l.start },
+    { header: "Day", align: "right", mono: true, cell: (l) => l.days },
+    { header: "Status", cell: (l) => <StatusBadge status={l.status} /> },
+    { header: "Decision note", cell: (l) => l.decisionNote || "—", optional: true },
   ];
   return (
     <>
-      <PageHeader title="İzinlerim" description="Talepleriniz kendi personel kaydınıza işlenir." actions={<Button onClick={() => setCreating(true)}><Plus />İzin talebi</Button>} />
+      <PageHeader title="My Leave" description="Requests are recorded on your own employee record." actions={<Button onClick={() => setCreating(true)}><Plus />Leave request</Button>} />
       <StatGrid>
-        <Stat label="Yıllık hak" value={`${balance.entitlement} gün`} />
-        <Stat label="Kullanılan" value={`${balance.used} gün`} />
-        <Stat label="Onay bekleyen" value={`${balance.pending} gün`} />
-        <Stat label="Kalan" value={`${balance.remaining} gün`} hint="Onaylı kullanımdan hesaplanır" />
+        <Stat label="Annual allowance" value={`${balance.entitlement} ${balance.entitlement === 1 ? "day" : "days"}`} />
+        <Stat label="Used" value={`${balance.used} ${balance.used === 1 ? "day" : "days"}`} />
+        <Stat label="Pending approval" value={`${balance.pending} ${balance.pending === 1 ? "day" : "days"}`} />
+        <Stat label="Remaining" value={`${balance.remaining} ${balance.remaining === 1 ? "day" : "days"}`} hint="Calculated from approved leave" />
       </StatGrid>
       <Card>
-        <CardHeader title="Taleplerim" />
-        <DataTable caption="İzin taleplerim" columns={columns} rows={db.leaves.filter((l) => l.employeeId === employee.id)} rowKey={(l) => l.id} emptyTitle="Henüz izin talebiniz yok" />
+        <CardHeader title="My requests" />
+        <DataTable caption="My leave requests" columns={columns} rows={db.leaves.filter((l) => l.employeeId === employee.id)} rowKey={(l) => l.id} emptyTitle="You have no leave requests yet" />
       </Card>
       <FormDialog
         open={creating}
         onClose={() => setCreating(false)}
-        title="İzin talebi"
-        description={`${employee.name} adına oluşturulur.`}
+        title="Leave request"
+        description={`${employee.name} — created on their behalf.`}
         fields={[
-          { name: "type", label: "İzin türü", type: "select", options: LEAVE_TYPES, full: true },
-          { name: "start", label: "Başlangıç", type: "date", required: true },
-          { name: "end", label: "Bitiş", type: "date", required: true },
-          { name: "note", label: "Not", type: "textarea" },
+          { name: "type", label: "Leave type", type: "select", options: LEAVE_TYPES, full: true },
+          { name: "start", label: "Start", type: "date", required: true },
+          { name: "end", label: "End", type: "date", required: true },
+          { name: "note", label: "Note", type: "textarea" },
         ]}
         initial={{ start: today(), end: today() }}
-        submitLabel="Talep oluştur"
-        success="İzin talebiniz oluşturuldu."
+        submitLabel="Create request"
+        success="Your leave request was created."
         onSubmit={(v) => requestOwnLeave({ type: v.type as LeaveRequest["type"], start: v.start, end: v.end, note: v.note.trim() })}
       />
     </>
@@ -69,40 +69,40 @@ export function HrPage() {
   const { can } = useActor();
   const [tab, setTab] = useTab("employees");
   const [employee, setEmployee] = useState<Employee | "new" | null>(null);
-  const [decision, setDecision] = useState<{ leave: LeaveRequest; value: "Onaylandı" | "Reddedildi" } | null>(null);
+  const [decision, setDecision] = useState<{ leave: LeaveRequest; value: "Approved" | "Rejected" } | null>(null);
   const [addingTime, setAddingTime] = useState(false);
   const [period, setPeriod] = useState("2026-10");
   const [timeEmployee, setTimeEmployee] = useState("");
   const salary = can("hr.salary");
   const writable = can("hr.write");
   const current = employee && employee !== "new" ? employee : null;
-  const pending = db.leaves.filter((l) => l.status === "Bekliyor").length;
+  const pending = db.leaves.filter((l) => l.status === "Pending").length;
 
   const employeeColumns: Column<Employee>[] = [
-    { header: "Sicil", cell: (e) => e.id, mono: true, sort: (e) => e.id },
-    { header: "Ad soyad", cell: (e) => <span className="font-medium">{e.name}</span>, sort: (e) => e.name },
-    { header: "Departman", cell: (e) => e.department, sort: (e) => e.department },
-    { header: "Unvan", cell: (e) => e.title, optional: true },
-    { header: "Giriş", cell: (e) => date(e.hireDate), mono: true, optional: true },
-    { header: "Kalan izin", align: "right", mono: true, cell: (e) => `${leaveBalance(db, e).remaining} gün` },
-    ...(salary ? [{ header: "Brüt ücret", align: "right", mono: true, cell: (e) => money(e.salary), sort: (e) => e.salary } satisfies Column<Employee>] : []),
-    { header: "Durum", cell: (e) => <StatusBadge status={e.active ? "Aktif" : "Pasif"} /> },
+    { header: "Employee ID", cell: (e) => e.id, mono: true, sort: (e) => e.id },
+    { header: "Full name", cell: (e) => <span className="font-medium">{e.name}</span>, sort: (e) => e.name },
+    { header: "Department", cell: (e) => e.department, sort: (e) => e.department },
+    { header: "Legal name", cell: (e) => e.title, optional: true },
+    { header: "Hired", cell: (e) => date(e.hireDate), mono: true, optional: true },
+    { header: "Remaining leave", align: "right", mono: true, cell: (e) => `${leaveBalance(db, e).remaining} ${leaveBalance(db, e).remaining === 1 ? "day" : "days"}` },
+    ...(salary ? [{ header: "Gross pay", align: "right", mono: true, cell: (e) => money(e.salary), sort: (e) => e.salary } satisfies Column<Employee>] : []),
+    { header: "Status", cell: (e) => <StatusBadge status={e.active ? "Active" : "Inactive"} /> },
   ];
   const leaveColumns: Column<LeaveRequest>[] = [
-    { header: "No", cell: (l) => l.id, mono: true },
-    { header: "Çalışan", cell: (l) => <span className="font-medium">{employeeName(db, l.employeeId)}</span>, sort: (l) => employeeName(db, l.employeeId) },
-    { header: "Tür", cell: (l) => l.type, optional: true },
-    { header: "Dönem", cell: leavePeriod, mono: true, sort: (l) => l.start },
-    { header: "Gün", align: "right", mono: true, cell: (l) => l.days },
-    { header: "Durum", cell: (l) => <StatusBadge status={l.status} /> },
+    { header: "No.", cell: (l) => l.id, mono: true },
+    { header: "Employee", cell: (l) => <span className="font-medium">{employeeName(db, l.employeeId)}</span>, sort: (l) => employeeName(db, l.employeeId) },
+    { header: "Type", cell: (l) => l.type, optional: true },
+    { header: "Period", cell: leavePeriod, mono: true, sort: (l) => l.start },
+    { header: "Day", align: "right", mono: true, cell: (l) => l.days },
+    { header: "Status", cell: (l) => <StatusBadge status={l.status} /> },
     {
-      header: "İşlem",
+      header: "Operation",
       align: "right",
       cell: (l) =>
-        l.status === "Bekliyor" && can("leave.decide") ? (
+        l.status === "Pending" && can("leave.decide") ? (
           <div className="flex justify-end gap-1">
-            <Button size="sm" variant="destructive" onClick={() => setDecision({ leave: l, value: "Reddedildi" })}>Reddet</Button>
-            <Button size="sm" onClick={() => setDecision({ leave: l, value: "Onaylandı" })}>Onayla</Button>
+            <Button size="sm" variant="destructive" onClick={() => setDecision({ leave: l, value: "Rejected" })}>Reject</Button>
+            <Button size="sm" onClick={() => setDecision({ leave: l, value: "Approved" })}>Approve</Button>
           </div>
         ) : (
           <span className="text-xs text-muted-foreground">{l.decidedBy ?? ""}</span>
@@ -110,33 +110,33 @@ export function HrPage() {
     },
   ];
   const timeColumns: Column<TimeEntry>[] = [
-    { header: "Tarih", cell: (t) => date(t.date), mono: true, sort: (t) => t.date },
-    { header: "Çalışan", cell: (t) => <span className="font-medium">{employeeName(db, t.employeeId)}</span> },
-    { header: "Saat", align: "right", mono: true, cell: (t) => qty(t.hours) },
-    { header: "Fazla mesai", align: "right", mono: true, cell: (t) => (t.overtime ? qty(t.overtime) : "—"), sort: (t) => t.overtime },
+    { header: "Date", cell: (t) => date(t.date), mono: true, sort: (t) => t.date },
+    { header: "Employee", cell: (t) => <span className="font-medium">{employeeName(db, t.employeeId)}</span> },
+    { header: "Hours", align: "right", mono: true, cell: (t) => qty(t.hours) },
+    { header: "Overtime", align: "right", mono: true, cell: (t) => (t.overtime ? qty(t.overtime) : "—"), sort: (t) => t.overtime },
   ];
   const timeRows = db.timeEntries
     .filter((t) => !timeEmployee || t.employeeId === timeEmployee)
     .sort((a, b) => b.date.localeCompare(a.date) || a.employeeId.localeCompare(b.employeeId));
   const payrollColumns: Column<Employee>[] = [
-    { header: "Çalışan", cell: (e) => <span className="font-medium">{e.name}</span> },
-    { header: "Brüt ücret", align: "right", mono: true, cell: (e) => money(e.salary), optional: true },
-    { header: "Fazla mesai", align: "right", mono: true, cell: (e) => { const d = payrollDraft(db, e, period); return d.ok ? money(d.overtimePay) : "—"; }, optional: true },
-    { header: "Toplam brüt", align: "right", mono: true, cell: (e) => { const d = payrollDraft(db, e, period); return d.ok ? money(d.gross) : "—"; } },
-    { header: "Demo kesinti", align: "right", mono: true, cell: (e) => { const d = payrollDraft(db, e, period); return d.ok ? money(d.deduction) : "—"; }, optional: true },
+    { header: "Employee", cell: (e) => <span className="font-medium">{e.name}</span> },
+    { header: "Gross pay", align: "right", mono: true, cell: (e) => money(e.salary), optional: true },
+    { header: "Overtime", align: "right", mono: true, cell: (e) => { const d = payrollDraft(db, e, period); return d.ok ? money(d.overtimePay) : "—"; }, optional: true },
+    { header: "Total gross", align: "right", mono: true, cell: (e) => { const d = payrollDraft(db, e, period); return d.ok ? money(d.gross) : "—"; } },
+    { header: "Demo deduction", align: "right", mono: true, cell: (e) => { const d = payrollDraft(db, e, period); return d.ok ? money(d.deduction) : "—"; }, optional: true },
     { header: "Demo net", align: "right", mono: true, cell: (e) => { const d = payrollDraft(db, e, period); return d.ok ? money(d.net) : "—"; } },
-    { header: "Durum", cell: (e) => { const d = payrollDraft(db, e, period); return d.ok ? <Badge>Taslak</Badge> : <Badge tone="warn">Hesaplanamadı: {d.reason}</Badge>; } },
+    { header: "Status", cell: (e) => { const d = payrollDraft(db, e, period); return d.ok ? <Badge>Draft</Badge> : <Badge tone="warn">Not calculable: {d.reason}</Badge>; } },
   ];
 
   return (
     <>
       <PageHeader
-        title="İnsan Kaynakları"
-        description="Personel, izin, mesai ve örnek bordro taslağı."
+        title="Human Resources"
+        description="Employees, leave, time and demo payroll drafts."
         actions={
           <>
-            {tab === "employees" && writable && <Button onClick={() => setEmployee("new")}><Plus />Yeni personel</Button>}
-            {tab === "time" && writable && <Button onClick={() => setAddingTime(true)}><Plus />Çalışma kaydı</Button>}
+            {tab === "employees" && writable && <Button onClick={() => setEmployee("new")}><Plus />New employee</Button>}
+            {tab === "time" && writable && <Button onClick={() => setAddingTime(true)}><Plus />Work entry</Button>}
           </>
         }
       />
@@ -144,29 +144,29 @@ export function HrPage() {
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: "employees", label: "Personel", count: db.employees.length },
-          { id: "leave", label: "İzin talepleri", count: pending },
-          { id: "time", label: "Çalışma ve mesai" },
-          ...(salary ? [{ id: "payroll", label: "Bordro taslağı" }] : []),
+          { id: "employees", label: "Employee", count: db.employees.length },
+          { id: "leave", label: "Leave requests", count: pending },
+          { id: "time", label: "Work and overtime" },
+          ...(salary ? [{ id: "payroll", label: "Payroll draft" }] : []),
         ]}
       />
       {tab === "payroll" && salary && (
         <p className="mb-3 rounded-md bg-warn-soft px-3 py-2 text-xs text-warn">
-          Örnek hesaptır, resmî bordro değildir. Fazla mesai ×{PAYROLL_DEMO.overtimeMultiplier}, aylık {PAYROLL_DEMO.monthlyHours} saat ve %{PAYROLL_DEMO.deductionRate * 100} sabit demo kesinti kullanılır.
+          Demo calculation, not an official payroll. Overtime ×{PAYROLL_DEMO.overtimeMultiplier}, monthly {PAYROLL_DEMO.monthlyHours} hours and a {PAYROLL_DEMO.deductionRate * 100} % flat demo deduction.
         </p>
       )}
       <Card>
-        {tab === "employees" && <DataTable caption="Personel" columns={employeeColumns} rows={db.employees} rowKey={(e) => e.id} search={(e) => `${e.id} ${e.name} ${e.department}`} searchPlaceholder="Ad, sicil veya departman ara" onRowClick={writable ? setEmployee : undefined} />}
-        {tab === "leave" && <DataTable caption="İzin talepleri" columns={leaveColumns} rows={db.leaves} rowKey={(l) => l.id} />}
+        {tab === "employees" && <DataTable caption="Employee" columns={employeeColumns} rows={db.employees} rowKey={(e) => e.id} search={(e) => `${e.id} ${e.name} ${e.department}`} searchPlaceholder="Search name, ID or department" onRowClick={writable ? setEmployee : undefined} />}
+        {tab === "leave" && <DataTable caption="Leave requests" columns={leaveColumns} rows={db.leaves} rowKey={(l) => l.id} />}
         {tab === "time" && (
           <DataTable
-            caption="Çalışma kayıtları"
+            caption="Work entries"
             columns={timeColumns}
             rows={timeRows}
             rowKey={(t) => t.id}
             toolbar={
-              <Select aria-label="Çalışan" className="w-52" value={timeEmployee} onChange={(e) => setTimeEmployee(e.target.value)}>
-                <option value="">Tüm çalışanlar</option>
+              <Select aria-label="Employee" className="w-52" value={timeEmployee} onChange={(e) => setTimeEmployee(e.target.value)}>
+                <option value="">All employees</option>
                 {db.employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
               </Select>
             }
@@ -174,11 +174,11 @@ export function HrPage() {
         )}
         {tab === "payroll" && salary && (
           <DataTable
-            caption="Bordro taslağı"
+            caption="Payroll draft"
             columns={payrollColumns}
             rows={db.employees.filter((e) => e.active)}
             rowKey={(e) => e.id}
-            toolbar={<Input aria-label="Dönem" type="month" className="w-40" value={period} onChange={(e) => setPeriod(e.target.value)} />}
+            toolbar={<Input aria-label="Period" type="month" className="w-40" value={period} onChange={(e) => setPeriod(e.target.value)} />}
           />
         )}
       </Card>
@@ -186,43 +186,43 @@ export function HrPage() {
       <FormDialog
         open={!!employee}
         onClose={() => setEmployee(null)}
-        title={current ? "Personeli düzenle" : "Yeni personel"}
+        title={current ? "Edit employee" : "New employee"}
         fields={[
-          { name: "name", label: "Ad soyad", required: true },
-          { name: "department", label: "Departman", required: true },
-          { name: "title", label: "Unvan", required: true },
-          { name: "hireDate", label: "İşe giriş", type: "date", required: true },
-          { name: "leaveEntitlement", label: "Yıllık izin (gün)", type: "number", min: 0, required: true },
-          { name: "salary", label: "Brüt ücret (₺)", type: "number", min: 0, required: true },
-          { name: "active", label: "Durum", type: "select", options: [{ value: "true", label: "Aktif" }, { value: "false", label: "Pasif" }] },
+          { name: "name", label: "Full name", required: true },
+          { name: "department", label: "Department", required: true },
+          { name: "title", label: "Legal name", required: true },
+          { name: "hireDate", label: "Hire date", type: "date", required: true },
+          { name: "leaveEntitlement", label: "Annual leave (days)", type: "number", min: 0, required: true },
+          { name: "salary", label: "Gross pay (₺)", type: "number", min: 0, required: true },
+          { name: "active", label: "Status", type: "select", options: [{ value: "true", label: "Active" }, { value: "false", label: "Inactive" }] },
         ]}
         initial={current ? { ...current, salary: String(current.salary), leaveEntitlement: String(current.leaveEntitlement), active: String(current.active) } : { leaveEntitlement: "14", active: "true", hireDate: today() }}
-        success="Personel kaydedildi."
+        success="Employee saved."
         onSubmit={(v) => saveEmployee({ id: current?.id, name: v.name.trim(), department: v.department.trim(), title: v.title.trim(), hireDate: v.hireDate, salary: Number(v.salary), leaveEntitlement: Number(v.leaveEntitlement), active: v.active === "true" })}
       />
       <FormDialog
         open={!!decision}
         onClose={() => setDecision(null)}
-        title={decision?.value === "Reddedildi" ? "İzni reddet" : "İzni onayla"}
-        description={decision ? `${employeeName(db, decision.leave.employeeId)} · ${decision.leave.days} gün` : undefined}
-        fields={[{ name: "note", label: decision?.value === "Reddedildi" ? "Ret gerekçesi" : "Not (isteğe bağlı)", type: "textarea", required: decision?.value === "Reddedildi" }]}
-        submitLabel={decision?.value === "Reddedildi" ? "Reddet" : "Onayla"}
-        danger={decision?.value === "Reddedildi"}
-        success="Karar kaydedildi."
+        title={decision?.value === "Rejected" ? "Reject leave" : "Approve leave"}
+        description={decision ? `${employeeName(db, decision.leave.employeeId)} · ${decision.leave.days} days` : undefined}
+        fields={[{ name: "note", label: decision?.value === "Rejected" ? "Rejection reason" : "Note (optional)", type: "textarea", required: decision?.value === "Rejected" }]}
+        submitLabel={decision?.value === "Rejected" ? "Reject" : "Approve"}
+        danger={decision?.value === "Rejected"}
+        success="Decision saved."
         onSubmit={(v) => decision && decideLeave(decision.leave.id, decision.value, v.note)}
       />
       <FormDialog
         open={addingTime}
         onClose={() => setAddingTime(false)}
-        title="Çalışma kaydı"
+        title="Work entry"
         fields={[
-          { name: "employeeId", label: "Çalışan", type: "select", full: true, options: db.employees.map((e) => ({ value: e.id, label: e.name })) },
-          { name: "date", label: "Tarih", type: "date", required: true, full: true },
-          { name: "hours", label: "Çalışma saati", type: "number", min: 0, required: true },
-          { name: "overtime", label: "Fazla mesai", type: "number", min: 0, required: true },
+          { name: "employeeId", label: "Employee", type: "select", full: true, options: db.employees.map((e) => ({ value: e.id, label: e.name })) },
+          { name: "date", label: "Date", type: "date", required: true, full: true },
+          { name: "hours", label: "Working hours", type: "number", min: 0, required: true },
+          { name: "overtime", label: "Overtime", type: "number", min: 0, required: true },
         ]}
         initial={{ date: today(), hours: "8", overtime: "0" }}
-        success="Çalışma kaydı eklendi."
+        success="Work entry added."
         onSubmit={(v) => addTimeEntry(v.employeeId, v.date, Number(v.hours), Number(v.overtime))}
       />
     </>

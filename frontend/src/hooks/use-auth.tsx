@@ -107,13 +107,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) throw new Error("useAuth, AuthProvider içinde kullanılmalı.");
+  if (!context) throw new Error("useAuth must be used inside AuthProvider.");
   return context;
 }
 
 /** Korumalı ekranlarda oturumdaki kullanıcıyı döndürür. */
 export function useActor() {
   const { actor, can } = useAuth();
-  if (!actor) throw new Error("Oturum bulunamadı.");
+  if (!actor) throw new Error("No session found.");
   return { actor, can };
 }

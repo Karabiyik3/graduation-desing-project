@@ -12,15 +12,15 @@ import type { Role } from "@/data/types";
 import { DATA_MODE, useAuth } from "@/hooks/use-auth";
 
 const ROLE_SCOPE: Record<Role, string> = {
-  admin: "Kullanıcılar, roller, tanımlar",
-  manager: "Onaylar ve tüm özetler",
-  sales: "Müşteri ve satış siparişleri",
-  purchasing: "Tedarikçi ve satın alma",
-  warehouse: "Teslimat, mal kabul, stok",
-  finance: "Fatura, ödeme, muhasebe",
-  production: "Reçete ve üretim emirleri",
-  hr: "Personel, izin, bordro taslağı",
-  employee: "Kendi izin talepleri",
+  admin: "Users, roles, master data",
+  manager: "Approvals and all summaries",
+  sales: "Customers and sales orders",
+  purchasing: "Suppliers and purchasing",
+  warehouse: "Deliveries, receipts, stock",
+  finance: "Invoices, payments, accounting",
+  production: "Recipes and production orders",
+  hr: "Employees, leave, payroll drafts",
+  employee: "Own leave requests",
 };
 
 const FIELD_CLASS = "h-12 rounded-lg border-transparent bg-muted px-4 text-sm";
@@ -33,15 +33,15 @@ async function authenticate(
 ) {
   if (DATA_MODE !== "live") {
     await new Promise((resolve) => setTimeout(resolve, 400));
-    throw new Error("Kimlik doğrulama henüz bağlı değil. Sistemi görmek için Demo ile devam edin.");
+    throw new Error("Authentication is not connected yet. Continue with Demo to explore the system.");
   }
   if (!identifier.includes("@")) {
-    throw new Error("Kullanıcı adıyla giriş henüz desteklenmiyor. E-posta adresinizi girin.");
+    throw new Error("Sign-in with a username is not supported yet. Enter your email address.");
   }
   try {
     await signInLive(identifier, password);
   } catch {
-    throw new Error("Giriş yapılamadı. Bilgilerinizi ve Supabase bağlantısını kontrol edin.");
+    throw new Error("Sign-in failed. Check your credentials and the Supabase connection.");
   }
 }
 
@@ -58,7 +58,7 @@ function LoginForm({ autoFocus, onDemo }: { autoFocus: boolean; onDemo: () => vo
     event.preventDefault();
     const trimmedIdentifier = identifier.trim();
     if (!trimmedIdentifier || !password) {
-      setError("Kullanıcı adı veya e-posta ile şifrenizi girin.");
+      setError("Enter your username or email and your password.");
       return;
     }
     setBusy(true);
@@ -75,11 +75,11 @@ function LoginForm({ autoFocus, onDemo }: { autoFocus: boolean; onDemo: () => vo
 
   return (
     <form onSubmit={handleSubmit} noValidate className="mx-auto w-full max-w-md space-y-5">
-      <h1 className="mb-8 text-center text-4xl font-semibold tracking-tight">Giriş Yap</h1>
+      <h1 className="mb-8 text-center text-4xl font-semibold tracking-tight">Sign in</h1>
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="space-y-2">
         <Label htmlFor="identifier" className="text-[13px] font-normal text-muted-foreground">
-          Kullanıcı adı veya e-posta
+          Username or email
         </Label>
         <Input
           id="identifier"
@@ -96,7 +96,7 @@ function LoginForm({ autoFocus, onDemo }: { autoFocus: boolean; onDemo: () => vo
       </div>
       <div className="space-y-2">
         <Label htmlFor="password" className="text-[13px] font-normal text-muted-foreground">
-          Şifre
+          Password
         </Label>
         <div className="relative">
           <Input
@@ -110,7 +110,7 @@ function LoginForm({ autoFocus, onDemo }: { autoFocus: boolean; onDemo: () => vo
           />
           <button
             type="button"
-            aria-label={showPassword ? "Gizle" : "Göster"}
+            aria-label={showPassword ? "Hide" : "Show"}
             aria-pressed={showPassword}
             onClick={() => setShowPassword((shown) => !shown)}
             className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-lg text-muted-foreground hover:text-foreground"
@@ -121,7 +121,7 @@ function LoginForm({ autoFocus, onDemo }: { autoFocus: boolean; onDemo: () => vo
       </div>
       <div className="flex gap-2 pt-3">
         <Button type="submit" size="lg" className="h-12 flex-1 rounded-lg" disabled={busy}>
-          {busy ? "Giriş yapılıyor…" : "Giriş Yap"}
+          {busy ? "Signing in…" : "Sign in"}
         </Button>
         {/* Live modda rol kaynağı ERP API olduğu için demo oturumu açılmaz. */}
         {DATA_MODE === "demo" && (
@@ -145,13 +145,13 @@ function DemoRoles({ onBack }: { onBack: () => void }) {
     <>
       <Button type="button" variant="ghost" size="sm" className="mb-3 -ml-2" onClick={onBack}>
         <ArrowLeft className="size-4" aria-hidden />
-        Girişe dön
+        Back to sign in
       </Button>
       <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">
-        Bir rolle devam edin
+        Continue with a role
       </h1>
       <p className="mt-1 mb-5 text-[13px] text-muted-foreground">
-        Demo modundasınız. Tüm kayıtlar sentetiktir ve yalnızca bu tarayıcı sekmesinde tutulur.
+        You are in demo mode. All records are synthetic and live only in this browser tab.
       </p>
       <ul className="overflow-hidden rounded-lg border bg-card">
         {(Object.keys(PERSONAS) as Role[]).map((role) => (
@@ -188,10 +188,10 @@ export function LoginPage() {
         <img src={loginLogo} alt="AI Assisted ERP" className="h-11 w-auto self-start lg:h-16" />
         <div className="animate-login-fade mt-8 hidden lg:block">
           <p className="max-w-md text-3xl leading-snug font-medium text-white">
-            Sipariş, stok, finans ve üretim aynı kayıt üzerinde.
+            Orders, stock, finance and production on one record.
           </p>
           <p className="mt-3 max-w-md text-[15px] leading-relaxed text-side-ink-2">
-            Tek şirket, çok depolu işletmeler için yapay zekâ destekli kurumsal kaynak planlama sistemi.
+            AI-assisted enterprise resource planning for single-company, multi-warehouse businesses.
           </p>
         </div>
       </aside>

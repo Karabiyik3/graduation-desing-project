@@ -28,15 +28,15 @@ export type Permission =
   | "energy.write";
 
 export const ROLE_LABELS: Record<Role, string> = {
-  admin: "Sistem Yöneticisi",
-  manager: "Genel Müdür",
-  sales: "Satış Uzmanı",
-  purchasing: "Satın Alma Uzmanı",
-  warehouse: "Depo Sorumlusu",
-  finance: "Finans Uzmanı",
-  production: "Üretim Planlayıcı",
-  hr: "İK Uzmanı",
-  employee: "Çalışan",
+  admin: "Administrator",
+  manager: "Manager",
+  sales: "Sales Officer",
+  purchasing: "Purchasing Officer",
+  warehouse: "Warehouse Officer",
+  finance: "Accountant",
+  production: "Production Planner",
+  hr: "HR Officer",
+  employee: "Employee",
 };
 
 const ROLE_PERMISSIONS: Record<Role, Permission[]> = {

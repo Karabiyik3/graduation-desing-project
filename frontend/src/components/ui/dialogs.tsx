@@ -40,7 +40,7 @@ export function Modal({
                 <Dialog.Description className="mt-0.5 text-xs text-muted-foreground">{description}</Dialog.Description>
               )}
             </div>
-            <Dialog.Close aria-label="Kapat" className="rounded p-1 hover:bg-muted">
+            <Dialog.Close aria-label="Close" className="rounded p-1 hover:bg-muted">
               <X className="size-4" />
             </Dialog.Close>
           </div>
@@ -55,7 +55,7 @@ export function ModalFooter({ onClose, submitLabel, danger }: { onClose: () => v
   return (
     <div className="mt-4 flex justify-end gap-2">
       <Button variant="ghost" onClick={onClose}>
-        Vazgeç
+        Cancel
       </Button>
       <Button type="submit" variant={danger ? "destructive" : "default"}>
         {submitLabel}
@@ -87,7 +87,7 @@ export function FormDialog({
   description,
   fields,
   initial,
-  submitLabel = "Kaydet",
+  submitLabel = "Save",
   danger,
   onSubmit,
   success,

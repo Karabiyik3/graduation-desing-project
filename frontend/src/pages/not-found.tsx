@@ -11,7 +11,7 @@ function Message({ title, text, icon }: { title: string; text: string; icon?: Re
       <Button asChild variant="outline" className="mt-5">
         <Link to="/">
           <ArrowLeft />
-          Panele dön
+          Back to dashboard
         </Link>
       </Button>
     </div>
@@ -19,14 +19,14 @@ function Message({ title, text, icon }: { title: string; text: string; icon?: Re
 }
 
 export function NotFoundPage() {
-  return <Message title="Sayfa bulunamadı" text="Aradığınız kayıt veya sayfa mevcut değil." />;
+  return <Message title="Page not found" text="The record or page you are looking for does not exist." />;
 }
 
 export function ForbiddenPage() {
   return (
     <Message
-      title="Bu ekran için yetkiniz yok"
-      text="Erişim gerekiyorsa sistem yöneticinize başvurun."
+      title="You do not have access to this screen"
+      text="Contact your system administrator if you need access."
       icon={<Lock className="mb-3 size-5 text-muted-foreground" aria-hidden />}
     />
   );

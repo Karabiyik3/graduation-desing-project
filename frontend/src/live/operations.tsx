@@ -24,7 +24,7 @@ export function Catalog({ person }: { person: Profile }) {
         <>
             {edit && (
                 <CommandForm
-                    title="Ürün ekle"
+                    title="Add product"
                     command={(f) => ({
                         path: "/products",
                         data: {
@@ -35,23 +35,23 @@ export function Catalog({ person }: { person: Profile }) {
                         },
                     })}
                 >
-                    <Field name="code" label="Ürün kodu" />
-                    <Field name="name" label="Ürün adı" />
-                    <Field name="unit" label="Birim" initial="adet" />
-                    <Field name="level" label="Sipariş eşiği" type="number" step="any" min={0} initial={0} />
+                    <Field name="code" label="Product code" />
+                    <Field name="name" label="Product name" />
+                    <Field name="unit" label="Unit" initial="pcs" />
+                    <Field name="level" label="Reorder level" type="number" step="any" min={0} initial={0} />
                 </CommandForm>
             )}
-            <Records title="Ürünler" path="/products" columns={["code", "name", "unit", "reorderLevel", "active"]} />
+            <Records title="Products" path="/products" columns={["code", "name", "unit", "reorderLevel", "active"]} />
             {edit && (
                 <CommandForm
-                    title="Depo ekle"
+                    title="Add warehouse"
                     command={(f) => ({ path: "/warehouses", data: { code: val(f, "code"), name: val(f, "name") } })}
                 >
-                    <Field name="code" label="Depo kodu" />
-                    <Field name="name" label="Depo adı" />
+                    <Field name="code" label="Warehouse code" />
+                    <Field name="name" label="Warehouse name" />
                 </CommandForm>
             )}
-            <Records title="Depolar" path="/warehouses" columns={["code", "name", "active"]} />
+            <Records title="Warehouses" path="/warehouses" columns={["code", "name", "active"]} />
         </>
     );
 }
@@ -67,14 +67,14 @@ export function Inventory({ person }: { person: Profile }) {
         <>
             {(products.error || warehouses.error) && <Issue error={(products.error || warehouses.error)!} />}
             <Records
-                title="Depo bakiyeleri"
+                title="Warehouse balances"
                 path="/inventory"
                 columns={["productId", "warehouseId", "quantity", "averageCost", "inventoryValue"]}
                 cell={cell}
             />
             {allowed(person, "inventory.move") && (
                 <CommandForm
-                    title="Stok hareketi"
+                    title="Stock movement"
                     command={(f) => ({
                         path: "/stock-movements",
                         data: {
@@ -93,25 +93,25 @@ export function Inventory({ person }: { person: Profile }) {
                     })}
                 >
                     <label className="grid gap-1 text-sm">
-                        Hareket türü
+                        Movement type
                         <select className={inputStyle} value={kind} onChange={(e) => setKind(e.target.value)}>
-                            <option value="In">Giriş</option>
-                            <option value="Out">Çıkış</option>
+                            <option value="In">In</option>
+                            <option value="Out">Out</option>
                             <option value="Transfer">Transfer</option>
                         </select>
                     </label>
-                    <Field name="product" label="Ürün" options={choices(products.data)} />
-                    <Field name="warehouse" label="Depo" options={choices(warehouses.data)} />
+                    <Field name="product" label="Product" options={choices(products.data)} />
+                    <Field name="warehouse" label="Warehouse" options={choices(warehouses.data)} />
                     {kind === "Transfer" && (
-                        <Field name="target" label="Hedef depo" options={choices(warehouses.data)} />
+                        <Field name="target" label="Target warehouse" options={choices(warehouses.data)} />
                     )}
-                    <Field name="quantity" label="Miktar" type="number" min={0.0001} step="any" />
-                    {kind === "In" && <Field name="cost" label="Birim maliyet" type="number" min={0} step="any" />}
-                    <Field name="reason" label="Açıklama" />
+                    <Field name="quantity" label="Quantity" type="number" min={0.0001} step="any" />
+                    {kind === "In" && <Field name="cost" label="Unit cost" type="number" min={0} step="any" />}
+                    <Field name="reason" label="Description" />
                 </CommandForm>
             )}
             <Records
-                title="Stok hareketleri"
+                title="Stock movements"
                 path="/stock-movements"
                 columns={["createdAt", "productId", "warehouseId", "signedQuantity", "signedValue"]}
                 cell={cell}
@@ -121,13 +121,13 @@ export function Inventory({ person }: { person: Profile }) {
 }
 export function Partners({ person }: { person: Profile }) {
     const kinds = [];
-    if (allowed(person, "commerce.purchase")) kinds.push({ value: "Supplier", label: "Tedarikçi" });
-    if (allowed(person, "commerce.sales")) kinds.push({ value: "Customer", label: "Müşteri" });
+    if (allowed(person, "commerce.purchase")) kinds.push({ value: "Supplier", label: "Supplier" });
+    if (allowed(person, "commerce.sales")) kinds.push({ value: "Customer", label: "Customer" });
     return (
         <>
             {!!kinds.length && (
                 <CommandForm
-                    title="İş ortağı ekle"
+                    title="Add partner"
                     command={(f) => ({
                         path: "/partners",
                         data: {
@@ -138,13 +138,13 @@ export function Partners({ person }: { person: Profile }) {
                         },
                     })}
                 >
-                    <Field name="kind" label="Tür" options={kinds} initial={kinds[0].value} />
-                    <Field name="code" label="Kod" />
-                    <Field name="name" label="Ad" />
-                    <Field name="contact" label="İletişim (isteğe bağlı)" required={false} />
+                    <Field name="kind" label="Type" options={kinds} initial={kinds[0].value} />
+                    <Field name="code" label="Code" />
+                    <Field name="name" label="Name" />
+                    <Field name="contact" label="Contact (optional)" required={false} />
                 </CommandForm>
             )}
-            <Records title="İş ortakları" path="/partners" columns={["code", "name", "kind", "active"]} />
+            <Records title="Partners" path="/partners" columns={["code", "name", "kind", "active"]} />
         </>
     );
 }
@@ -156,7 +156,7 @@ function OrderForm({ purchase }: { purchase: boolean }) {
         <>
             {(products.error || partners.error) && <Issue error={(products.error || partners.error)!} />}
             <CommandForm
-                title={purchase ? "Satın alma taslağı oluştur" : "Satış siparişi oluştur"}
+                title={purchase ? "Create purchase draft" : "Create sales order"}
                 onSaved={() => setLines([0])}
                 command={(f) => ({
                     path: "/orders",
@@ -173,20 +173,20 @@ function OrderForm({ purchase }: { purchase: boolean }) {
                     },
                 })}
             >
-                <Field name="number" label="Sipariş numarası" />
+                <Field name="number" label="Order number" />
                 <Field
                     name="partner"
-                    label={purchase ? "Tedarikçi" : "Müşteri"}
+                    label={purchase ? "Supplier" : "Customer"}
                     options={choices(partners.data, purchase ? "Supplier" : "Customer")}
                 />
                 {lines.map((id, i) => (
                     <div key={id} className="col-span-full grid gap-2 rounded border p-3 sm:grid-cols-4">
-                        <Field name={"product" + id} label="Ürün" options={choices(products.data)} />
-                        <Field name={"qty" + id} label="Miktar" type="number" min={0.0001} step="any" />
-                        <Field name={"price" + id} label="Birim fiyat" type="number" min={0} step="any" />
+                        <Field name={"product" + id} label="Product" options={choices(products.data)} />
+                        <Field name={"qty" + id} label="Quantity" type="number" min={0.0001} step="any" />
+                        <Field name={"price" + id} label="Unit price" type="number" min={0} step="any" />
                         <Field
                             name={"tax" + id}
-                            label="Örnek vergi (%)"
+                            label="Demo tax (%)"
                             type="number"
                             min={0}
                             max={100}
@@ -195,13 +195,13 @@ function OrderForm({ purchase }: { purchase: boolean }) {
                         />
                         {i > 0 && (
                             <Button variant="ghost" onClick={() => setLines(lines.filter((l) => l !== id))}>
-                                Satırı kaldır
+                                Remove line
                             </Button>
                         )}
                     </div>
                 ))}
                 <Button variant="outline" onClick={() => setLines([...lines, lines[lines.length - 1] + 1])}>
-                    Satır ekle
+                    Add line
                 </Button>
             </CommandForm>
         </>
@@ -217,12 +217,12 @@ export function Orders({ person, purchase }: { person: Profile; purchase: boolea
         <>
             {(own || (purchase && allowed(person, "commerce.purchase-draft"))) && <OrderForm purchase={purchase} />}
             <Records
-                title="Siparişler"
+                title="Orders"
                 path={path}
                 columns={["number", "status", "net", "tax"]}
                 action={(r) => (
                     <Button variant="outline" onClick={() => setSelected(r)}>
-                        Seç
+                        Select
                     </Button>
                 )}
             />
@@ -249,8 +249,8 @@ export function Orders({ person, purchase }: { person: Profile; purchase: boolea
                         ))}
                     {purchase && own && selected.status === "Draft" && (
                         <CommandForm
-                            title="Satın alma onayı"
-                            button="Onaya gönder"
+                            title="Purchase approval"
+                            button="Submit for approval"
                             onSaved={() => setSelected(null)}
                             command={() => ({
                                 path: `/purchase-orders/${selected.id}/submit`,
@@ -260,8 +260,8 @@ export function Orders({ person, purchase }: { person: Profile; purchase: boolea
                     )}
                     {purchase && allowed(person, "commerce.approve") && selected.status === "PendingApproval" && (
                         <CommandForm
-                            title="Yönetici kararı"
-                            button="Kararı kaydet"
+                            title="Manager decision"
+                            button="Save decision"
                             onSaved={() => setSelected(null)}
                             command={(f) => ({
                                 path: `/purchase-orders/${selected.id}/decision`,
@@ -274,13 +274,13 @@ export function Orders({ person, purchase }: { person: Profile; purchase: boolea
                         >
                             <Field
                                 name="decision"
-                                label="Karar"
+                                label="Decision"
                                 options={[
-                                    { value: "approve", label: "Onayla" },
-                                    { value: "reject", label: "Reddet" },
+                                    { value: "approve", label: "Approve" },
+                                    { value: "reject", label: "Reject" },
                                 ]}
                             />
-                            <Field name="reason" label="Gerekçe" />
+                            <Field name="reason" label="Reason" />
                         </CommandForm>
                     )}
                 </section>
@@ -304,13 +304,13 @@ export function Fulfilment() {
     return (
         <>
             <Records
-                title="Teslimat ve mal kabul emirleri"
+                title="Delivery and receipt orders"
                 path="/fulfilment/orders"
                 columns={["number", "kind", "status"]}
                 action={(r) =>
                     (r.status === "Approved" || r.status === "Confirmed") && (
                         <Button variant="outline" onClick={() => setId(String(r.id))}>
-                            İşleme al
+                            Process
                         </Button>
                     )
                 }
@@ -321,14 +321,14 @@ export function Fulfilment() {
             {id && order && (
                 <CommandForm
                     key={order.id + order.version}
-                    title={order.number + " · " + (order.kind === "Purchase" ? "Mal kabulü" : "Teslimat")}
+                    title={order.number + " · " + (order.kind === "Purchase" ? "Goods receipt" : "Delivery")}
                     onSaved={() => setId("")}
-                    button={order.kind === "Purchase" ? "Mal kabulünü kaydet" : "Teslimatı kaydet"}
+                    button={order.kind === "Purchase" ? "Save goods receipt" : "Save delivery"}
                     command={(f) => {
                         const lines = order.lines
                             .map((l) => ({ orderLineId: l.id, quantity: num(f, l.id) }))
                             .filter((l) => l.quantity > 0);
-                        if (!lines.length) throw new Error("En az bir satır için miktar girin.");
+                        if (!lines.length) throw new Error("Enter a quantity for at least one line.");
                         return {
                             path:
                                 order.kind === "Purchase"
@@ -338,7 +338,7 @@ export function Fulfilment() {
                         };
                     }}
                 >
-                    <Field name="warehouse" label="Depo" options={choices(warehouses.data)} />
+                    <Field name="warehouse" label="Warehouse" options={choices(warehouses.data)} />
                     {order.lines
                         .filter((l) => l.quantity > l.fulfilled)
                         .map((l) => (
@@ -347,7 +347,7 @@ export function Fulfilment() {
                                 name={l.id}
                                 label={
                                     (products.data?.find((p) => p.id === l.productId)?.name ?? l.productId) +
-                                    " · Miktar"
+                                    " · Quantity"
                                 }
                                 type="number"
                                 min={0}

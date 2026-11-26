@@ -1,7 +1,7 @@
-const moneyFormat = new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" });
-const qtyFormat = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 4 });
-const dateFormat = new Intl.DateTimeFormat("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric" });
-const dateTimeFormat = new Intl.DateTimeFormat("tr-TR", { dateStyle: "short", timeStyle: "short" });
+const moneyFormat = new Intl.NumberFormat("en-GB", { style: "currency", currency: "TRY", currencyDisplay: "narrowSymbol" });
+const qtyFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 4 });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
+const dateTimeFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "short" });
 
 export const money = (value: number) => moneyFormat.format(value);
 export const qty = (value: number) => qtyFormat.format(value);
