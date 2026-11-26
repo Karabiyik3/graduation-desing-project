@@ -17,7 +17,7 @@ Asistan, kullanıcının **yalnızca yetkili olduğu** şirket belgelerinden ve 
 
 2. **Şema.** VS Code'da **Terminal → Run Task… → Veritabani: migration uygula**. `knowledge` şeması, pgvector ve `erp_runtime` yetkileri kurulur. ERP tabloları değişmez.
 
-3. **Siteyi başlat.** **Site: veritabanıyla başlat** → `.local/demo-accounts.json` içindeki **Administrator** hesabıyla gir → **AI Asistan** → **Demo belgeleri**. Dört belge "Hazır" olunca her birinde **Aktifleştir**.
+3. **Siteyi başlat.** **Site: veritabanıyla başlat** → `.local/demo-accounts.json` içindeki **Administrator** hesabıyla gir → **AI Assistant** → **Demo documents**. Dört belge "Ready" olunca her birinde **Activate**.
 
 ## Açık kaynak model (Ollama)
 
@@ -28,7 +28,7 @@ ollama pull qwen3:8b
 ollama pull nomic-embed-text
 ```
 
-`"Provider": "Ollama"` yap ve API'yi yeniden başlat. Bilgi bankasında eski modelle indekslenmiş belgelerde "Model değişti" uyarısı görünür. **Yeniden indeksle** yeni bir sürüm (`1.0-r2`) oluşturur. Sürüm hazır olunca aktifleştir. Eski cevaplardaki kaynaklar bozulmaz. Zayıf makinede `"Ollama": { "GenerationModel": "qwen3:4b" }` kullan.
+`"Provider": "Ollama"` yap ve API'yi yeniden başlat. Bilgi bankasında eski modelle indekslenmiş belgelerde "Model changed" uyarısı görünür. **Re-index** yeni bir sürüm (`1.0-r2`) oluşturur. Sürüm hazır olunca aktifleştir. Eski cevaplardaki kaynaklar bozulmaz. Zayıf makinede `"Ollama": { "GenerationModel": "qwen3:4b" }` kullan.
 
 ## Demo senaryosu (~5 dk)
 
@@ -48,7 +48,7 @@ Kaynak etiketine tıklamak belge pasajını açar. Bu istek her seferinde yenide
 - Model hiçbir zaman SQL, tablo adı veya rol görmez. Yalnızca kullanıcının izinlerine göre seçilen sabit araçları çağırabilir. Her araç Yusuf'un `IErpTools` adaptöründen geçer ve izinler orada yeniden denetlenir.
 - Belge araması, aktif sürümlerde ve kullanıcının **güncel** `erp.user_roles` kayıtlarıyla eşleşen rollerde yapılır. Yetkisiz pasaj modele hiç gönderilmez.
 - Belge metni güvenilmeyen veri sayılır; içindeki talimatlar uygulanmaz.
-- Kaynak göstermeyen cevap ekranda "Kaynak gösterilmedi" olarak işaretlenir.
+- Kaynak göstermeyen cevap ekranda "No source cited" olarak işaretlenir.
 - Model sağlayıcısı kapalıysa yalnızca asistan `503 ai_model_unavailable` döner; ERP çalışmaya devam eder (SC12).
 
 ## Uç noktalar

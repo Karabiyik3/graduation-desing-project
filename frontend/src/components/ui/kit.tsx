@@ -43,33 +43,33 @@ const TONES: Record<Tone, string> = {
 };
 
 const STATUS_TONES: Record<string, Tone> = {
-  Aktif: "ok",
-  Pasif: "neutral",
-  Taslak: "neutral",
-  "Onay Bekliyor": "warn",
-  Bekliyor: "warn",
-  Onaylandı: "info",
-  Reddedildi: "bad",
-  Kısmi: "warn",
-  Tamamlandı: "ok",
-  Açık: "info",
-  "Kısmi Ödendi": "warn",
-  Ödendi: "ok",
-  "Vadesi Geçti": "bad",
-  Planlandı: "info",
-  Başarılı: "ok",
+  Active: "ok",
+  Inactive: "neutral",
+  Draft: "neutral",
+  "Pending Approval": "warn",
+  Pending: "warn",
+  Approved: "info",
+  Rejected: "bad",
+  Partial: "warn",
+  Completed: "ok",
+  Open: "info",
+  "Partially Paid": "warn",
+  Paid: "ok",
+  "Overdue": "bad",
+  Planned: "info",
+  Succeeded: "ok",
   Measured: "ok",
   Estimated: "warn",
   Unknown: "neutral",
-  Kesin: "ok",
-  "Ters Çevrildi": "neutral",
-  "Ters Kayıt": "info",
+  Posted: "ok",
+  "Reversed": "neutral",
+  "Reversal": "info",
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  Measured: "Ölçülen",
-  Estimated: "Tahmini",
-  Unknown: "Bilinmiyor",
+  Measured: "Measured",
+  Estimated: "Estimated",
+  Unknown: "Unknown",
 };
 
 export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: Tone }) {
@@ -220,7 +220,7 @@ export function attempt(fn: () => unknown, success: string) {
     fn();
     toast(success);
   } catch (error) {
-    toast(error instanceof Error ? error.message : "İşlem tamamlanamadı.", "error");
+    toast(error instanceof Error ? error.message : "The operation could not be completed.", "error");
   }
 }
 
@@ -242,7 +242,7 @@ export function Toaster() {
             <CircleAlert className="mt-0.5 size-4 shrink-0 text-bad" aria-hidden />
           )}
           <span className="flex-1">{item.message}</span>
-          <button type="button" aria-label="Kapat" onClick={() => publishToasts(toasts.filter((t) => t.id !== item.id))}>
+          <button type="button" aria-label="Close" onClick={() => publishToasts(toasts.filter((t) => t.id !== item.id))}>
             <X className="size-3.5 text-muted-foreground" />
           </button>
         </div>
@@ -264,7 +264,7 @@ export function useSubmit(onDone: () => void) {
         toast(success);
         onDone();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "İşlem tamamlanamadı.");
+        setError(err instanceof Error ? err.message : "The operation could not be completed.");
       }
     },
   };

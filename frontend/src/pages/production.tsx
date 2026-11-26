@@ -16,8 +16,8 @@ import { date, money, qty, round4 } from "@/lib/format";
 
 function BomDialog({ onClose }: { onClose: () => void }) {
   const db = useDb();
-  const outputs = db.products.filter((p) => p.type === "Mamul" && p.active);
-  const materials = db.products.filter((p) => p.type === "Hammadde" && p.active);
+  const outputs = db.products.filter((p) => p.type === "Finished good" && p.active);
+  const materials = db.products.filter((p) => p.type === "Raw material" && p.active);
   const [productId, setProductId] = useState(outputs[0]?.id ?? "");
   const [outputQty, setOutputQty] = useState("1");
   const [rows, setRows] = useState([{ productId: materials[0]?.id ?? "", qty: "1" }]);
@@ -26,39 +26,39 @@ function BomDialog({ onClose }: { onClose: () => void }) {
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    submit(() => saveBom(productId, Number(outputQty), rows.map((r) => ({ productId: r.productId, qty: Number(r.qty) }))), "Reçete kaydedildi.");
+    submit(() => saveBom(productId, Number(outputQty), rows.map((r) => ({ productId: r.productId, qty: Number(r.qty) }))), "Recipe saved.");
   }
 
   return (
-    <Modal open onClose={onClose} title="Yeni reçete sürümü" description="Eski sürüm korunur, tamamlanmış emirler kendi sürümüne bağlı kalır.">
+    <Modal open onClose={onClose} title="New recipe version" description="Earlier versions are kept; completed orders stay linked to their own version.">
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="grid grid-cols-[1fr_96px] gap-3">
           <div className="space-y-1">
-            <Label htmlFor="bom-product" className="text-xs">Mamul</Label>
+            <Label htmlFor="bom-product" className="text-xs">Finished good</Label>
             <Select id="bom-product" value={productId} onChange={(e) => setProductId(e.target.value)}>
               {outputs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
           </div>
           <div className="space-y-1">
-            <Label htmlFor="bom-output" className="text-xs">Çıktı</Label>
+            <Label htmlFor="bom-output" className="text-xs">Output</Label>
             <Input id="bom-output" type="number" min="0" step="any" required value={outputQty} onChange={(e) => setOutputQty(e.target.value)} />
           </div>
         </div>
         <fieldset className="space-y-1.5">
-          <legend className="mb-1 text-xs font-medium">Bileşenler</legend>
+          <legend className="mb-1 text-xs font-medium">Components</legend>
           {rows.map((row, index) => (
             <div key={index} className="grid grid-cols-[1fr_80px_32px] gap-1.5">
-              <Select aria-label="Bileşen" value={row.productId} onChange={(e) => patch(index, { productId: e.target.value })}>
+              <Select aria-label="Component" value={row.productId} onChange={(e) => patch(index, { productId: e.target.value })}>
                 {materials.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
-              <Input aria-label="Miktar" type="number" min="0" step="any" required value={row.qty} onChange={(e) => patch(index, { qty: e.target.value })} />
-              <Button variant="ghost" size="icon" className="size-8" aria-label="Satırı sil" disabled={rows.length === 1} onClick={() => setRows(rows.filter((_, i) => i !== index))}><Trash2 /></Button>
+              <Input aria-label="Quantity" type="number" min="0" step="any" required value={row.qty} onChange={(e) => patch(index, { qty: e.target.value })} />
+              <Button variant="ghost" size="icon" className="size-8" aria-label="Delete line" disabled={rows.length === 1} onClick={() => setRows(rows.filter((_, i) => i !== index))}><Trash2 /></Button>
             </div>
           ))}
-          <Button variant="ghost" size="sm" onClick={() => setRows([...rows, { productId: materials[0]?.id ?? "", qty: "1" }])}><Plus />Bileşen ekle</Button>
+          <Button variant="ghost" size="sm" onClick={() => setRows([...rows, { productId: materials[0]?.id ?? "", qty: "1" }])}><Plus />Add component</Button>
         </fieldset>
         {error && <ErrorNote>{error}</ErrorNote>}
-        <ModalFooter onClose={onClose} submitLabel="Reçeteyi kaydet" />
+        <ModalFooter onClose={onClose} submitLabel="Save recipe" />
       </form>
     </Modal>
   );
@@ -74,64 +74,64 @@ export function ProductionPage() {
   const completed = db.productionOrders.filter((o) => o.result);
 
   const orderColumns: Column<ProductionOrder>[] = [
-    { header: "No", cell: (o) => o.id, mono: true, sort: (o) => o.id },
-    { header: "Mamul", cell: (o) => <span className="font-medium">{productName(db, o.productId)}</span> },
-    { header: "Miktar", align: "right", mono: true, cell: (o) => qty(o.qty) },
-    { header: "Tarih", cell: (o) => date(o.date), mono: true, sort: (o) => o.date, optional: true },
-    { header: "Malzeme", cell: (o) => (o.status === "Tamamlandı" ? "—" : requirements(db, o).some((r) => r.shortage > 0) ? <Badge tone="bad">Eksik var</Badge> : <Badge tone="ok">Yeterli</Badge>) },
-    { header: "Durum", cell: (o) => <StatusBadge status={o.status} /> },
+    { header: "No.", cell: (o) => o.id, mono: true, sort: (o) => o.id },
+    { header: "Finished good", cell: (o) => <span className="font-medium">{productName(db, o.productId)}</span> },
+    { header: "Quantity", align: "right", mono: true, cell: (o) => qty(o.qty) },
+    { header: "Date", cell: (o) => date(o.date), mono: true, sort: (o) => o.date, optional: true },
+    { header: "Material", cell: (o) => (o.status === "Completed" ? "—" : requirements(db, o).some((r) => r.shortage > 0) ? <Badge tone="bad">Short</Badge> : <Badge tone="ok">Sufficient</Badge>) },
+    { header: "Status", cell: (o) => <StatusBadge status={o.status} /> },
   ];
   const bomColumns: Column<Bom>[] = [
-    { header: "Reçete", cell: (b) => b.id, mono: true },
-    { header: "Mamul", cell: (b) => <span className="font-medium">{productName(db, b.productId)}</span> },
-    { header: "Sürüm", cell: (b) => `v${b.version}`, mono: true },
-    { header: "Bileşenler", cell: (b) => b.components.map((c) => `${productName(db, c.productId)} × ${qty(c.qty)}`).join(", ") },
-    { header: "Durum", cell: (b) => <StatusBadge status={b.active ? "Aktif" : "Pasif"} /> },
+    { header: "Recipe", cell: (b) => b.id, mono: true },
+    { header: "Finished good", cell: (b) => <span className="font-medium">{productName(db, b.productId)}</span> },
+    { header: "Version", cell: (b) => `v${b.version}`, mono: true },
+    { header: "Components", cell: (b) => b.components.map((c) => `${productName(db, c.productId)} × ${qty(c.qty)}`).join(", ") },
+    { header: "Status", cell: (b) => <StatusBadge status={b.active ? "Active" : "Inactive"} /> },
   ];
   type ReportRow = { key: string; order: string; productId: string; planned: number; actual: number; unitCost: number };
   const report: ReportRow[] = completed.flatMap((o) => o.result!.consumption.map((c) => ({ ...c, order: o.id, key: `${o.id}${c.productId}` })));
   const reportColumns: Column<ReportRow>[] = [
-    { header: "Emir", cell: (r) => r.order, mono: true },
-    { header: "Malzeme", cell: (r) => <span className="font-medium">{productName(db, r.productId)}</span> },
-    { header: "Planlanan", align: "right", mono: true, cell: (r) => qty(r.planned) },
-    { header: "Gerçek", align: "right", mono: true, cell: (r) => qty(r.actual) },
-    { header: "Fark", align: "right", mono: true, cell: (r) => qty(round4(r.actual - r.planned)) },
-    { header: "Fark maliyeti", align: "right", mono: true, cell: (r) => money((r.actual - r.planned) * r.unitCost) },
+    { header: "Order", cell: (r) => r.order, mono: true },
+    { header: "Material", cell: (r) => <span className="font-medium">{productName(db, r.productId)}</span> },
+    { header: "Planned", align: "right", mono: true, cell: (r) => qty(r.planned) },
+    { header: "Actual", align: "right", mono: true, cell: (r) => qty(r.actual) },
+    { header: "Difference", align: "right", mono: true, cell: (r) => qty(round4(r.actual - r.planned)) },
+    { header: "Variance cost", align: "right", mono: true, cell: (r) => money((r.actual - r.planned) * r.unitCost) },
   ];
 
   return (
     <>
       <PageHeader
-        title="Üretim"
-        description="Planlama stok tüketmez, malzeme tamamlamada düşer."
+        title="Production"
+        description="Planning does not consume stock; materials are issued on completion."
         actions={
           writable && (
             <>
-              <Button variant="outline" onClick={() => setDialog("bom")}>Yeni reçete</Button>
-              <Button onClick={() => setDialog("order")}><Plus />Üretim emri</Button>
+              <Button variant="outline" onClick={() => setDialog("bom")}>New recipe</Button>
+              <Button onClick={() => setDialog("order")}><Plus />Production order</Button>
             </>
           )
         }
       />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: "orders", label: "Emirler" }, { id: "boms", label: "Reçeteler" }, { id: "report", label: "Tüketim ve fire" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: "orders", label: "Orders" }, { id: "boms", label: "Recipes" }, { id: "report", label: "Consumption and scrap" }]} />
       <Card>
-        {tab === "orders" && <DataTable caption="Üretim emirleri" columns={orderColumns} rows={db.productionOrders} rowKey={(o) => o.id} onRowClick={(o) => navigate(`/production/${o.id}`)} />}
-        {tab === "boms" && <DataTable caption="Reçeteler" columns={bomColumns} rows={db.boms} rowKey={(b) => b.id} />}
-        {tab === "report" && <DataTable caption="Tüketim raporu" columns={reportColumns} rows={report} rowKey={(r) => r.key} emptyTitle="Tamamlanmış emir yok" />}
+        {tab === "orders" && <DataTable caption="Production orders" columns={orderColumns} rows={db.productionOrders} rowKey={(o) => o.id} onRowClick={(o) => navigate(`/production/${o.id}`)} />}
+        {tab === "boms" && <DataTable caption="Recipes" columns={bomColumns} rows={db.boms} rowKey={(b) => b.id} />}
+        {tab === "report" && <DataTable caption="Consumption report" columns={reportColumns} rows={report} rowKey={(r) => r.key} emptyTitle="No completed orders" />}
       </Card>
       {dialog === "bom" && <BomDialog onClose={() => setDialog(null)} />}
       <FormDialog
         open={dialog === "order"}
         onClose={() => setDialog(null)}
-        title="Yeni üretim emri"
+        title="New production order"
         fields={[
-          { name: "bomId", label: "Reçete", type: "select", full: true, options: db.boms.filter((b) => b.active).map((b) => ({ value: b.id, label: `${productName(db, b.productId)} · v${b.version}` })) },
-          { name: "warehouseId", label: "Üretim deposu", type: "select", options: db.warehouses.filter((w) => w.active).map((w) => ({ value: w.id, label: w.name })) },
-          { name: "qty", label: "Miktar", type: "number", min: 0, required: true },
+          { name: "bomId", label: "Recipe", type: "select", full: true, options: db.boms.filter((b) => b.active).map((b) => ({ value: b.id, label: `${productName(db, b.productId)} · v${b.version}` })) },
+          { name: "warehouseId", label: "Production warehouse", type: "select", options: db.warehouses.filter((w) => w.active).map((w) => ({ value: w.id, label: w.name })) },
+          { name: "qty", label: "Quantity", type: "number", min: 0, required: true },
         ]}
         initial={{ warehouseId: "DEP-URT" }}
-        submitLabel="Emri oluştur"
-        success="Üretim emri oluşturuldu."
+        submitLabel="Create order"
+        success="Production order created."
         onSubmit={(v) => navigate(`/production/${createProductionOrder(v.bomId, Number(v.qty), v.warehouseId)}`)}
       />
     </>
@@ -150,37 +150,37 @@ function CompleteDialog({ order, onClose }: { order: ProductionOrder; onClose: (
     event.preventDefault();
     submit(
       () => completeProduction(order.id, Number(good), Number(rejected), Object.fromEntries(Object.entries(actuals).map(([k, v]) => [k, Number(v)]))),
-      "Üretim tamamlandı. Stok ve muhasebe birlikte güncellendi.",
+      "Production completed. Stock and accounting were updated together.",
     );
   }
 
   return (
-    <Modal open onClose={onClose} title={`Üretimi tamamla · ${order.id}`} description={`Sağlam ve fire toplamı ${qty(order.qty)} olmalı.`}>
+    <Modal open onClose={onClose} title={`Complete production · ${order.id}`} description={`Accepted plus scrap must equal ${qty(order.qty)}.`}>
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
-            <Label htmlFor="good" className="text-xs">Sağlam çıktı</Label>
+            <Label htmlFor="good" className="text-xs">Accepted output</Label>
             <Input id="good" type="number" min="0" step="any" required value={good} onChange={(e) => setGood(e.target.value)} />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="rejected" className="text-xs">Fire</Label>
+            <Label htmlFor="rejected" className="text-xs">Scrap</Label>
             <Input id="rejected" type="number" min="0" step="any" required value={rejected} onChange={(e) => setRejected(e.target.value)} />
           </div>
         </div>
         <fieldset className="space-y-2">
-          <legend className="mb-1 text-xs font-medium">Gerçek tüketim</legend>
+          <legend className="mb-1 text-xs font-medium">Actual consumption</legend>
           {rows.map((row) => (
             <div key={row.productId} className="grid grid-cols-[1fr_96px] items-center gap-3">
               <Label htmlFor={row.productId} className="block text-[13px] font-normal">
                 {productName(db, row.productId)}
-                <span className="block text-xs text-muted-foreground">Plan {qty(row.required)} · Depoda {qty(row.available)}</span>
+                <span className="block text-xs text-muted-foreground">Plan {qty(row.required)} · In warehouse {qty(row.available)}</span>
               </Label>
               <Input id={row.productId} type="number" min="0" step="any" required value={actuals[row.productId] ?? ""} onChange={(e) => setActuals({ ...actuals, [row.productId]: e.target.value })} />
             </div>
           ))}
         </fieldset>
         {error && <ErrorNote>{error}</ErrorNote>}
-        <ModalFooter onClose={onClose} submitLabel="Tamamla" />
+        <ModalFooter onClose={onClose} submitLabel="Complete" />
       </form>
     </Modal>
   );
@@ -192,49 +192,49 @@ export function ProductionDetailPage() {
   const { can } = useActor();
   const [completing, setCompleting] = useState(false);
   const order = db.productionOrders.find((o) => o.id === id);
-  if (!order) return <EmptyState title="Üretim emri bulunamadı" />;
+  if (!order) return <EmptyState title="Production order not found" />;
   const bom = db.boms.find((b) => b.id === order.bomId);
   const rows = requirements(db, order);
   const shortage = rows.some((r) => r.shortage > 0);
   const result = order.result;
   type Row = (typeof rows)[number];
   const columns: Column<Row>[] = [
-    { header: "Malzeme", cell: (r) => <span className="font-medium">{productName(db, r.productId)}</span> },
-    { header: "Gereken", align: "right", mono: true, cell: (r) => qty(r.required) },
-    { header: "Depoda", align: "right", mono: true, cell: (r) => qty(r.available) },
-    { header: "Eksik", align: "right", mono: true, cell: (r) => (r.shortage ? <span className="text-bad">{qty(r.shortage)}</span> : "—") },
-    { header: "Plan maliyeti", align: "right", mono: true, cell: (r) => money(r.plannedCost) },
+    { header: "Material", cell: (r) => <span className="font-medium">{productName(db, r.productId)}</span> },
+    { header: "Required", align: "right", mono: true, cell: (r) => qty(r.required) },
+    { header: "In warehouse", align: "right", mono: true, cell: (r) => qty(r.available) },
+    { header: "Shortage", align: "right", mono: true, cell: (r) => (r.shortage ? <span className="text-bad">{qty(r.shortage)}</span> : "—") },
+    { header: "Planned cost", align: "right", mono: true, cell: (r) => money(r.plannedCost) },
   ];
   type Consumption = NonNullable<ProductionOrder["result"]>["consumption"][number];
   const resultColumns: Column<Consumption>[] = [
-    { header: "Malzeme", cell: (c) => <span className="font-medium">{productName(db, c.productId)}</span> },
-    { header: "Planlanan", align: "right", mono: true, cell: (c) => qty(c.planned) },
-    { header: "Gerçek", align: "right", mono: true, cell: (c) => qty(c.actual) },
-    { header: "Birim maliyet", align: "right", mono: true, cell: (c) => money(c.unitCost) },
-    { header: "Tutar", align: "right", mono: true, cell: (c) => money(c.actual * c.unitCost) },
+    { header: "Material", cell: (c) => <span className="font-medium">{productName(db, c.productId)}</span> },
+    { header: "Planned", align: "right", mono: true, cell: (c) => qty(c.planned) },
+    { header: "Actual", align: "right", mono: true, cell: (c) => qty(c.actual) },
+    { header: "Unit cost", align: "right", mono: true, cell: (c) => money(c.unitCost) },
+    { header: "Amount", align: "right", mono: true, cell: (c) => money(c.actual * c.unitCost) },
   ];
   return (
     <>
       <PageHeader
-        back={<Link to="/production" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />Üretim</Link>}
+        back={<Link to="/production" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />Production</Link>}
         title={<span className="flex items-center gap-2.5">{order.id}<StatusBadge status={order.status} /></span>}
         description={productName(db, order.productId)}
-        actions={order.status === "Planlandı" && can("production.write") && <Button disabled={shortage} title={shortage ? "Eksik malzeme var" : undefined} onClick={() => setCompleting(true)}>Üretimi tamamla</Button>}
+        actions={order.status === "Planned" && can("production.write") && <Button disabled={shortage} title={shortage ? "Materials are short" : undefined} onClick={() => setCompleting(true)}>Complete production</Button>}
       />
       <div className="space-y-4">
         <Card>
           <DefinitionList
             items={[
-              ["Emir miktarı", <span className="num">{qty(order.qty)}</span>],
-              ["Reçete", bom ? `${bom.id} · v${bom.version}` : order.bomId],
-              ["Depo", warehouseName(db, order.warehouseId)],
-              ["Tarih", date(order.date)],
+              ["Order quantity", <span className="num">{qty(order.qty)}</span>],
+              ["Recipe", bom ? `${bom.id} · v${bom.version}` : order.bomId],
+              ["Warehouse", warehouseName(db, order.warehouseId)],
+              ["Date", date(order.date)],
               ...(result
                 ? ([
-                    ["Sağlam / fire", <span className="num">{qty(result.good)} / {qty(result.rejected)}</span>],
-                    ["Malzeme maliyeti", <span className="num">{money(result.materialCost)}</span>],
-                    ["Parti birim maliyeti", <span className="num">{money(result.unitCost)}</span>],
-                    ["Tamamlanma", date(result.date)],
+                    ["Accepted / scrap", <span className="num">{qty(result.good)} / {qty(result.rejected)}</span>],
+                    ["Material cost", <span className="num">{money(result.materialCost)}</span>],
+                    ["Batch unit cost", <span className="num">{money(result.unitCost)}</span>],
+                    ["Completion", date(result.date)],
                   ] as [string, React.ReactNode][])
                 : []),
             ]}
@@ -242,13 +242,13 @@ export function ProductionDetailPage() {
         </Card>
         {result ? (
           <Card>
-            <CardHeader title="Gerçekleşen tüketim" />
-            <DataTable caption="Gerçekleşen tüketim" columns={resultColumns} rows={result.consumption} rowKey={(c) => c.productId} />
+            <CardHeader title="Actual consumption" />
+            <DataTable caption="Actual consumption" columns={resultColumns} rows={result.consumption} rowKey={(c) => c.productId} />
           </Card>
         ) : (
           <Card>
-            <CardHeader title="Malzeme ihtiyacı" description={shortage ? "Eksikler giderilmeden üretim tamamlanamaz." : "Tüm malzemeler depoda mevcut."} />
-            <DataTable caption="Malzeme ihtiyacı" columns={columns} rows={rows} rowKey={(r) => r.productId} />
+            <CardHeader title="Material requirements" description={shortage ? "Production cannot be completed until shortages are resolved." : "All materials are available in the warehouse."} />
+            <DataTable caption="Material requirements" columns={columns} rows={rows} rowKey={(r) => r.productId} />
           </Card>
         )}
       </div>

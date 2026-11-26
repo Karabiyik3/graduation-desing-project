@@ -24,23 +24,23 @@ export function Leave() {
             {q.error && <Issue error={q.error} />}
             {q.data && (
                 <p>
-                    {year} izin hakkı · {q.data.allowance} iş günü · Kalan {q.data.remaining} iş günü
+                    {year} leave allowance · {q.data.allowance} working days · Remaining {q.data.remaining} working days
                 </p>
             )}
             <CommandForm
-                title="İzin talebi"
-                button="Talep gönder"
+                title="Leave request"
+                button="Submit request"
                 command={(f) => ({
                     path: "/me/leave-requests",
                     data: { startDate: val(f, "from"), endDate: val(f, "to"), category: val(f, "category") },
                 })}
             >
-                <Field name="from" label="Başlangıç" type="date" />
-                <Field name="to" label="Bitiş" type="date" />
-                <Field name="category" label="İzin türü" />
+                <Field name="from" label="Start" type="date" />
+                <Field name="to" label="End" type="date" />
+                <Field name="category" label="Leave type" />
             </CommandForm>
             <Records
-                title="Taleplerim"
+                title="My requests"
                 path="/me/leave-requests"
                 columns={["startDate", "endDate", "category", "workingDays", "status"]}
             />
@@ -54,7 +54,7 @@ export function Hr() {
     return (
         <>
             <Records
-                title="İzin talepleri"
+                title="Leave requests"
                 path="/leave-requests"
                 columns={["employeeId", "startDate", "endDate", "category", "workingDays", "status"]}
                 cell={(k, r) =>
@@ -63,7 +63,7 @@ export function Hr() {
                 action={(r) =>
                     r.status === "Pending" && (
                         <Button variant="outline" onClick={() => setLeave(r)}>
-                            Değerlendir
+                            Review
                         </Button>
                     )
                 }
@@ -71,7 +71,7 @@ export function Hr() {
             {leave && (
                 <CommandForm
                     key={String(leave.id)}
-                    title="İzin kararı"
+                    title="Leave decision"
                     onSaved={() => setLeave(null)}
                     command={(f) => ({
                         path: `/leave-requests/${leave.id}/decision`,
@@ -84,24 +84,24 @@ export function Hr() {
                 >
                     <Field
                         name="decision"
-                        label="Karar"
+                        label="Decision"
                         options={[
-                            { value: "yes", label: "Onayla" },
-                            { value: "no", label: "Reddet" },
+                            { value: "yes", label: "Approve" },
+                            { value: "no", label: "Reject" },
                         ]}
                     />
-                    <Field name="reason" label="Gerekçe" />
+                    <Field name="reason" label="Reason" />
                 </CommandForm>
             )}
             {employees.error && <Issue error={employees.error} />}
             <Records
-                title="Personel"
+                title="Employee"
                 path="/employees"
                 columns={["code", "name", "leaveAllowance", "active"]}
                 action={(r) =>
                     r.active && (
                         <Button variant="outline" onClick={() => setEmployee(r)}>
-                            Mesai ve bordro
+                            Time and payroll
                         </Button>
                     )
                 }
@@ -110,7 +110,7 @@ export function Hr() {
                 <section key={String(employee.id)} className="space-y-3">
                     <h2>{employee.name}</h2>
                     <CommandForm
-                        title="İncelenmiş mesai gir"
+                        title="Enter reviewed time"
                         command={(f) => ({
                             path: "/time-entries",
                             data: {
@@ -123,19 +123,19 @@ export function Hr() {
                             },
                         })}
                     >
-                        <Field name="day" label="Gün" type="date" />
+                        <Field name="day" label="Day" type="date" />
                         <Field
                             name="kind"
-                            label="Mesai türü"
+                            label="Time type"
                             options={[
                                 { value: "Normal", label: "Normal" },
-                                { value: "Overtime", label: "Fazla mesai" },
+                                { value: "Overtime", label: "Overtime" },
                             ]}
                         />
-                        <Field name="hours" label="Saat" type="number" min={0} max={24} step="any" />
+                        <Field name="hours" label="Hours" type="number" min={0} max={24} step="any" />
                         <Field
                             name="rate"
-                            label="Fazla mesai saat ücreti"
+                            label="Overtime hourly rate"
                             type="number"
                             min={0}
                             step="any"
@@ -143,7 +143,7 @@ export function Hr() {
                         />
                     </CommandForm>
                     <CommandForm
-                        title="Örnek bordro hesapla"
+                        title="Calculate demo payroll"
                         command={(f) => ({
                             path: "/payroll-drafts",
                             data: {
@@ -154,10 +154,10 @@ export function Hr() {
                             },
                         })}
                     >
-                        <Field name="period" label="Dönem" type="month" />
+                        <Field name="period" label="Period" type="month" />
                         <Field
                             name="deductions"
-                            label="Örnek kesintiler"
+                            label="Demo deductions"
                             type="number"
                             min={0}
                             initial={0}
@@ -165,7 +165,7 @@ export function Hr() {
                         />
                     </CommandForm>
                     <Records
-                        title="Bordro taslakları"
+                        title="Payroll drafts"
                         path={"/payroll-drafts?employeeId=" + employee.id}
                         columns={["period", "revision", "gross", "net"]}
                     />
@@ -191,7 +191,7 @@ export function Production() {
                 <Issue error={(products.error || warehouses.error || requirements.error)!} />
             )}
             <CommandForm
-                title="Reçete oluştur"
+                title="Create recipe"
                 command={(f) => ({
                     path: "/recipes",
                     data: {
@@ -203,22 +203,22 @@ export function Production() {
                     },
                 })}
             >
-                <Field name="product" label="Çıktı ürünü" options={choices(products.data)} />
-                <Field name="version" label="Reçete sürümü" />
-                <Field name="component" label="Bileşen" options={choices(products.data)} />
-                <Field name="quantity" label="Birim başına tüketim" type="number" min={0.0001} step="any" />
-                <Field name="labor" label="Birim işçilik" type="number" min={0} initial={0} step="any" />
-                <Field name="overhead" label="Birim genel gider" type="number" min={0} initial={0} step="any" />
+                <Field name="product" label="Output product" options={choices(products.data)} />
+                <Field name="version" label="Recipe version" />
+                <Field name="component" label="Component" options={choices(products.data)} />
+                <Field name="quantity" label="Consumption per unit" type="number" min={0.0001} step="any" />
+                <Field name="labor" label="Labor per unit" type="number" min={0} initial={0} step="any" />
+                <Field name="overhead" label="Overhead per unit" type="number" min={0} initial={0} step="any" />
             </CommandForm>
             <Records
-                title="Reçeteler"
+                title="Recipes"
                 path="/recipes"
                 columns={["productId", "recipeVersion", "laborPerUnit", "overheadPerUnit"]}
                 cell={productName}
                 action={(r) =>
                     r.active && (
                         <Button variant="outline" onClick={() => setRecipe(r)}>
-                            Planla
+                            Plan
                         </Button>
                     )
                 }
@@ -226,7 +226,7 @@ export function Production() {
             {recipe && (
                 <CommandForm
                     key={String(recipe.id)}
-                    title={"Üretim planı · " + recipe.recipeVersion}
+                    title={"Production plan · " + recipe.recipeVersion}
                     onSaved={() => setRecipe(null)}
                     command={(f) => ({
                         path: "/production-orders",
@@ -238,19 +238,19 @@ export function Production() {
                         },
                     })}
                 >
-                    <Field name="number" label="Emir numarası" />
-                    <Field name="warehouse" label="Depo" options={choices(warehouses.data)} />
-                    <Field name="quantity" label="Planlanan miktar" type="number" min={0.0001} step="any" />
+                    <Field name="number" label="Order number" />
+                    <Field name="warehouse" label="Warehouse" options={choices(warehouses.data)} />
+                    <Field name="quantity" label="Planned quantity" type="number" min={0.0001} step="any" />
                 </CommandForm>
             )}
             <Records
-                title="Üretim emirleri"
+                title="Production orders"
                 path="/production-orders"
                 columns={["number", "planned", "accepted", "rejected", "status", "totalCost"]}
                 action={(r) =>
                     r.status === "Planned" && (
                         <Button variant="outline" onClick={() => setBatch(r)}>
-                            Malzeme ve tamamlama
+                            Materials and completion
                         </Button>
                     )
                 }
@@ -264,7 +264,7 @@ export function Production() {
                     />
                     <CommandForm
                         key={String(batch.id)}
-                        title={"Partiyi tamamla · " + batch.number}
+                        title={"Complete batch · " + batch.number}
                         onSaved={() => setBatch(null)}
                         command={(f) => ({
                             path: `/production-orders/${batch.id}/completion`,
@@ -281,17 +281,17 @@ export function Production() {
                     >
                         <Field
                             name="accepted"
-                            label="Kabul"
+                            label="Accepted"
                             type="number"
                             min={0.0001}
                             step="any"
                             initial={Number(batch.planned)}
                         />
-                        <Field name="rejected" label="Fire" type="number" min={0} initial={0} step="any" />
+                        <Field name="rejected" label="Scrap" type="number" min={0} initial={0} step="any" />
                         {requirements.data.map((r) => (
                             <Field
                                 key={String(r.productId)}
-                                label={"Gerçek tüketim · " + (productName("productId", r) ?? r.productId)}
+                                label={"Actual consumption · " + (productName("productId", r) ?? r.productId)}
                                 name={String(r.productId)}
                                 type="number"
                                 min={0}
@@ -317,7 +317,7 @@ export function Energy({ person }: { person: Profile }) {
         <>
             {allowed(person, "energy.warehouse") && (
                 <Records
-                    title="Depo enerji kapsamı"
+                    title="Warehouse energy scope"
                     path="/warehouses"
                     columns={["code", "name"]}
                     action={(r) => (
@@ -325,14 +325,14 @@ export function Energy({ person }: { person: Profile }) {
                             variant="outline"
                             onClick={() => setScope({ key: "warehouseId", id: String(r.id), label: String(r.name) })}
                         >
-                            Depoyu seç
+                            Select warehouse
                         </Button>
                     )}
                 />
             )}
             {allowed(person, "energy.batch") && (
                 <Records
-                    title="Üretim enerji kapsamı"
+                    title="Production energy scope"
                     path="/production-orders"
                     columns={["number", "status"]}
                     action={(r) => (
@@ -342,7 +342,7 @@ export function Energy({ person }: { person: Profile }) {
                                 setScope({ key: "productionOrderId", id: String(r.id), label: String(r.number) })
                             }
                         >
-                            Emri seç
+                            Select order
                         </Button>
                     )}
                 />
@@ -350,7 +350,7 @@ export function Energy({ person }: { person: Profile }) {
             {scope && (
                 <CommandForm
                     key={scope.id}
-                    title={scope.label + " · Enerji kaydı"}
+                    title={scope.label + " · Energy record"}
                     command={(f) => {
                         const fuel = val(f, "carrier") === "Fuel",
                             quantity = num(f, "quantity");
@@ -370,25 +370,25 @@ export function Energy({ person }: { person: Profile }) {
                         };
                     }}
                 >
-                    <Field name="key" label="Kaynak kodu" />
-                    <Field name="source" label="Ölçüm kaynağı" />
+                    <Field name="key" label="Source code" />
+                    <Field name="source" label="Measurement source" />
                     <Field
                         name="carrier"
-                        label="Enerji"
+                        label="Energy"
                         options={[
-                            { value: "Electricity", label: "Elektrik (kWh)" },
-                            { value: "Fuel", label: "Yakıt (L)" },
+                            { value: "Electricity", label: "Electricity (kWh)" },
+                            { value: "Fuel", label: "Fuel (L)" },
                         ]}
                     />
-                    <Field name="from" label="Başlangıç" type="datetime-local" />
-                    <Field name="to" label="Bitiş" type="datetime-local" />
-                    <Field name="quantity" label="Miktar" type="number" min={0} step="any" />
+                    <Field name="from" label="Start" type="datetime-local" />
+                    <Field name="to" label="End" type="datetime-local" />
+                    <Field name="quantity" label="Quantity" type="number" min={0} step="any" />
                     <Field
                         name="evidence"
-                        label="Veri türü"
+                        label="Data type"
                         options={[
-                            { value: "Measured", label: "Ölçülen" },
-                            { value: "Estimated", label: "Tahmini" },
+                            { value: "Measured", label: "Measured" },
+                            { value: "Estimated", label: "Estimated" },
                         ]}
                     />
                 </CommandForm>
@@ -397,13 +397,13 @@ export function Energy({ person }: { person: Profile }) {
             {q.data && (
                 <section>
                     <h2 className="mb-2 font-medium">
-                        {year} göstergeleri · {scope?.label ?? "Genel"}
+                        {year} indicators · {scope?.label ?? "General"}
                     </h2>
                     <Rows rows={q.data} columns={["carrier", "unit", "quantity", "knownSources", "unknownSources"]} />
                 </section>
             )}
             <Records
-                title="Dönüşüm katsayıları"
+                title="Conversion factors"
                 path="/energy/factors"
                 columns={["carrier", "fromUnit", "toUnit", "factor", "source"]}
             />

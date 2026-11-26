@@ -28,10 +28,10 @@ function SourceForm({ source, receiptId }: { source: InvoiceSource; receiptId: s
             return { ...l, remaining: (receiptId ? received : l.fulfilled) - invoiced };
         })
         .filter((l) => l.remaining > 0);
-    if (!available.length) return <p className="text-sm">Bu kaynakta faturalanabilecek miktar yok.</p>;
+    if (!available.length) return <p className="text-sm">There is nothing left to invoice on this source.</p>;
     return (
         <CommandForm
-            title={order.number + " · Fatura oluştur"}
+            title={order.number + " · Create invoice"}
             command={(f) => ({
                 path: "/invoices",
                 data: {
@@ -52,12 +52,12 @@ function SourceForm({ source, receiptId }: { source: InvoiceSource; receiptId: s
                 },
             })}
         >
-            <Field name="number" label="Fatura numarası" />
+            <Field name="number" label="Invoice number" />
             {available.map((l) => (
                 <Field
                     key={l.id}
                     name={l.id}
-                    label={l.productId + " · Miktar"}
+                    label={l.productId + " · Quantity"}
                     type="number"
                     initial={l.remaining}
                     min={0}
@@ -76,12 +76,12 @@ export function Invoices() {
     return (
         <>
             <Records
-                title="Faturalar"
+                title="Invoices"
                 path="/invoices"
                 columns={["number", "kind", "total", "outstanding", "status"]}
                 action={(r) => (
                     <Button variant="outline" onClick={() => setInvoice(String(r.id))}>
-                        Satırlar
+                        Lines
                     </Button>
                 )}
             />
@@ -90,12 +90,12 @@ export function Invoices() {
                 <Rows rows={detail.data.lines} columns={["productId", "quantity", "unitPrice", "net", "tax"]} />
             )}
             <Records
-                title="Fatura kaynakları"
+                title="Invoice sources"
                 path="/finance/sources"
                 columns={["number", "kind", "status"]}
                 action={(r) => (
                     <Button variant="outline" onClick={() => setId(String(r.id))}>
-                        Kaynağı aç
+                        Open source
                     </Button>
                 )}
             />
@@ -107,13 +107,13 @@ export function Invoices() {
                     q.data.receipts.map((r, i) => (
                         <section className="space-y-2" key={r.id}>
                             <h3>
-                                Mal kabulü {i + 1} · {r.id}
+                                Goods receipt {i + 1} · {r.id}
                             </h3>
                             <SourceForm source={q.data!} receiptId={r.id} />
                         </section>
                     ))
                 ) : (
-                    <p>Bu sipariş için mal kabulü bekleniyor.</p>
+                    <p>Waiting for the goods receipt of this order.</p>
                 ))}
         </>
     );
@@ -126,18 +126,18 @@ export function Payments() {
     return (
         <>
             <Records
-                title="Ödeme ve tahsilatlar"
+                title="Payments and receipts"
                 path={`/finance/reports?kind=CashMovements&from=${year}-01-01T00:00:00Z&to=${year + 1}-01-01T00:00:00Z`}
                 columns={["createdAt", "partnerId", "amount"]}
             />
             <Records
-                title="Fatura ödemesi"
+                title="Invoice payment"
                 path="/invoices"
                 columns={["number", "kind", "outstanding"]}
                 action={(r) =>
                     Number(r.outstanding) > 0 && (
                         <Button variant="outline" onClick={() => setInvoice(r)}>
-                            Ödeme gir
+                            Record payment
                         </Button>
                     )
                 }
@@ -146,7 +146,7 @@ export function Payments() {
             {invoice && (
                 <CommandForm
                     key={String(invoice.id)}
-                    title={invoice.number + " · Ödeme"}
+                    title={invoice.number + " · Payment"}
                     onSaved={() => setInvoice(null)}
                     command={(f) => ({
                         path: "/payments",
@@ -159,14 +159,14 @@ export function Payments() {
                     })}
                 >
                     <Field
-                        label="Kasa / banka"
+                        label="Cash / bank"
                         name="cash"
                         options={(accounts.data ?? [])
                             .filter((a) => a.kind === "Cash")
                             .map((a) => ({ value: a.id, label: a.code + " · " + a.name }))}
                     />
                     <Field
-                        label="Tutar"
+                        label="Amount"
                         name="amount"
                         type="number"
                         step="0.01"
@@ -187,12 +187,12 @@ export function Journals() {
     return (
         <>
             <Records
-                title="Muhasebe fişleri"
+                title="Journal entries"
                 path="/journals"
                 columns={["reference", "sourceType", "postedAt", "debit", "credit"]}
                 action={(r) => (
                     <Button variant="outline" onClick={() => setId(String(r.id))}>
-                        Fişi aç
+                        Open entry
                     </Button>
                 )}
             />
@@ -201,7 +201,7 @@ export function Journals() {
                 <Rows rows={detail.data.lines} columns={["accountCode", "accountName", "debit", "credit"]} />
             )}
             <CommandForm
-                title="Manuel fiş"
+                title="Manual entry"
                 command={(f) => ({
                     path: "/journals",
                     data: {
@@ -214,11 +214,11 @@ export function Journals() {
                     },
                 })}
             >
-                <Field name="reference" label="Referans" />
-                <Field name="reason" label="Açıklama" />
-                <Field name="amount" label="Tutar" type="number" step="0.01" min={0.01} />
-                <Field name="debit" label="Borç hesabı" options={options} />
-                <Field name="credit" label="Alacak hesabı" options={options} />
+                <Field name="reference" label="Reference" />
+                <Field name="reason" label="Description" />
+                <Field name="amount" label="Amount" type="number" step="0.01" min={0.01} />
+                <Field name="debit" label="Debit account" options={options} />
+                <Field name="credit" label="Credit account" options={options} />
             </CommandForm>
         </>
     );

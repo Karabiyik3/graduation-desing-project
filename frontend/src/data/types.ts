@@ -21,7 +21,7 @@ export interface AppUser extends Actor {
   active: boolean;
 }
 
-export type ProductType = "Hammadde" | "Mamul" | "Ticari";
+export type ProductType = "Raw material" | "Finished good" | "Merchandise";
 
 export interface Product {
   id: string;
@@ -47,7 +47,7 @@ export interface Balance {
   avgCost: number;
 }
 
-export type MovementType = "Giriş" | "Çıkış" | "Transfer Giriş" | "Transfer Çıkış" | "Düzeltme";
+export type MovementType = "In" | "Out" | "Transfer In" | "Transfer Out" | "Adjustment";
 
 export interface Movement {
   id: string;
@@ -63,7 +63,7 @@ export interface Movement {
 export interface Partner {
   id: string;
   name: string;
-  kind: "Müşteri" | "Tedarikçi";
+  kind: "Customer" | "Supplier";
   taxNo: string;
   city: string;
   termDays: number;
@@ -72,12 +72,12 @@ export interface Partner {
 
 export type OrderKind = "sales" | "purchase";
 export type OrderStatus =
-  | "Taslak"
-  | "Onay Bekliyor"
-  | "Onaylandı"
-  | "Reddedildi"
-  | "Kısmi"
-  | "Tamamlandı";
+  | "Draft"
+  | "Pending Approval"
+  | "Approved"
+  | "Rejected"
+  | "Partial"
+  | "Completed";
 
 export interface OrderLine {
   productId: string;
@@ -106,7 +106,7 @@ export interface Order {
   createdBy: string;
   note: string;
   lines: OrderLine[];
-  decisions: { at: string; by: string; decision: "Onaylandı" | "Reddedildi"; note: string }[];
+  decisions: { at: string; by: string; decision: "Approved" | "Rejected"; note: string }[];
   fulfilments: Fulfilment[];
 }
 
@@ -130,18 +130,18 @@ export interface Invoice {
 
 export interface Payment {
   id: string;
-  kind: "Tahsilat" | "Ödeme";
+  kind: "Receipt" | "Payment";
   partnerId: string;
   date: string;
   amount: number;
-  method: "Banka" | "Kasa";
+  method: "Bank" | "Cash";
   allocations: { invoiceId: string; amount: number }[];
 }
 
 export interface Account {
   code: string;
   name: string;
-  type: "Varlık" | "Borç" | "Gelir" | "Gider";
+  type: "Asset" | "Liability" | "Revenue" | "Expense";
 }
 
 export interface JournalLine {
@@ -176,7 +176,7 @@ export interface ProductionOrder {
   qty: number;
   warehouseId: string;
   date: string;
-  status: "Planlandı" | "Tamamlandı";
+  status: "Planned" | "Completed";
   result?: {
     date: string;
     good: number;
@@ -201,12 +201,12 @@ export interface Employee {
 export interface LeaveRequest {
   id: string;
   employeeId: string;
-  type: "Yıllık" | "Mazeret" | "Hastalık";
+  type: "Annual" | "Personal" | "Sick";
   start: string;
   end: string;
   days: number;
   note: string;
-  status: "Bekliyor" | "Onaylandı" | "Reddedildi";
+  status: "Pending" | "Approved" | "Rejected";
   decidedBy?: string;
   decisionNote?: string;
 }
@@ -225,7 +225,7 @@ export interface EnergyObservation {
   id: string;
   period: string;
   source: string;
-  kind: "Elektrik" | "Yakıt";
+  kind: "Electricity" | "Fuel";
   unit: "kWh" | "L";
   status: EnergyStatus;
   qty: number | null;
@@ -237,7 +237,7 @@ export interface EnergyObservation {
 export interface EnergyAllocation {
   id: string;
   observationId: string;
-  targetType: "Üretim" | "Depo" | "Sevkiyat";
+  targetType: "Production" | "Warehouse" | "Shipment";
   target: string;
   qty: number;
 }
@@ -259,7 +259,7 @@ export interface AuditEvent {
   role: Role;
   action: string;
   reference: string;
-  outcome: "Başarılı" | "Reddedildi";
+  outcome: "Succeeded" | "Rejected";
   detail: string;
   correlationId: string;
 }

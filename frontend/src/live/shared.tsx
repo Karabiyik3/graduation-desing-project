@@ -62,96 +62,96 @@ export function Issue({ error }: { error: Error }) {
 }
 
 const captions: Record<string, string> = {
-    code: "Kod",
-    name: "Ad",
-    unit: "Birim",
-    active: "Etkin",
-    reorderLevel: "Sipariş eşiği",
-    number: "Numara",
-    status: "Durum",
-    kind: "Tür",
+    code: "Code",
+    name: "Name",
+    unit: "Unit",
+    active: "Active",
+    reorderLevel: "Reorder level",
+    number: "Number",
+    status: "Status",
+    kind: "Type",
     net: "Net",
-    tax: "Vergi",
-    quantity: "Miktar",
-    inventoryValue: "Stok değeri",
-    averageCost: "Ort. maliyet",
-    productId: "Ürün",
-    warehouseId: "Depo",
-    createdAt: "Tarih",
-    signedQuantity: "Miktar değişimi",
-    signedValue: "Değer değişimi",
-    total: "Toplam",
-    outstanding: "Kalan",
-    reference: "Referans",
-    sourceType: "Kaynak",
-    postedAt: "Kayıt tarihi",
-    debit: "Borç",
-    credit: "Alacak",
-    recipeVersion: "Reçete sürümü",
-    laborPerUnit: "Birim işçilik",
-    overheadPerUnit: "Birim genel gider",
-    planned: "Planlanan",
-    accepted: "Kabul",
-    rejected: "Fire",
-    totalCost: "Maliyet",
-    startDate: "Başlangıç",
-    endDate: "Bitiş",
-    category: "İzin türü",
-    workingDays: "İş günü",
-    displayName: "Görünen ad",
-    demoBaseSalary: "Örnek temel ücret",
-    leaveAllowance: "İzin hakkı",
-    carrier: "Enerji türü",
-    fromUnit: "Kaynak birim",
-    toUnit: "Hedef birim",
-    factor: "Katsayı",
-    source: "Kaynak",
-    occurredAt: "Zaman",
-    operation: "İşlem",
-    outcome: "Sonuç",
-    employeeId: "Çalışan",
-    reason: "Açıklama",
-    required: "İhtiyaç",
-    available: "Mevcut",
-    shortage: "Eksik miktar",
-    plannedCost: "Tahmini maliyet",
-    period: "Dönem",
-    revision: "Revizyon",
-    gross: "Brüt",
-    knownSources: "Bilinen kaynak",
-    unknownSources: "Bilinmeyen kaynak",
-    accountCode: "Hesap kodu",
-    accountName: "Hesap adı",
-    fulfilled: "Karşılanan",
-    unitPrice: "Birim fiyat",
-    amount: "Tutar",
-    partnerId: "İş ortağı",
-    validFrom: "Geçerlilik başlangıcı",
-    id: "Kayıt kimliği",
-    version: "Sürüm",
+    tax: "Tax",
+    quantity: "Quantity",
+    inventoryValue: "Stock value",
+    averageCost: "Avg. cost",
+    productId: "Product",
+    warehouseId: "Warehouse",
+    createdAt: "Date",
+    signedQuantity: "Quantity change",
+    signedValue: "Value change",
+    total: "Total",
+    outstanding: "Remaining",
+    reference: "Reference",
+    sourceType: "Source",
+    postedAt: "Posted at",
+    debit: "Liability",
+    credit: "Receivable",
+    recipeVersion: "Recipe version",
+    laborPerUnit: "Labor per unit",
+    overheadPerUnit: "Overhead per unit",
+    planned: "Planned",
+    accepted: "Accepted",
+    rejected: "Scrap",
+    totalCost: "Cost",
+    startDate: "Start",
+    endDate: "End",
+    category: "Leave type",
+    workingDays: "Working days",
+    displayName: "Display name",
+    demoBaseSalary: "Demo base salary",
+    leaveAllowance: "Leave allowance",
+    carrier: "Energy carrier",
+    fromUnit: "Source unit",
+    toUnit: "Target unit",
+    factor: "Factor",
+    source: "Source",
+    occurredAt: "Time",
+    operation: "Operation",
+    outcome: "Outcome",
+    employeeId: "Employee",
+    reason: "Description",
+    required: "Required",
+    available: "Available",
+    shortage: "Shortage",
+    plannedCost: "Estimated cost",
+    period: "Period",
+    revision: "Revision",
+    gross: "Gross",
+    knownSources: "Known sources",
+    unknownSources: "Unknown sources",
+    accountCode: "Account code",
+    accountName: "Account name",
+    fulfilled: "Fulfilled",
+    unitPrice: "Unit price",
+    amount: "Amount",
+    partnerId: "Partner",
+    validFrom: "Valid from",
+    id: "Record ID",
+    version: "Version",
 };
 const values: Record<string, string> = {
-    Draft: "Taslak",
-    PendingApproval: "Onay bekliyor",
-    Approved: "Onaylandı",
-    Rejected: "Reddedildi",
-    Fulfilled: "Tamamlandı",
-    Confirmed: "Kesinleşti",
-    Pending: "Bekliyor",
-    Sales: "Satış",
-    Purchase: "Satın alma",
-    Supplier: "Tedarikçi",
-    Customer: "Müşteri",
+    Draft: "Draft",
+    PendingApproval: "Pending approval",
+    Approved: "Approved",
+    Rejected: "Rejected",
+    Fulfilled: "Completed",
+    Confirmed: "Posted",
+    Pending: "Pending",
+    Sales: "Sales",
+    Purchase: "Purchase",
+    Supplier: "Supplier",
+    Customer: "Customer",
 };
 export function show(value: Cell | undefined): string {
     if (value == null) return "—";
-    if (typeof value === "boolean") return value ? "Evet" : "Hayır";
-    if (typeof value === "number") return value.toLocaleString("tr-TR", { maximumFractionDigits: 6 });
+    if (typeof value === "boolean") return value ? "Yes" : "No.";
+    if (typeof value === "number") return value.toLocaleString("en-GB", { maximumFractionDigits: 6 });
     return values[value] ?? value;
 }
 type TableProps = { columns: string[]; cell?: (key: string, row: Row) => ReactNode; action?: (row: Row) => ReactNode };
 export function Rows({ rows, columns, cell, action }: TableProps & { rows: Row[] }) {
-    if (!rows.length) return <p className="p-4 text-sm text-muted-foreground">Kayıt bulunamadı.</p>;
+    if (!rows.length) return <p className="p-4 text-sm text-muted-foreground">No records found.</p>;
     return (
         <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -162,7 +162,7 @@ export function Rows({ rows, columns, cell, action }: TableProps & { rows: Row[]
                                 {captions[k] ?? k}
                             </th>
                         ))}
-                        {action && <th>İşlem</th>}
+                        {action && <th>Operation</th>}
                     </tr>
                 </thead>
                 <tbody>
@@ -195,21 +195,21 @@ export function Records({ title, path, ...table }: TableProps & { title: string;
                     {q.data.totalCount > 25 || page > 1 ? (
                         <div className="flex items-center gap-3 border-t p-2 text-sm">
                             <Button variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>
-                                Önceki
+                                Previous
                             </Button>
-                            <span>Sayfa {page}</span>
+                            <span>Page {page}</span>
                             <Button
                                 variant="outline"
                                 disabled={page * 25 >= q.data.totalCount}
                                 onClick={() => setPage(page + 1)}
                             >
-                                Sonraki
+                                Next
                             </Button>
                         </div>
                     ) : null}
                 </>
             ) : (
-                <p className="p-4">Yükleniyor…</p>
+                <p className="p-4">Loading…</p>
             )}
         </section>
     );
@@ -246,7 +246,7 @@ export function Field({
                     required={required}
                     defaultValue={initial ?? ""}
                 >
-                    <option value="">Seçin</option>
+                    <option value="">Select</option>
                     {options.map((o) => (
                         <option key={o.value} value={o.value}>
                             {o.label}
@@ -273,7 +273,7 @@ export const num = (f: FormData, key: string) => Number(val(f, key));
 type Write = { path: string; data: unknown; method?: "put" | "post" };
 export function CommandForm({
     title,
-    button = "Kaydet",
+    button = "Save",
     command,
     children,
     onSaved,
@@ -306,7 +306,7 @@ export function CommandForm({
             await api[method]("/v1" + path, { data, requestId: last.current.requestId });
             last.current = null;
             form.reset();
-            setMessage("İşlem kaydedildi.");
+            setMessage("Saved.");
             await cache.invalidateQueries();
             onSaved?.();
         } catch (e) {
@@ -325,7 +325,7 @@ export function CommandForm({
             </fieldset>
             <div className="mt-3 flex items-center gap-3">
                 <Button type="submit" disabled={busy}>
-                    {busy ? "Kaydediliyor…" : button}
+                    {busy ? "Saving…" : button}
                 </Button>
                 {message && <span role="status">{message}</span>}
             </div>

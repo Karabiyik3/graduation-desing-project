@@ -26,7 +26,7 @@ function Guard({ permission, children }: { permission: Permission; children: Rea
 function Protected() {
   const { actor, loading } = useAuth();
   if (loading) {
-    return <div className="flex h-full items-center justify-center text-muted-foreground">Yükleniyor…</div>;
+    return <div className="flex h-full items-center justify-center text-muted-foreground">Loading…</div>;
   }
   return actor ? <AppLayout /> : <Navigate to="/login" replace />;
 }
@@ -55,7 +55,7 @@ export function App() {
   if (DATA_MODE === "live") return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/*" element={<Suspense fallback={<p className="p-6">Yükleniyor…</p>}><LiveEntry /></Suspense>} />
+      <Route path="/*" element={<Suspense fallback={<p className="p-6">Loading…</p>}><LiveEntry /></Suspense>} />
     </Routes>
   );
   return (

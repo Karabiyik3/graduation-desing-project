@@ -28,134 +28,134 @@ export function SustainabilityPage() {
   const shipments = db.orders.filter((o) => o.kind === "sales").flatMap((o) => o.fulfilments.map((f) => f.id));
 
   const indicatorColumns: Column<Indicator>[] = [
-    { header: "Kayıt", cell: (i) => <span className="font-medium">{i.label}</span> },
-    { header: "Gösterge", align: "right", mono: true, cell: (i) => (i.ok ? `${qty(i.value)} ${i.unit}` : "—") },
-    { header: "Hesap", cell: (i) => (i.ok ? i.formula : i.reason), optional: true },
-    { header: "Durum", cell: (i) => (!i.ok ? <Badge tone="warn">Hesaplanamadı</Badge> : <StatusBadge status={i.estimated ? "Estimated" : "Measured"} />) },
+    { header: "Record", cell: (i) => <span className="font-medium">{i.label}</span> },
+    { header: "Indicator", align: "right", mono: true, cell: (i) => (i.ok ? `${qty(i.value)} ${i.unit}` : "—") },
+    { header: "Calculation", cell: (i) => (i.ok ? i.formula : i.reason), optional: true },
+    { header: "Status", cell: (i) => (!i.ok ? <Badge tone="warn">Not calculable</Badge> : <StatusBadge status={i.estimated ? "Estimated" : "Measured"} />) },
   ];
   const observationColumns: Column<EnergyObservation>[] = [
-    { header: "No", cell: (o) => o.id, mono: true },
-    { header: "Dönem", cell: (o) => o.period, mono: true, sort: (o) => o.period },
-    { header: "Kaynak", cell: (o) => <span className="font-medium">{o.source}</span> },
-    { header: "Miktar", align: "right", mono: true, cell: (o) => (o.qty === null ? "Bilinmiyor" : `${qty(o.qty)} ${o.unit}`) },
-    { header: "Dağıtılan", align: "right", mono: true, cell: (o) => (o.qty === null ? "—" : qty(allocatedQty(db, o.id))), optional: true },
-    { header: "Dayanak", cell: (o) => o.basis, optional: true },
-    { header: "Durum", cell: (o) => (o.replacedBy ? <Badge>Yerine {o.replacedBy}</Badge> : <StatusBadge status={o.status} />) },
+    { header: "No.", cell: (o) => o.id, mono: true },
+    { header: "Period", cell: (o) => o.period, mono: true, sort: (o) => o.period },
+    { header: "Source", cell: (o) => <span className="font-medium">{o.source}</span> },
+    { header: "Quantity", align: "right", mono: true, cell: (o) => (o.qty === null ? "Unknown" : `${qty(o.qty)} ${o.unit}`) },
+    { header: "Allocated", align: "right", mono: true, cell: (o) => (o.qty === null ? "—" : qty(allocatedQty(db, o.id))), optional: true },
+    { header: "Basis", cell: (o) => o.basis, optional: true },
+    { header: "Status", cell: (o) => (o.replacedBy ? <Badge>Replaces {o.replacedBy}</Badge> : <StatusBadge status={o.status} />) },
     {
-      header: "İşlem",
+      header: "Operation",
       align: "right",
       cell: (o) =>
         writable && !o.replacedBy ? (
           <div className="flex justify-end gap-1">
-            {o.status !== "Measured" && <Button size="sm" variant="ghost" onClick={() => setReplacing(o)}>Ölçüm gir</Button>}
-            {o.qty !== null && <Button size="sm" variant="outline" onClick={() => setAllocating(o)}>Dağıt</Button>}
+            {o.status !== "Measured" && <Button size="sm" variant="ghost" onClick={() => setReplacing(o)}>Enter measurement</Button>}
+            {o.qty !== null && <Button size="sm" variant="outline" onClick={() => setAllocating(o)}>Allocate</Button>}
           </div>
         ) : null,
     },
   ];
   const allocationColumns: Column<EnergyAllocation>[] = [
-    { header: "No", cell: (a) => a.id, mono: true },
-    { header: "Enerji kaydı", cell: (a) => a.observationId, mono: true },
-    { header: "Hedef türü", cell: (a) => a.targetType },
-    { header: "Hedef", cell: (a) => a.target, mono: true },
-    { header: "Miktar", align: "right", mono: true, cell: (a) => `${qty(a.qty)} ${db.observations.find((o) => o.id === a.observationId)?.unit ?? ""}` },
+    { header: "No.", cell: (a) => a.id, mono: true },
+    { header: "Energy record", cell: (a) => a.observationId, mono: true },
+    { header: "Target type", cell: (a) => a.targetType },
+    { header: "Target", cell: (a) => a.target, mono: true },
+    { header: "Quantity", align: "right", mono: true, cell: (a) => `${qty(a.qty)} ${db.observations.find((o) => o.id === a.observationId)?.unit ?? ""}` },
   ];
   const transportColumns: Column<TransportLeg>[] = [
-    { header: "No", cell: (t) => t.id, mono: true },
-    { header: "Tarih", cell: (t) => date(t.date), mono: true },
-    { header: "Araç", cell: (t) => <span className="font-medium">{t.vehicle}</span> },
-    { header: "Güzergâh", cell: (t) => t.route, optional: true },
-    { header: "Mesafe", align: "right", mono: true, cell: (t) => `${qty(t.km)} km` },
-    { header: "Tüketim", align: "right", mono: true, cell: (t) => `${qty(t.litersPer100)} L/100 km`, optional: true },
-    { header: "Tahmini yakıt", align: "right", mono: true, cell: (t) => `${qty((t.km * t.litersPer100) / 100)} L` },
+    { header: "No.", cell: (t) => t.id, mono: true },
+    { header: "Date", cell: (t) => date(t.date), mono: true },
+    { header: "Vehicle", cell: (t) => <span className="font-medium">{t.vehicle}</span> },
+    { header: "Route", cell: (t) => t.route, optional: true },
+    { header: "Distance", align: "right", mono: true, cell: (t) => `${qty(t.km)} km` },
+    { header: "Consumption", align: "right", mono: true, cell: (t) => `${qty(t.litersPer100)} L/100 km`, optional: true },
+    { header: "Estimated fuel", align: "right", mono: true, cell: (t) => `${qty((t.km * t.litersPer100) / 100)} L` },
   ];
 
   const targets = [
-    ...db.productionOrders.map((o) => ({ value: `Üretim|${o.id}`, label: `Üretim · ${o.id}` })),
-    ...db.warehouses.map((w) => ({ value: `Depo|${w.id}`, label: `Depo · ${w.name}` })),
-    ...shipments.map((id) => ({ value: `Sevkiyat|${id}`, label: `Sevkiyat · ${id}` })),
+    ...db.productionOrders.map((o) => ({ value: `Production|${o.id}`, label: `Production · ${o.id}` })),
+    ...db.warehouses.map((w) => ({ value: `Warehouse|${w.id}`, label: `Warehouse · ${w.name}` })),
+    ...shipments.map((id) => ({ value: `Shipment|${id}`, label: `Shipment · ${id}` })),
   ];
 
   return (
     <>
       <PageHeader
-        title="Sürdürülebilirlik"
-        description="Eksik veri sıfır sayılmaz. Elektrik ve yakıt, belgelenmiş katsayı olmadan toplanmaz."
+        title="Sustainability"
+        description="Missing data is never treated as zero. Electricity and fuel are not added together without a documented factor."
         actions={
           writable && (
             <>
-              <Button variant="outline" onClick={() => setDialog("transport")}>Nakliye kaydı</Button>
-              <Button onClick={() => setDialog("electricity")}><Plus />Elektrik kaydı</Button>
+              <Button variant="outline" onClick={() => setDialog("transport")}>Transport record</Button>
+              <Button onClick={() => setDialog("electricity")}><Plus />Electricity record</Button>
             </>
           )
         }
       />
       <StatGrid>
-        <Stat label="Ölçülen elektrik" value={`${qty(sum("Elektrik", "Measured"))} kWh`} />
-        <Stat label="Tahmini elektrik" value={`${qty(sum("Elektrik", "Estimated"))} kWh`} />
-        <Stat label="Tahmini yakıt" value={`${qty(sum("Yakıt", "Estimated"))} L`} hint={`Ölçülen ${qty(sum("Yakıt", "Measured"))} L`} />
-        <Stat label="Bilinmeyen kayıt" value={unknown} hint={unknown ? "Toplamlara dahil değil" : undefined} tone={unknown ? "warn" : undefined} />
+        <Stat label="Measured electricity" value={`${qty(sum("Electricity", "Measured"))} kWh`} />
+        <Stat label="Estimated electricity" value={`${qty(sum("Electricity", "Estimated"))} kWh`} />
+        <Stat label="Estimated fuel" value={`${qty(sum("Fuel", "Estimated"))} L`} hint={`Measured ${qty(sum("Fuel", "Measured"))} L`} />
+        <Stat label="Unknown records" value={unknown} hint={unknown ? "Not included in totals" : undefined} tone={unknown ? "warn" : undefined} />
       </StatGrid>
       <Tabs
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: "indicators", label: "Göstergeler" },
-          { id: "observations", label: "Enerji kayıtları" },
-          { id: "allocations", label: "Dağıtımlar" },
-          { id: "transport", label: "Nakliye" },
+          { id: "indicators", label: "Indicators" },
+          { id: "observations", label: "Energy records" },
+          { id: "allocations", label: "Allocations" },
+          { id: "transport", label: "Transport" },
         ]}
       />
       <Card>
-        {tab === "indicators" && <DataTable caption="Enerji göstergeleri" columns={indicatorColumns} rows={energyIndicators(db)} rowKey={(i) => i.target} />}
-        {tab === "observations" && <DataTable caption="Enerji kayıtları" columns={observationColumns} rows={db.observations} rowKey={(o) => o.id} />}
-        {tab === "allocations" && <DataTable caption="Dağıtımlar" columns={allocationColumns} rows={db.allocations} rowKey={(a) => a.id} />}
-        {tab === "transport" && <DataTable caption="Nakliye" columns={transportColumns} rows={db.transportLegs} rowKey={(t) => t.id} />}
+        {tab === "indicators" && <DataTable caption="Energy indicators" columns={indicatorColumns} rows={energyIndicators(db)} rowKey={(i) => i.target} />}
+        {tab === "observations" && <DataTable caption="Energy records" columns={observationColumns} rows={db.observations} rowKey={(o) => o.id} />}
+        {tab === "allocations" && <DataTable caption="Allocations" columns={allocationColumns} rows={db.allocations} rowKey={(a) => a.id} />}
+        {tab === "transport" && <DataTable caption="Transport" columns={transportColumns} rows={db.transportLegs} rowKey={(t) => t.id} />}
       </Card>
 
       <FormDialog
         open={dialog === "electricity"}
         onClose={() => setDialog(null)}
-        title="Elektrik kaydı"
-        description="Sayaç veya tahmin girilmezse kayıt Bilinmiyor olarak saklanır."
+        title="Electricity record"
+        description="Without a meter reading or estimate, the record is stored as Unknown."
         fields={[
-          { name: "source", label: "Kaynak", required: true },
-          { name: "period", label: "Dönem", type: "month", required: true, full: true },
-          { name: "meterStart", label: "İlk sayaç", type: "number", min: 0 },
-          { name: "meterEnd", label: "Son sayaç", type: "number", min: 0 },
-          { name: "estimate", label: "Tahmini kWh", type: "number", min: 0, full: true, hint: "Sayaç değerleri varsa dikkate alınmaz." },
+          { name: "source", label: "Source", required: true },
+          { name: "period", label: "Period", type: "month", required: true, full: true },
+          { name: "meterStart", label: "Opening meter", type: "number", min: 0 },
+          { name: "meterEnd", label: "Closing meter", type: "number", min: 0 },
+          { name: "estimate", label: "Estimated kWh", type: "number", min: 0, full: true, hint: "Meter values are ignored if present." },
         ]}
         initial={{ period: today().slice(0, 7) }}
-        success="Elektrik kaydı eklendi."
+        success="Electricity record added."
         onSubmit={(v) => recordElectricity({ source: v.source.trim(), period: v.period, meterStart: optionalNumber(v.meterStart), meterEnd: optionalNumber(v.meterEnd), estimate: optionalNumber(v.estimate) })}
       />
       <FormDialog
         open={dialog === "transport"}
         onClose={() => setDialog(null)}
-        title="Nakliye kaydı"
-        description="Yakıt, mesafe × L/100 km ÷ 100 olarak tahmin edilir."
+        title="Transport record"
+        description="Fuel is estimated as distance × L/100 km ÷ 100."
         fields={[
-          { name: "vehicle", label: "Araç", required: true },
-          { name: "route", label: "Güzergâh", required: true },
-          { name: "date", label: "Tarih", type: "date", required: true, full: true },
-          { name: "km", label: "Mesafe (km)", type: "number", min: 0, required: true },
+          { name: "vehicle", label: "Vehicle", required: true },
+          { name: "route", label: "Route", required: true },
+          { name: "date", label: "Date", type: "date", required: true, full: true },
+          { name: "km", label: "Distance (km)", type: "number", min: 0, required: true },
           { name: "litersPer100", label: "L/100 km", type: "number", min: 0, required: true },
         ]}
         initial={{ date: today() }}
-        success="Nakliye kaydı eklendi."
+        success="Transport record added."
         onSubmit={(v) => recordTransport({ vehicle: v.vehicle.trim(), route: v.route.trim(), date: v.date, km: Number(v.km), litersPer100: Number(v.litersPer100) })}
       />
       <FormDialog
         open={!!allocating}
         onClose={() => setAllocating(null)}
-        title={`Dağıt · ${allocating?.id ?? ""}`}
-        description={allocating ? `Kalan ${qty(round4((allocating.qty ?? 0) - allocatedQty(db, allocating.id)))} ${allocating.unit}` : undefined}
+        title={`Allocate · ${allocating?.id ?? ""}`}
+        description={allocating ? `Remaining ${qty(round4((allocating.qty ?? 0) - allocatedQty(db, allocating.id)))} ${allocating.unit}` : undefined}
         fields={[
-          { name: "target", label: "Hedef", type: "select", options: targets, full: true },
-          { name: "qty", label: "Miktar", type: "number", min: 0, required: true, full: true },
+          { name: "target", label: "Target", type: "select", options: targets, full: true },
+          { name: "qty", label: "Quantity", type: "number", min: 0, required: true, full: true },
         ]}
-        submitLabel="Dağıt"
-        success="Dağıtım kaydedildi."
+        submitLabel="Allocate"
+        success="Allocation saved."
         onSubmit={(v) => {
           const [type, target] = v.target.split("|");
           return allocating && allocateEnergy(allocating.id, type as EnergyAllocation["targetType"], target, Number(v.qty));
@@ -164,10 +164,10 @@ export function SustainabilityPage() {
       <FormDialog
         open={!!replacing}
         onClose={() => setReplacing(null)}
-        title={`Gerçek ölçüm · ${replacing?.id ?? ""}`}
-        description="Eski kayıt geçmişte kalır, aktif toplamlara yalnızca yeni ölçüm girer."
-        fields={[{ name: "qty", label: `Ölçülen miktar (${replacing?.unit ?? ""})`, type: "number", min: 0, required: true, full: true }]}
-        success="Ölçüm kaydedildi."
+        title={`Actual measurement · ${replacing?.id ?? ""}`}
+        description="The old record stays in history; only the new measurement counts in active totals."
+        fields={[{ name: "qty", label: `Measured quantity (${replacing?.unit ?? ""})`, type: "number", min: 0, required: true, full: true }]}
+        success="Measurement saved."
         onSubmit={(v) => replacing && replaceEstimate(replacing.id, Number(v.qty))}
       />
     </>

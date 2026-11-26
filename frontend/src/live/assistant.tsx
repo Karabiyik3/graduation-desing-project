@@ -83,39 +83,39 @@ const ROLES = [
     "Employee",
 ];
 const TOOL_NAMES: Record<string, string> = {
-    search_documents: "Belge arama",
-    get_stock: "Stok durumu",
-    get_material_requirements: "Malzeme ihtiyacı",
-    get_financial_summary: "Finans özeti",
-    get_my_leave: "İzin bakiyem",
-    get_energy_indicators: "Enerji göstergeleri",
+    search_documents: "Document search",
+    get_stock: "Stock status",
+    get_material_requirements: "Material requirements",
+    get_financial_summary: "Financial summary",
+    get_my_leave: "My leave balance",
+    get_energy_indicators: "Energy indicators",
 };
 const VERSION_STATUS: Record<string, [string, "ok" | "warn" | "bad" | "info" | "neutral"]> = {
-    Queued: ["Sırada", "warn"],
-    Indexing: ["İndeksleniyor", "warn"],
-    Ready: ["Hazır", "info"],
-    Active: ["Aktif", "ok"],
-    Superseded: ["Eski sürüm", "neutral"],
-    Failed: ["Hata", "bad"],
-    Deactivated: ["Pasif", "neutral"],
+    Queued: ["Queued", "warn"],
+    Indexing: ["Indexing", "warn"],
+    Ready: ["Ready", "info"],
+    Active: ["Active", "ok"],
+    Superseded: ["Superseded", "neutral"],
+    Failed: ["Failed", "bad"],
+    Deactivated: ["Inactive", "neutral"],
 };
 
 function readableTools(p: Profile) {
-    const list = ["Yetkili olduğunuz şirket belgeleri"];
-    if (allowed(p, "inventory.read")) list.push("Stok durumu");
-    if (allowed(p, "production.manage", "production.detail")) list.push("Malzeme ihtiyacı ve eksikler");
-    if (allowed(p, "finance.summary", "finance.detail")) list.push("İzin verilen finans özeti");
-    if (allowed(p, "hr.own") && p.employeeId) list.push("Kendi izin bakiyeniz");
-    if (allowed(p, "energy.read", "energy.batch", "energy.warehouse")) list.push("Enerji göstergeleri");
+    const list = ["Company documents you may access"];
+    if (allowed(p, "inventory.read")) list.push("Stock status");
+    if (allowed(p, "production.manage", "production.detail")) list.push("Material requirements and shortages");
+    if (allowed(p, "finance.summary", "finance.detail")) list.push("Permitted financial summary");
+    if (allowed(p, "hr.own") && p.employeeId) list.push("Your own leave balance");
+    if (allowed(p, "energy.read", "energy.batch", "energy.warehouse")) list.push("Energy indicators");
     return list;
 }
 
 function suggestions(p: Profile) {
-    const list = ["Yapay zekâ ile hazırlanan satın alma taslağı yine de onay gerektirir mi?"];
-    if (allowed(p, "inventory.read")) list.push("DEMO-RAW ürününden hangi depoda ne kadar stok var?");
-    if (allowed(p, "hr.own") && p.employeeId) list.push("Bu yıl kaç gün iznim kaldı?");
-    if (allowed(p, "finance.summary", "finance.detail")) list.push("Kaç fatura kesildi ve toplam tutar ne?");
-    list.push("Şirketin uzaktan çalışma politikası nedir?");
+    const list = ["Does a purchase draft prepared by the AI assistant still need approval?"];
+    if (allowed(p, "inventory.read")) list.push("How much DEMO-RAW stock is in each warehouse?");
+    if (allowed(p, "hr.own") && p.employeeId) list.push("How many leave days do I have left this year?");
+    if (allowed(p, "finance.summary", "finance.detail")) list.push("How many invoices were issued and what is the total?");
+    list.push("What is the company's remote work policy?");
     return list.slice(0, 4);
 }
 
@@ -143,7 +143,7 @@ function AnswerText({ text, citations, onOpen }: { text: string; citations: Cita
                             {label}
                         </button>
                     ) : (
-                        <span key={label} className="mx-0.5 rounded bg-muted px-1 text-[11px] text-muted-foreground" title="Doğrulanamayan kaynak">
+                        <span key={label} className="mx-0.5 rounded bg-muted px-1 text-[11px] text-muted-foreground" title="Unverified source">
                             {label}?
                         </span>
                     );
@@ -173,7 +173,7 @@ function AnswerCard({ answer }: { answer: Answer }) {
     return (
         <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-                {answer.grounded ? <Badge tone="ok">Kaynaklı yanıt</Badge> : <Badge tone="warn">Kaynak gösterilmedi</Badge>}
+                {answer.grounded ? <Badge tone="ok">Grounded answer</Badge> : <Badge tone="warn">No source cited</Badge>}
                 <span className="text-[11.5px] text-muted-foreground">{answer.modelId}</span>
             </div>
             <AnswerText text={answer.answer} citations={answer.citations} onOpen={show} />
@@ -201,10 +201,10 @@ function AnswerCard({ answer }: { answer: Answer }) {
                 <div className="rounded-md border-l-2 border-info bg-info-soft/40 px-3 py-2 text-[12.5px]">
                     {open.citation.kind === "erp" ? (
                         <>
-                            <p className="font-medium">ERP kaydı · {open.citation.title}</p>
+                            <p className="font-medium">ERP record · {open.citation.title}</p>
                             <p className="text-muted-foreground">{open.citation.detail}</p>
                             {open.citation.queriedAtUtc && (
-                                <p className="text-muted-foreground">Sorgu zamanı: {new Date(open.citation.queriedAtUtc).toLocaleString("tr-TR")}</p>
+                                <p className="text-muted-foreground">Queried at: {new Date(open.citation.queriedAtUtc).toLocaleString("en-GB")}</p>
                             )}
                         </>
                     ) : open.error ? (
@@ -213,18 +213,18 @@ function AnswerCard({ answer }: { answer: Answer }) {
                         <>
                             <p className="font-medium">
                                 {open.source.documentTitle} v{open.source.version} · {open.source.location}
-                                {!open.source.isCurrentVersion && <span className="ml-1 text-warn">(eski sürüm)</span>}
+                                {!open.source.isCurrentVersion && <span className="ml-1 text-warn">(earlier version)</span>}
                             </p>
                             <p className="mt-1 whitespace-pre-wrap">{open.source.content}</p>
                         </>
                     ) : (
-                        <p className="text-muted-foreground">Kaynak açılıyor…</p>
+                        <p className="text-muted-foreground">Opening source…</p>
                     )}
                 </div>
             )}
             {answer.tools.length > 0 && (
                 <p className="text-[11.5px] text-muted-foreground">
-                    Kullanılan araçlar:{" "}
+                    Tools used:{" "}
                     {answer.tools.map((t, i) => (
                         <span key={i} className={t.succeeded ? "" : "text-bad"}>
                             {i > 0 && ", "}
@@ -279,8 +279,8 @@ function Chat({ person }: { person: Profile }) {
     return (
         <Card className="flex min-h-[520px] flex-col">
             <CardHeader
-                title={<span className="flex items-center gap-1.5"><Bot className="size-4" aria-hidden />Asistan</span>}
-                description="Yalnızca yetkili olduğunuz belge ve kayıtlardan, kaynak göstererek yanıt verir."
+                title={<span className="flex items-center gap-1.5"><Bot className="size-4" aria-hidden />Assistant</span>}
+                description="Answers only from documents and records you may access, with citations."
                 action={
                     <Button
                         variant="outline"
@@ -291,7 +291,7 @@ function Chat({ person }: { person: Profile }) {
                             setTurns([]);
                         }}
                     >
-                        <RotateCcw /> Yeni sohbet
+                        <RotateCcw /> New chat
                     </Button>
                 }
             />
@@ -299,7 +299,7 @@ function Chat({ person }: { person: Profile }) {
                 {turns.length === 0 && (
                     <div className="space-y-3 py-6 text-center">
                         <Bot className="mx-auto size-6 text-muted-foreground" aria-hidden />
-                        <p className="text-sm font-medium">Ne öğrenmek istersiniz?</p>
+                        <p className="text-sm font-medium">What would you like to know?</p>
                         <div className="mx-auto flex max-w-xl flex-wrap justify-center gap-2">
                             {suggestions(person).map((s) => (
                                 <button key={s} type="button" onClick={() => void ask(s)} className="rounded-full border bg-background px-3 py-1 text-[12.5px] hover:bg-muted">
@@ -319,7 +319,7 @@ function Chat({ person }: { person: Profile }) {
                                 <Issue error={t.error} />
                             ) : (
                                 <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
-                                    <Loader2 className="size-4 animate-spin" aria-hidden /> Yetkili kaynaklar aranıyor…
+                                    <Loader2 className="size-4 animate-spin" aria-hidden /> Searching permitted sources…
                                 </p>
                             )}
                         </div>
@@ -329,16 +329,16 @@ function Chat({ person }: { person: Profile }) {
             </div>
             <form className="flex items-end gap-2 border-t p-3" onSubmit={submit}>
                 <textarea
-                    aria-label="Soru"
+                    aria-label="Question"
                     value={question}
                     onChange={(e) => setQuestion(e.target.value)}
                     onKeyDown={onKey}
                     maxLength={1500}
                     rows={2}
-                    placeholder="Sorunuzu yazın… (Enter gönderir, Shift+Enter yeni satır)"
+                    placeholder="Type your question… (Enter sends, Shift+Enter adds a line)"
                     className="min-h-[42px] w-full min-w-0 resize-y rounded-md border border-input bg-card px-2.5 py-2 text-[13px] placeholder:text-muted-foreground"
                 />
-                <Button type="submit" size="icon" disabled={busy || !question.trim()} aria-label="Gönder">
+                <Button type="submit" size="icon" disabled={busy || !question.trim()} aria-label="Send">
                     {busy ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
                 </Button>
             </form>
@@ -356,7 +356,7 @@ async function uploadDocument(form: FormData) {
     });
     if (!response.ok) {
         const problem = (await response.json().catch(() => null)) as ProblemDetails | null;
-        throw new ApiError(problem ?? { title: "Yükleme başarısız oldu", status: response.status });
+        throw new ApiError(problem ?? { title: "Upload failed", status: response.status });
     }
 }
 
@@ -390,7 +390,7 @@ function KnowledgeAdmin() {
     const upload = (e: FormEvent) => {
         e.preventDefault();
         const file = fileRef.current?.files?.[0];
-        if (!file) return setError(new Error("Bir .txt veya .md dosyası seçin."));
+        if (!file) return setError(new Error("Choose a .txt or .md file."));
         const form = new FormData();
         form.append("file", file);
         form.append("title", titleRef.current?.value ?? "");
@@ -405,18 +405,18 @@ function KnowledgeAdmin() {
     return (
         <Card>
             <CardHeader
-                title={<span className="flex items-center gap-1.5"><FileText className="size-4" aria-hidden />Bilgi bankası</span>}
-                description="Yükle → indekslenir → Aktifleştir. Yalnızca aktif sürüm aranır."
+                title={<span className="flex items-center gap-1.5"><FileText className="size-4" aria-hidden />Knowledge base</span>}
+                description="Upload → indexed → Activate. Only the active version is searched."
                 action={
                     <Button variant="outline" size="sm" disabled={working} onClick={() => void run(() => api.post("/v1/knowledge/demo-corpus"))}>
-                        Demo belgeleri
+                        Demo documents
                     </Button>
                 }
             />
             <div className="space-y-3 p-4">
                 {error && <Issue error={error} />}
                 {docs.error && <Issue error={docs.error} />}
-                {docs.data?.length === 0 && <p className="text-[12.5px] text-muted-foreground">Henüz belge yok. “Demo belgeleri” ile sentetik politikaları ekleyin.</p>}
+                {docs.data?.length === 0 && <p className="text-[12.5px] text-muted-foreground">No documents yet. Use “Demo documents” to add the synthetic policies.</p>}
                 <ul className="space-y-2">
                     {docs.data?.flatMap((d) =>
                         d.versions.map((v) => {
@@ -429,27 +429,27 @@ function KnowledgeAdmin() {
                                                 {d.title} <span className="text-muted-foreground">v{v.version}</span>
                                             </p>
                                             <p className="truncate text-[11.5px] text-muted-foreground">
-                                                {v.passageCount} pasaj · {v.roles.join(", ")}
+                                                {v.passageCount} passages · {v.roles.join(", ")}
                                             </p>
                                             {v.failureCode && <p className="text-[11.5px] text-bad">{v.failureCode}</p>}
-                                            {v.needsReindex && <p className="text-[11.5px] text-warn">Model değişti; yeniden indeksleyin.</p>}
+                                            {v.needsReindex && <p className="text-[11.5px] text-warn">Model changed; re-index this version.</p>}
                                         </div>
-                                        <Badge tone={tone}>{v.indexingQueued && v.status !== "Queued" ? "İndeksleniyor" : label}</Badge>
+                                        <Badge tone={tone}>{v.indexingQueued && v.status !== "Queued" ? "Indexing" : label}</Badge>
                                     </div>
                                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                                         {v.status === "Ready" && (
                                             <Button size="sm" disabled={working} onClick={() => void run(() => api.post(`/v1/knowledge/versions/${v.versionId}/activate`))}>
-                                                Aktifleştir
+                                                Activate
                                             </Button>
                                         )}
                                         {v.status === "Active" && (
                                             <Button size="sm" variant="outline" disabled={working} onClick={() => void run(() => api.post(`/v1/knowledge/versions/${v.versionId}/deactivate`))}>
-                                                Pasifleştir
+                                                Deactivate
                                             </Button>
                                         )}
                                         {(v.status === "Failed" || (v.needsReindex && (v.status === "Ready" || v.status === "Active"))) && !v.indexingQueued && (
                                             <Button size="sm" variant="outline" disabled={working} onClick={() => void run(() => api.post(`/v1/knowledge/versions/${v.versionId}/index`))}>
-                                                Yeniden indeksle
+                                                Re-index
                                             </Button>
                                         )}
                                     </div>
@@ -459,14 +459,14 @@ function KnowledgeAdmin() {
                     )}
                 </ul>
                 <form onSubmit={upload} className="space-y-2 border-t pt-3">
-                    <p className="text-[12.5px] font-medium">Belge yükle (.txt / .md)</p>
+                    <p className="text-[12.5px] font-medium">Upload document (.txt / .md)</p>
                     <input ref={fileRef} type="file" accept=".txt,.md" className="block w-full text-[12.5px]" />
                     <div className="flex gap-2">
-                        <Input ref={titleRef} placeholder="Başlık" aria-label="Başlık" />
-                        <Input ref={versionRef} placeholder="Sürüm" aria-label="Sürüm" className="w-24" />
+                        <Input ref={titleRef} placeholder="Title" aria-label="Title" />
+                        <Input ref={versionRef} placeholder="Version" aria-label="Version" className="w-24" />
                     </div>
                     <fieldset className="grid grid-cols-2 gap-x-2 gap-y-1 text-[12px]">
-                        <legend className="mb-1 text-[11.5px] text-muted-foreground">Kimler okuyabilir?</legend>
+                        <legend className="mb-1 text-[11.5px] text-muted-foreground">Who can read it?</legend>
                         {ROLES.map((r) => (
                             <label key={r} className="flex items-center gap-1.5">
                                 <input
@@ -479,7 +479,7 @@ function KnowledgeAdmin() {
                         ))}
                     </fieldset>
                     <Button type="submit" size="sm" disabled={working}>
-                        <Upload /> Yükle
+                        <Upload /> Upload
                     </Button>
                 </form>
             </div>
@@ -496,7 +496,7 @@ export function AssistantScreen({ person }: { person: Profile }) {
                 <Card>
                     <CardHeader
                         title="Model"
-                        action={status.data && (status.data.ready ? <Badge tone="ok">Hazır</Badge> : <Badge tone="warn">Ayar gerekli</Badge>)}
+                        action={status.data && (status.data.ready ? <Badge tone="ok">Ready</Badge> : <Badge tone="warn">Setup needed</Badge>)}
                     />
                     <div className="space-y-1 p-4 text-[12.5px]">
                         {status.error && <Issue error={status.error} />}
@@ -505,7 +505,7 @@ export function AssistantScreen({ person }: { person: Profile }) {
                                 <p>
                                     {status.data.provider} · {status.data.generationModel}
                                 </p>
-                                <p className="text-muted-foreground">Vektör: {status.data.embeddingModel}</p>
+                                <p className="text-muted-foreground">Embeddings: {status.data.embeddingModel}</p>
                                 {!status.data.ready && <p className="text-warn">{status.data.detail}</p>}
                             </>
                         )}
@@ -513,8 +513,8 @@ export function AssistantScreen({ person }: { person: Profile }) {
                 </Card>
                 <Card>
                     <CardHeader
-                        title={<span className="flex items-center gap-1.5"><ShieldCheck className="size-4" aria-hidden />Okuyabileceği veriler</span>}
-                        description="Her çağrıda güncel yetkiniz sunucuda yeniden denetlenir."
+                        title={<span className="flex items-center gap-1.5"><ShieldCheck className="size-4" aria-hidden />Data it can read</span>}
+                        description="Your current permissions are re-checked on the server for every call."
                     />
                     <ul className="space-y-1 p-4 text-[12.5px]">
                         {readableTools(person).map((t) => (
@@ -522,7 +522,7 @@ export function AssistantScreen({ person }: { person: Profile }) {
                         ))}
                     </ul>
                     <p className="border-t px-4 py-2.5 text-[11.5px] text-muted-foreground">
-                        Asistan kayıt oluşturmaz ve onaylamaz. Satın alma taslağı ve izin talebi önerileri sonraki adımda eklenecek.
+                        The assistant never creates or approves records. Purchase-draft and leave-request proposals come in the next step.
                     </p>
                 </Card>
                 {person.roles.includes("Administrator") && <KnowledgeAdmin />}

@@ -23,7 +23,7 @@ function Logo({ compact }: { compact?: boolean }) {
 
 function SidebarContent({ collapsed, onNavigate, groups }: { collapsed: boolean; onNavigate?: () => void; groups: typeof NAV_GROUPS }) {
   return (
-    <nav aria-label="Ana menü" className="flex-1 overflow-y-auto px-2 py-3">
+    <nav aria-label="Main menu" className="flex-1 overflow-y-auto px-2 py-3">
       {groups.map((group) => {
         const items = group.items;
         if (items.length === 0) return null;
@@ -79,7 +79,7 @@ function RoleSwitcher() {
       </Dropdown.Trigger>
       <Dropdown.Portal>
         <Dropdown.Content align="end" sideOffset={6} className="z-50 w-60 rounded-md border bg-card p-1 shadow-lg">
-          <Dropdown.Label className="px-2 py-1 text-[11px] text-muted-foreground">Demo rolünü değiştir</Dropdown.Label>
+          <Dropdown.Label className="px-2 py-1 text-[11px] text-muted-foreground">Switch demo role</Dropdown.Label>
           {(Object.keys(PERSONAS) as Role[]).map((role) => (
             <Dropdown.Item
               key={role}
@@ -90,12 +90,12 @@ function RoleSwitcher() {
               }}
             >
               {ROLE_LABELS[role]}
-              {role === actor.role && <span className="text-[11px] text-primary">Seçili</span>}
+              {role === actor.role && <span className="text-[11px] text-primary">Selected</span>}
             </Dropdown.Item>
           ))}
           <Dropdown.Separator className="my-1 h-px bg-border" />
           <Dropdown.Item className={itemClass} onSelect={() => void signOut()}>
-            Çıkış yap
+            Sign out
             <LogOut className="size-3.5" aria-hidden />
           </Dropdown.Item>
         </Dropdown.Content>
@@ -125,7 +125,7 @@ export function AppLayout({ live, children }: { live?: { groups: typeof NAV_GROU
         <SidebarContent groups={groups} collapsed={collapsed} />
         <button
           type="button"
-          aria-label={collapsed ? "Menüyü genişlet" : "Menüyü daralt"}
+          aria-label={collapsed ? "Expand menu" : "Collapse menu"}
           onClick={() => setCollapsed(!collapsed)}
           className="flex h-10 items-center justify-center border-t border-side-line hover:bg-side-hover"
         >
@@ -135,11 +135,11 @@ export function AppLayout({ live, children }: { live?: { groups: typeof NAV_GROU
 
       {drawer && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <button type="button" aria-label="Menüyü kapat" className="absolute inset-0 bg-black/50" onClick={() => setDrawer(false)} />
+          <button type="button" aria-label="Close menu" className="absolute inset-0 bg-black/50" onClick={() => setDrawer(false)} />
           <aside className="absolute inset-y-0 left-0 flex w-64 flex-col bg-side text-side-ink">
             <div className="flex h-13 items-center justify-between border-b border-side-line px-4 text-white">
               <Logo />
-              <button type="button" aria-label="Menüyü kapat" onClick={() => setDrawer(false)}>
+              <button type="button" aria-label="Close menu" onClick={() => setDrawer(false)}>
                 <X className="size-4" />
               </button>
             </div>
@@ -150,24 +150,24 @@ export function AppLayout({ live, children }: { live?: { groups: typeof NAV_GROU
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-13 shrink-0 items-center gap-2 border-b bg-card px-3 sm:px-5">
-          <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Menüyü aç" onClick={() => setDrawer(true)}>
+          <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}>
             <Menu />
           </Button>
-          {live ? <span className="text-sm text-muted-foreground">Yerel ERP</span> : <span
+          {live ? <span className="text-sm text-muted-foreground">Local ERP</span> : <span
             className="inline-flex items-center gap-1.5 rounded bg-warn-soft px-2 py-1 text-xs font-medium text-warn"
-            title="Kayıtlar tarayıcı belleğinde tutulur, sayfa yenilenince başa döner. Backend bağlı değildir."
+            title="Records are kept in browser memory and reset when the page reloads. No backend is connected."
           >
             <FlaskConical className="size-3.5" aria-hidden />
-            Demo veri
-            <span className="hidden font-normal md:inline">· sayfa yenilenince sıfırlanır</span>
+            Demo data
+            <span className="hidden font-normal md:inline">· resets when the page reloads</span>
           </span>}
           <div className="ml-auto flex items-center gap-1">
-            <Button variant="ghost" size="icon" aria-label={theme === "dark" ? "Açık tema" : "Koyu tema"} onClick={toggle}>
+            <Button variant="ghost" size="icon" aria-label={theme === "dark" ? "Light theme" : "Dark theme"} onClick={toggle}>
               {theme === "dark" ? <Sun /> : <Moon />}
             </Button>
             {live ? <>
               <span className="text-right text-xs">{live.name}<br />{live.roles.join(" · ")}</span>
-              <Button variant="ghost" aria-label="Çıkış yap" onClick={() => void signOut()}><LogOut /></Button>
+              <Button variant="ghost" aria-label="Sign out" onClick={() => void signOut()}><LogOut /></Button>
             </> : <RoleSwitcher />}
           </div>
         </header>

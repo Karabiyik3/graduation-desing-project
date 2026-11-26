@@ -33,7 +33,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw new ApiError(
       isJson
         ? ((await response.json()) as ProblemDetails)
-        : { title: "İstek başarısız oldu", status: response.status, detail: response.statusText },
+        : { title: "The request failed", status: response.status, detail: response.statusText },
     );
   }
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);

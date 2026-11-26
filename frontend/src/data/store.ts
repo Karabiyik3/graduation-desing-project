@@ -54,7 +54,7 @@ function next(d: Db, prefix: string, pad = 4) {
   return `${prefix}-${String(d.seq[prefix]).padStart(pad, "0")}`;
 }
 
-function auditEntry(action: string, reference: string, outcome: "Başarılı" | "Reddedildi", detail: string) {
+function auditEntry(action: string, reference: string, outcome: "Succeeded" | "Rejected", detail: string) {
   return {
     id: crypto.randomUUID(),
     at: nowIso(),
@@ -72,17 +72,17 @@ function auditEntry(action: string, reference: string, outcome: "Başarılı" | 
 function command(permission: Permission | null, action: string, fn: (d: Db) => string, reference = "—") {
   try {
     if (permission && !can(actor.role, permission)) {
-      throw new DomainError("Bu işlem için yetkiniz yok.");
+      throw new DomainError("You are not allowed to perform this operation.");
     }
     const draft = structuredClone(db);
     const ref = fn(draft);
-    draft.audit.unshift(auditEntry(action, ref, "Başarılı", ""));
+    draft.audit.unshift(auditEntry(action, ref, "Succeeded", ""));
     db = draft;
     notify();
     return ref;
   } catch (error) {
     if (error instanceof DomainError) {
-      db = { ...db, audit: [auditEntry(action, reference, "Reddedildi", error.message), ...db.audit] };
+      db = { ...db, audit: [auditEntry(action, reference, "Rejected", error.message), ...db.audit] };
       notify();
     }
     throw error;
@@ -90,17 +90,17 @@ function command(permission: Permission | null, action: string, fn: (d: Db) => s
 }
 
 function find<T>(value: T | undefined, label: string): T {
-  if (value === undefined) throw new DomainError(`${label} bulunamadı.`);
+  if (value === undefined) throw new DomainError(`${label} not found.`);
   return value;
 }
 
 function positive(value: number, label: string) {
-  if (!Number.isFinite(value) || value <= 0) throw new DomainError(`${label} sıfırdan büyük olmalı.`);
+  if (!Number.isFinite(value) || value <= 0) throw new DomainError(`${label} must be greater than zero.`);
 }
 
 function stockAccount(d: Db, productId: string) {
-  const type = find(d.products.find((p) => p.id === productId), "Ürün").type;
-  return type === "Hammadde" ? "150" : type === "Mamul" ? "152" : "153";
+  const type = find(d.products.find((p) => p.id === productId), "Product").type;
+  return type === "Raw material" ? "150" : type === "Finished good" ? "152" : "153";
 }
 
 function balanceOf(d: Db, productId: string, warehouseId: string) {
@@ -124,7 +124,7 @@ function stockOut(d: Db, type: MovementType, productId: string, warehouseId: str
   const balance = balanceOf(d, productId, warehouseId);
   if (balance.qty < qty) {
     const name = d.products.find((p) => p.id === productId)?.name ?? productId;
-    throw new DomainError(`${name} için stok yetersiz: mevcut ${balance.qty}, istenen ${qty}.`);
+    throw new DomainError(`${name}: insufficient stock, available ${balance.qty}, requested ${qty}.`);
   }
   balance.qty = round4(balance.qty - qty);
   d.movements.unshift({ id: next(d, "HRK"), date: today(), type, productId, warehouseId, qty, unitCost: balance.avgCost, source });
@@ -137,8 +137,8 @@ function postJournal(d: Db, description: string, source: string, rawLines: Journ
     .filter((l) => l.debit !== 0 || l.credit !== 0);
   const debit = round2(lines.reduce((s, l) => s + l.debit, 0));
   const credit = round2(lines.reduce((s, l) => s + l.credit, 0));
-  if (lines.length < 2) throw new DomainError("Fişte en az iki satır olmalı.");
-  if (debit !== credit) throw new DomainError(`Fiş dengesiz: borç ${debit}, alacak ${credit}.`);
+  if (lines.length < 2) throw new DomainError("A journal entry needs at least two lines.");
+  if (debit !== credit) throw new DomainError(`Unbalanced entry: debit ${debit}, credit ${credit}.`);
   const id = next(d, "YEV");
   d.journals.unshift({ id, date: today(), description, source, lines, reversalOf });
   return id;
@@ -147,33 +147,33 @@ function postJournal(d: Db, description: string, source: string, rawLines: Journ
 /* Tanımlar */
 
 export function saveProduct(input: Product, isNew: boolean) {
-  return command("catalog.write", "Ürün kaydet", (d) => {
-    if (isNew && d.products.some((p) => p.id === input.id)) throw new DomainError("Bu ürün kodu kullanılıyor.");
+  return command("catalog.write", "Save product", (d) => {
+    if (isNew && d.products.some((p) => p.id === input.id)) throw new DomainError("This product code is already in use.");
     if (isNew) d.products.push(input);
-    else Object.assign(find(d.products.find((p) => p.id === input.id), "Ürün"), input);
+    else Object.assign(find(d.products.find((p) => p.id === input.id), "Product"), input);
     return input.id;
   }, input.id);
 }
 
 export function saveWarehouse(input: Warehouse, isNew: boolean) {
-  return command("catalog.write", "Depo kaydet", (d) => {
-    if (isNew && d.warehouses.some((w) => w.id === input.id)) throw new DomainError("Bu depo kodu kullanılıyor.");
+  return command("catalog.write", "Save warehouse", (d) => {
+    if (isNew && d.warehouses.some((w) => w.id === input.id)) throw new DomainError("This warehouse code is already in use.");
     if (!input.active && d.balances.some((b) => b.warehouseId === input.id && b.qty > 0)) {
-      throw new DomainError("Stoğu bulunan depo pasifleştirilemez.");
+      throw new DomainError("A warehouse that holds stock cannot be deactivated.");
     }
     if (isNew) d.warehouses.push(input);
-    else Object.assign(find(d.warehouses.find((w) => w.id === input.id), "Depo"), input);
+    else Object.assign(find(d.warehouses.find((w) => w.id === input.id), "Warehouse"), input);
     return input.id;
   }, input.id);
 }
 
 export function savePartner(input: Omit<Partner, "id"> & { id?: string }) {
-  return command("partners.write", "İş ortağı kaydet", (d) => {
+  return command("partners.write", "Save partner", (d) => {
     if (input.id) {
-      Object.assign(find(d.partners.find((p) => p.id === input.id), "İş ortağı"), input);
+      Object.assign(find(d.partners.find((p) => p.id === input.id), "Partner"), input);
       return input.id;
     }
-    const prefix = input.kind === "Müşteri" ? "MUS" : "TED";
+    const prefix = input.kind === "Customer" ? "MUS" : "TED";
     const count = d.partners.filter((p) => p.kind === input.kind).length;
     d.seq[prefix] = Math.max(d.seq[prefix] ?? 0, count);
     const id = next(d, prefix, 3);
@@ -183,9 +183,9 @@ export function savePartner(input: Omit<Partner, "id"> & { id?: string }) {
 }
 
 export function updateUser(id: string, patch: { role?: Role; active?: boolean }) {
-  return command("users.manage", "Kullanıcı güncelle", (d) => {
-    const user = find(d.users.find((u) => u.id === id), "Kullanıcı");
-    if (user.email === actor.email) throw new DomainError("Kendi rolünüzü veya durumunuzu değiştiremezsiniz.");
+  return command("users.manage", "Update user", (d) => {
+    const user = find(d.users.find((u) => u.id === id), "User");
+    if (user.email === actor.email) throw new DomainError("You cannot change your own role or status.");
     Object.assign(user, patch);
     return id;
   }, id);
@@ -194,7 +194,7 @@ export function updateUser(id: string, patch: { role?: Role; active?: boolean })
 /* Stok */
 
 export function applyMovement(input: {
-  type: "Giriş" | "Çıkış" | "Transfer";
+  type: "In" | "Out" | "Transfer";
   productId: string;
   warehouseId: string;
   toWarehouseId?: string;
@@ -202,30 +202,30 @@ export function applyMovement(input: {
   unitCost?: number;
   reason: string;
 }) {
-  return command("stock.move", `Stok ${input.type.toLowerCase()}`, (d) => {
-    positive(input.qty, "Miktar");
+  return command("stock.move", `Stock ${input.type.toLowerCase()}`, (d) => {
+    positive(input.qty, "Quantity");
     const account = stockAccount(d, input.productId);
-    const source = input.reason || "Manuel hareket";
-    if (input.type === "Giriş") {
+    const source = input.reason || "Manual movement";
+    if (input.type === "In") {
       const cost = input.unitCost ?? 0;
-      positive(cost, "Birim maliyet");
-      stockIn(d, "Giriş", input.productId, input.warehouseId, input.qty, cost, source);
-      postJournal(d, `Stok girişi · ${source}`, source, [
+      positive(cost, "Unit cost");
+      stockIn(d, "In", input.productId, input.warehouseId, input.qty, cost, source);
+      postJournal(d, `Stock in · ${source}`, source, [
         { account, debit: input.qty * cost, credit: 0 },
         { account: "500", debit: 0, credit: input.qty * cost },
       ]);
-    } else if (input.type === "Çıkış") {
-      const cost = stockOut(d, "Çıkış", input.productId, input.warehouseId, input.qty, source);
-      postJournal(d, `Stok çıkışı · ${source}`, source, [
+    } else if (input.type === "Out") {
+      const cost = stockOut(d, "Out", input.productId, input.warehouseId, input.qty, source);
+      postJournal(d, `Stock out · ${source}`, source, [
         { account: "770", debit: input.qty * cost, credit: 0 },
         { account, debit: 0, credit: input.qty * cost },
       ]);
     } else {
       if (!input.toWarehouseId || input.toWarehouseId === input.warehouseId) {
-        throw new DomainError("Transfer için farklı bir hedef depo seçin.");
+        throw new DomainError("Choose a different target warehouse for the transfer.");
       }
-      const cost = stockOut(d, "Transfer Çıkış", input.productId, input.warehouseId, input.qty, source);
-      stockIn(d, "Transfer Giriş", input.productId, input.toWarehouseId, input.qty, cost, source);
+      const cost = stockOut(d, "Transfer Out", input.productId, input.warehouseId, input.qty, source);
+      stockIn(d, "Transfer In", input.productId, input.toWarehouseId, input.qty, cost, source);
     }
     return d.movements[0].id;
   }, input.productId);
@@ -240,16 +240,16 @@ export function createOrder(input: {
   note: string;
   lines: { productId: string; qty: number; price: number; vat: number }[];
 }) {
-  return command(input.kind === "sales" ? "sales.write" : "purchase.write", input.kind === "sales" ? "Satış siparişi oluştur" : "Satın alma taslağı oluştur", (d) => {
-    if (input.lines.length === 0) throw new DomainError("En az bir satır ekleyin.");
+  return command(input.kind === "sales" ? "sales.write" : "purchase.write", input.kind === "sales" ? "Create sales order" : "Create purchase draft", (d) => {
+    if (input.lines.length === 0) throw new DomainError("Add at least one line.");
     if (new Set(input.lines.map((l) => l.productId)).size !== input.lines.length) {
-      throw new DomainError("Aynı ürün birden fazla satırda olamaz.");
+      throw new DomainError("The same product cannot appear on more than one line.");
     }
     for (const line of input.lines) {
-      positive(line.qty, "Miktar");
-      positive(line.price, "Birim fiyat");
-      if (!find(d.products.find((p) => p.id === line.productId), "Ürün").active) {
-        throw new DomainError("Pasif ürün siparişe eklenemez.");
+      positive(line.qty, "Quantity");
+      positive(line.price, "Unit price");
+      if (!find(d.products.find((p) => p.id === line.productId), "Product").active) {
+        throw new DomainError("An inactive product cannot be added to an order.");
       }
     }
     const id = next(d, input.kind === "sales" ? "SAT" : "SAS");
@@ -257,7 +257,7 @@ export function createOrder(input: {
       ...input,
       id,
       date: today(),
-      status: input.kind === "sales" ? "Onaylandı" : "Taslak",
+      status: input.kind === "sales" ? "Approved" : "Draft",
       version: 1,
       createdBy: actor.name,
       lines: input.lines.map((l) => ({ ...l, fulfilled: 0, invoiced: 0 })),
@@ -269,32 +269,32 @@ export function createOrder(input: {
 }
 
 function getOrder(d: Db, id: string) {
-  return find(d.orders.find((o) => o.id === id), "Sipariş");
+  return find(d.orders.find((o) => o.id === id), "Order");
 }
 
 function assertVersion(order: Order, expected: number) {
   if (order.version !== expected) {
-    throw new DomainError("Kayıt siz açtıktan sonra değişti. Güncel hâlini inceleyip tekrar deneyin.");
+    throw new DomainError("The record changed after you opened it. Review the current version and try again.");
   }
 }
 
 export function submitPurchase(id: string, expectedVersion: number) {
-  return command("purchase.write", "Satın almayı onaya gönder", (d) => {
+  return command("purchase.write", "Submit purchase for approval", (d) => {
     const order = getOrder(d, id);
     assertVersion(order, expectedVersion);
-    if (order.status !== "Taslak") throw new DomainError("Yalnızca taslak gönderilebilir.");
-    order.status = "Onay Bekliyor";
+    if (order.status !== "Draft") throw new DomainError("Only a draft can be submitted.");
+    order.status = "Pending Approval";
     order.version += 1;
     return id;
   }, id);
 }
 
-export function decidePurchase(id: string, decision: "Onaylandı" | "Reddedildi", note: string, expectedVersion: number) {
-  return command("purchase.decide", `Satın alma kararı: ${decision}`, (d) => {
+export function decidePurchase(id: string, decision: "Approved" | "Rejected", note: string, expectedVersion: number) {
+  return command("purchase.decide", `Purchase decision: ${decision}`, (d) => {
     const order = getOrder(d, id);
     assertVersion(order, expectedVersion);
-    if (order.status !== "Onay Bekliyor") throw new DomainError("Bu sipariş karar beklemiyor.");
-    if (decision === "Reddedildi" && !note.trim()) throw new DomainError("Ret gerekçesi zorunlu.");
+    if (order.status !== "Pending Approval") throw new DomainError("This order is not awaiting a decision.");
+    if (decision === "Rejected" && !note.trim()) throw new DomainError("A rejection reason is required.");
     order.status = decision;
     order.version += 1;
     order.decisions.push({ at: nowIso(), by: actor.name, decision, note });
@@ -303,16 +303,16 @@ export function decidePurchase(id: string, decision: "Onaylandı" | "Reddedildi"
 }
 
 export function fulfilOrder(id: string, quantities: Record<string, number>) {
-  return command(null, "Teslimat veya mal kabul", (d) => {
+  return command(null, "Delivery or goods receipt", (d) => {
     const order = getOrder(d, id);
     if (!can(actor.role, order.kind === "sales" ? "sales.deliver" : "purchase.receive")) {
-      throw new DomainError("Bu işlem için yetkiniz yok.");
+      throw new DomainError("You are not allowed to perform this operation.");
     }
-    if (order.status !== "Onaylandı" && order.status !== "Kısmi") {
-      throw new DomainError("Sipariş bu işlem için uygun durumda değil.");
+    if (order.status !== "Approved" && order.status !== "Partial") {
+      throw new DomainError("The order is not in a valid state for this operation.");
     }
     const entries = order.lines.filter((l) => (quantities[l.productId] ?? 0) > 0);
-    if (entries.length === 0) throw new DomainError("En az bir satıra miktar girin.");
+    if (entries.length === 0) throw new DomainError("Enter a quantity on at least one line.");
 
     const docId = next(d, order.kind === "sales" ? "TES" : "KAB");
     const lines = [];
@@ -320,23 +320,23 @@ export function fulfilOrder(id: string, quantities: Record<string, number>) {
     for (const line of entries) {
       const amount = quantities[line.productId];
       if (line.fulfilled + amount > line.qty) {
-        throw new DomainError(`${line.productId}: kalan ${line.qty - line.fulfilled} miktarından fazlası işlenemez.`);
+        throw new DomainError(`${line.productId}: remaining ${line.qty - line.fulfilled} is the maximum that can be processed.`);
       }
       const account = stockAccount(d, line.productId);
       let unitCost = line.price;
       if (order.kind === "sales") {
-        unitCost = stockOut(d, "Çıkış", line.productId, order.warehouseId, amount, docId);
+        unitCost = stockOut(d, "Out", line.productId, order.warehouseId, amount, docId);
         journal.push({ account: "621", debit: amount * unitCost, credit: 0 }, { account, debit: 0, credit: amount * unitCost });
       } else {
-        stockIn(d, "Giriş", line.productId, order.warehouseId, amount, unitCost, docId);
+        stockIn(d, "In", line.productId, order.warehouseId, amount, unitCost, docId);
         journal.push({ account, debit: amount * unitCost, credit: 0 }, { account: "329", debit: 0, credit: amount * unitCost });
       }
       line.fulfilled = round4(line.fulfilled + amount);
       lines.push({ productId: line.productId, qty: amount, unitCost });
     }
-    postJournal(d, `${order.kind === "sales" ? "Teslimat" : "Mal kabul"} · ${order.id}`, docId, journal);
+    postJournal(d, `${order.kind === "sales" ? "Delivery" : "Goods receipt"} · ${order.id}`, docId, journal);
     order.fulfilments.push({ id: docId, date: today(), by: actor.name, lines });
-    order.status = order.lines.every((l) => l.fulfilled >= l.qty) ? "Tamamlandı" : "Kısmi";
+    order.status = order.lines.every((l) => l.fulfilled >= l.qty) ? "Completed" : "Partial";
     order.version += 1;
     return docId;
   }, id);
@@ -345,11 +345,11 @@ export function fulfilOrder(id: string, quantities: Record<string, number>) {
 /* Finans */
 
 export function postInvoice(orderId: string) {
-  return command("finance.write", "Fatura kes", (d) => {
+  return command("finance.write", "Issue invoice", (d) => {
     const order = getOrder(d, orderId);
     const billable = order.lines.filter((l) => l.fulfilled > l.invoiced);
-    if (billable.length === 0) throw new DomainError("Faturalanacak teslim veya kabul miktarı yok.");
-    const partner = find(d.partners.find((p) => p.id === order.partnerId), "İş ortağı");
+    if (billable.length === 0) throw new DomainError("There is no delivered or received quantity to invoice.");
+    const partner = find(d.partners.find((p) => p.id === order.partnerId), "Partner");
     const id = next(d, order.kind === "sales" ? "FAT" : "ALF");
     const lines = billable.map((l) => ({
       description: d.products.find((p) => p.id === l.productId)?.name ?? l.productId,
@@ -360,7 +360,7 @@ export function postInvoice(orderId: string) {
     const total = linesTotal(lines);
     const journalId = postJournal(
       d,
-      `Fatura · ${partner.name}`,
+      `Invoice · ${partner.name}`,
       id,
       order.kind === "sales"
         ? [
@@ -394,36 +394,36 @@ export function postInvoice(orderId: string) {
 }
 
 function applyAllocations(d: Db, paymentId: string, allocations: { invoiceId: string; amount: number }[]) {
-  const payment = find(d.payments.find((p) => p.id === paymentId), "Ödeme");
+  const payment = find(d.payments.find((p) => p.id === paymentId), "Payment");
   for (const allocation of allocations.filter((a) => a.amount > 0)) {
-    const invoice = find(d.invoices.find((i) => i.id === allocation.invoiceId), "Fatura");
-    if (invoice.partnerId !== payment.partnerId) throw new DomainError("Fatura bu iş ortağına ait değil.");
+    const invoice = find(d.invoices.find((i) => i.id === allocation.invoiceId), "Invoice");
+    if (invoice.partnerId !== payment.partnerId) throw new DomainError("The invoice does not belong to this partner.");
     if (allocation.amount > invoiceOpen(d, invoice)) {
-      throw new DomainError(`${invoice.id} için dağıtım kalan tutarı aşıyor.`);
+      throw new DomainError(`${invoice.id}: the allocation exceeds the remaining amount.`);
     }
-    if (allocation.amount > paymentUnallocated(payment)) throw new DomainError("Dağıtım, ödemenin kalan tutarını aşıyor.");
+    if (allocation.amount > paymentUnallocated(payment)) throw new DomainError("The allocation exceeds the remaining payment amount.");
     payment.allocations.push({ invoiceId: invoice.id, amount: round2(allocation.amount) });
   }
 }
 
 export function recordPayment(input: {
-  kind: "Tahsilat" | "Ödeme";
+  kind: "Receipt" | "Payment";
   partnerId: string;
   amount: number;
-  method: "Banka" | "Kasa";
+  method: "Bank" | "Cash";
   allocations: { invoiceId: string; amount: number }[];
 }) {
   return command("finance.write", input.kind, (d) => {
-    positive(input.amount, "Tutar");
-    const id = next(d, input.kind === "Tahsilat" ? "TAH" : "ODE");
+    positive(input.amount, "Amount");
+    const id = next(d, input.kind === "Receipt" ? "TAH" : "ODE");
     d.payments.unshift({ ...input, id, amount: round2(input.amount), date: today(), allocations: [] });
     applyAllocations(d, id, input.allocations);
-    const cash = input.method === "Banka" ? "102" : "100";
+    const cash = input.method === "Bank" ? "102" : "100";
     postJournal(
       d,
       `${input.kind} · ${d.partners.find((p) => p.id === input.partnerId)?.name}`,
       id,
-      input.kind === "Tahsilat"
+      input.kind === "Receipt"
         ? [{ account: cash, debit: input.amount, credit: 0 }, { account: "120", debit: 0, credit: input.amount }]
         : [{ account: "320", debit: input.amount, credit: 0 }, { account: cash, debit: 0, credit: input.amount }],
     );
@@ -432,26 +432,26 @@ export function recordPayment(input: {
 }
 
 export function allocatePayment(paymentId: string, allocations: { invoiceId: string; amount: number }[]) {
-  return command("finance.write", "Ödeme dağıt", (d) => {
+  return command("finance.write", "Allocate payment", (d) => {
     applyAllocations(d, paymentId, allocations);
     return paymentId;
   }, paymentId);
 }
 
 export function postManualJournal(description: string, lines: JournalLine[]) {
-  return command("finance.write", "Muhasebe fişi", (d) => postJournal(d, description, "Manuel", lines));
+  return command("finance.write", "Journal entry", (d) => postJournal(d, description, "Manual", lines));
 }
 
 export function reverseJournal(id: string) {
-  return command("finance.write", "Ters kayıt", (d) => {
-    const journal = find(d.journals.find((j) => j.id === id), "Fiş");
-    if (journal.reversedBy) throw new DomainError("Bu fiş zaten ters çevrilmiş.");
-    if (journal.reversalOf) throw new DomainError("Ters kayıt yeniden ters çevrilemez.");
-    if (journal.source !== "Manuel") throw new DomainError("Kaynak belgeye bağlı fiş buradan ters çevrilemez.");
+  return command("finance.write", "Reversal entry", (d) => {
+    const journal = find(d.journals.find((j) => j.id === id), "Journal entry");
+    if (journal.reversedBy) throw new DomainError("This journal entry has already been reversed.");
+    if (journal.reversalOf) throw new DomainError("A reversal entry cannot be reversed again.");
+    if (journal.source !== "Manual") throw new DomainError("An entry linked to a source document cannot be reversed here.");
     journal.reversedBy = postJournal(
       d,
-      `Ters kayıt · ${journal.description}`,
-      "Manuel",
+      `Reversal · ${journal.description}`,
+      "Manual",
       journal.lines.map((l) => ({ account: l.account, debit: l.credit, credit: l.debit })),
       journal.id,
     );
@@ -462,11 +462,11 @@ export function reverseJournal(id: string) {
 /* Üretim */
 
 export function saveBom(productId: string, outputQty: number, components: Bom["components"]) {
-  return command("production.write", "Reçete kaydet", (d) => {
-    positive(outputQty, "Çıktı miktarı");
-    if (components.length === 0) throw new DomainError("En az bir bileşen ekleyin.");
-    components.forEach((c) => positive(c.qty, "Bileşen miktarı"));
-    if (components.some((c) => c.productId === productId)) throw new DomainError("Ürün kendi bileşeni olamaz.");
+  return command("production.write", "Save recipe", (d) => {
+    positive(outputQty, "Output quantity");
+    if (components.length === 0) throw new DomainError("Add at least one component.");
+    components.forEach((c) => positive(c.qty, "Component quantity"));
+    if (components.some((c) => c.productId === productId)) throw new DomainError("A product cannot be its own component.");
     const current = d.boms.find((b) => b.productId === productId && b.active);
     if (current) current.active = false;
     const version = (current?.version ?? 0) + 1;
@@ -477,40 +477,40 @@ export function saveBom(productId: string, outputQty: number, components: Bom["c
 }
 
 export function createProductionOrder(bomId: string, quantity: number, warehouseId: string) {
-  return command("production.write", "Üretim emri oluştur", (d) => {
-    positive(quantity, "Miktar");
-    const bom = find(d.boms.find((b) => b.id === bomId && b.active), "Aktif reçete");
+  return command("production.write", "Create production order", (d) => {
+    positive(quantity, "Quantity");
+    const bom = find(d.boms.find((b) => b.id === bomId && b.active), "Active recipe");
     const id = next(d, "URT");
-    d.productionOrders.unshift({ id, bomId, productId: bom.productId, qty: quantity, warehouseId, date: today(), status: "Planlandı" });
+    d.productionOrders.unshift({ id, bomId, productId: bom.productId, qty: quantity, warehouseId, date: today(), status: "Planned" });
     return id;
   });
 }
 
 export function completeProduction(id: string, good: number, rejected: number, actuals: Record<string, number>) {
-  return command("production.write", "Üretim tamamla", (d) => {
-    const order = find(d.productionOrders.find((o) => o.id === id), "Üretim emri");
-    if (order.status === "Tamamlandı") throw new DomainError("Bu emir zaten tamamlanmış.");
-    positive(good, "Sağlam çıktı");
+  return command("production.write", "Complete production", (d) => {
+    const order = find(d.productionOrders.find((o) => o.id === id), "Production order");
+    if (order.status === "Completed") throw new DomainError("This order is already completed.");
+    positive(good, "Accepted output");
     if (rejected < 0 || round4(good + rejected) !== order.qty) {
-      throw new DomainError(`Sağlam ve fire toplamı emir miktarına (${order.qty}) eşit olmalı.`);
+      throw new DomainError(`Accepted plus scrap must equal the order quantity (${order.qty}).`);
     }
-    const bom = find(d.boms.find((b) => b.id === order.bomId), "Reçete");
+    const bom = find(d.boms.find((b) => b.id === order.bomId), "Recipe");
     let materialCost = 0;
     const consumption = bom.components.map((component) => {
       const actual = actuals[component.productId];
-      positive(actual, "Gerçek tüketim");
-      const unitCost = stockOut(d, "Çıkış", component.productId, order.warehouseId, actual, id);
+      positive(actual, "Actual consumption");
+      const unitCost = stockOut(d, "Out", component.productId, order.warehouseId, actual, id);
       materialCost += actual * unitCost;
       return { productId: component.productId, planned: round4((component.qty / bom.outputQty) * order.qty), actual, unitCost };
     });
     materialCost = round2(materialCost);
     const unitCost = round4(materialCost / good);
-    stockIn(d, "Giriş", order.productId, order.warehouseId, good, unitCost, id);
-    postJournal(d, `Üretim tamamlama · ${id}`, id, [
+    stockIn(d, "In", order.productId, order.warehouseId, good, unitCost, id);
+    postJournal(d, `Production completion · ${id}`, id, [
       { account: "152", debit: materialCost, credit: 0 },
       { account: "150", debit: 0, credit: materialCost },
     ]);
-    order.status = "Tamamlandı";
+    order.status = "Completed";
     order.result = { date: today(), good, rejected, materialCost, unitCost, consumption };
     return id;
   }, id);
@@ -519,9 +519,9 @@ export function completeProduction(id: string, good: number, rejected: number, a
 /* İK */
 
 export function saveEmployee(input: Omit<Employee, "id"> & { id?: string }) {
-  return command("hr.write", "Personel kaydet", (d) => {
+  return command("hr.write", "Save employee", (d) => {
     if (input.id) {
-      Object.assign(find(d.employees.find((e) => e.id === input.id), "Personel"), input);
+      Object.assign(find(d.employees.find((e) => e.id === input.id), "Employee"), input);
       return input.id;
     }
     d.seq.PER = Math.max(d.seq.PER ?? 0, d.employees.length);
@@ -532,37 +532,37 @@ export function saveEmployee(input: Omit<Employee, "id"> & { id?: string }) {
 }
 
 /** Çalışan kimliği istemci girdisinden değil, oturumdaki actor'dan alınır. */
-export function requestOwnLeave(input: { type: "Yıllık" | "Mazeret" | "Hastalık"; start: string; end: string; note: string }) {
-  return command(null, "İzin talebi", (d) => {
-    const employee = find(d.employees.find((e) => e.id === actor.employeeId), "Personel");
-    if (input.end < input.start) throw new DomainError("Bitiş tarihi başlangıçtan önce olamaz.");
+export function requestOwnLeave(input: { type: "Annual" | "Personal" | "Sick"; start: string; end: string; note: string }) {
+  return command(null, "Leave request", (d) => {
+    const employee = find(d.employees.find((e) => e.id === actor.employeeId), "Employee");
+    if (input.end < input.start) throw new DomainError("The end date cannot be before the start date.");
     const days = workdays(input.start, input.end);
-    if (days === 0) throw new DomainError("Seçilen aralıkta iş günü yok.");
+    if (days === 0) throw new DomainError("There are no working days in the selected range.");
     const overlap = d.leaves.some(
-      (l) => l.employeeId === employee.id && l.status !== "Reddedildi" && l.start <= input.end && l.end >= input.start,
+      (l) => l.employeeId === employee.id && l.status !== "Rejected" && l.start <= input.end && l.end >= input.start,
     );
-    if (overlap) throw new DomainError("Bu tarihlerle çakışan bir izin kaydınız var.");
-    if (input.type === "Yıllık") {
+    if (overlap) throw new DomainError("You already have leave that overlaps these dates.");
+    if (input.type === "Annual") {
       const balance = leaveBalance(d, employee);
       if (days > balance.remaining - balance.pending) {
-        throw new DomainError(`Kullanılabilir izin hakkı yetersiz: ${balance.remaining - balance.pending} gün.`);
+        throw new DomainError(`Insufficient available leave: ${balance.remaining - balance.pending} days.`);
       }
     }
     const id = next(d, "IZN");
-    d.leaves.unshift({ ...input, id, employeeId: employee.id, days, status: "Bekliyor" });
+    d.leaves.unshift({ ...input, id, employeeId: employee.id, days, status: "Pending" });
     return id;
   });
 }
 
-export function decideLeave(id: string, decision: "Onaylandı" | "Reddedildi", note: string) {
-  return command("leave.decide", `İzin kararı: ${decision}`, (d) => {
-    const leave = find(d.leaves.find((l) => l.id === id), "İzin talebi");
-    if (leave.status !== "Bekliyor") throw new DomainError("Bu talep zaten karara bağlanmış.");
-    if (leave.employeeId === actor.employeeId) throw new DomainError("Kendi izin talebinizi onaylayamazsınız.");
-    if (decision === "Reddedildi" && !note.trim()) throw new DomainError("Ret gerekçesi zorunlu.");
-    if (decision === "Onaylandı" && leave.type === "Yıllık") {
-      const employee = find(d.employees.find((e) => e.id === leave.employeeId), "Personel");
-      if (leave.days > leaveBalance(d, employee).remaining) throw new DomainError("Çalışanın izin hakkı yetersiz.");
+export function decideLeave(id: string, decision: "Approved" | "Rejected", note: string) {
+  return command("leave.decide", `Leave decision: ${decision}`, (d) => {
+    const leave = find(d.leaves.find((l) => l.id === id), "Leave request");
+    if (leave.status !== "Pending") throw new DomainError("This request has already been decided.");
+    if (leave.employeeId === actor.employeeId) throw new DomainError("You cannot approve your own leave request.");
+    if (decision === "Rejected" && !note.trim()) throw new DomainError("A rejection reason is required.");
+    if (decision === "Approved" && leave.type === "Annual") {
+      const employee = find(d.employees.find((e) => e.id === leave.employeeId), "Employee");
+      if (leave.days > leaveBalance(d, employee).remaining) throw new DomainError("The employee does not have enough leave.");
     }
     leave.status = decision;
     leave.decidedBy = actor.name;
@@ -572,11 +572,11 @@ export function decideLeave(id: string, decision: "Onaylandı" | "Reddedildi", n
 }
 
 export function addTimeEntry(employeeId: string, entryDate: string, hours: number, overtime: number) {
-  return command("hr.write", "Çalışma kaydı", (d) => {
-    positive(hours, "Çalışma saati");
-    if (hours > 12 || overtime < 0 || overtime > 6) throw new DomainError("Saat değerleri geçerli aralıkta değil.");
+  return command("hr.write", "Work entry", (d) => {
+    positive(hours, "Working hours");
+    if (hours > 12 || overtime < 0 || overtime > 6) throw new DomainError("Hour values are outside the valid range.");
     if (d.timeEntries.some((t) => t.employeeId === employeeId && t.date === entryDate)) {
-      throw new DomainError("Bu tarih için kayıt zaten var.");
+      throw new DomainError("An entry already exists for this date.");
     }
     const id = next(d, "MES");
     d.timeEntries.unshift({ id, employeeId, date: entryDate, hours, overtime });
@@ -587,33 +587,33 @@ export function addTimeEntry(employeeId: string, entryDate: string, hours: numbe
 /* Enerji */
 
 export function recordElectricity(input: { period: string; source: string; meterStart: number | null; meterEnd: number | null; estimate: number | null }) {
-  return command("energy.write", "Elektrik kaydı", (d) => {
+  return command("energy.write", "Electricity record", (d) => {
     const id = next(d, "ENJ", 3);
-    const base = { id, period: input.period, source: input.source, kind: "Elektrik" as const, unit: "kWh" as const };
+    const base = { id, period: input.period, source: input.source, kind: "Electricity" as const, unit: "kWh" as const };
     if (input.meterStart !== null && input.meterEnd !== null) {
-      if (input.meterEnd < input.meterStart) throw new DomainError("Son sayaç değeri ilk değerden küçük olamaz.");
+      if (input.meterEnd < input.meterStart) throw new DomainError("The closing meter value cannot be lower than the opening value.");
       const qty = round4(input.meterEnd - input.meterStart);
-      d.observations.unshift({ ...base, status: "Measured", qty, basis: `Sayaç farkı: ${input.meterEnd} − ${input.meterStart}` });
+      d.observations.unshift({ ...base, status: "Measured", qty, basis: `Meter difference: ${input.meterEnd} − ${input.meterStart}` });
     } else if (input.estimate !== null) {
-      positive(input.estimate, "Tahmini tüketim");
-      d.observations.unshift({ ...base, status: "Estimated", qty: input.estimate, basis: "Kullanıcı tahmini" });
+      positive(input.estimate, "Estimated consumption");
+      d.observations.unshift({ ...base, status: "Estimated", qty: input.estimate, basis: "User estimate" });
     } else {
-      d.observations.unshift({ ...base, status: "Unknown", qty: null, basis: "Veri girilmedi" });
+      d.observations.unshift({ ...base, status: "Unknown", qty: null, basis: "No data entered" });
     }
     return id;
   });
 }
 
 export function recordTransport(input: { date: string; vehicle: string; route: string; km: number; litersPer100: number }) {
-  return command("energy.write", "Nakliye kaydı", (d) => {
-    positive(input.km, "Mesafe");
-    positive(input.litersPer100, "Yakıt tüketimi");
+  return command("energy.write", "Transport record", (d) => {
+    positive(input.km, "Distance");
+    positive(input.litersPer100, "Fuel consumption");
     const observationId = next(d, "ENJ", 3);
     d.observations.unshift({
       id: observationId,
       period: input.date.slice(0, 7),
-      source: `${input.vehicle} yakıt`,
-      kind: "Yakıt",
+      source: `${input.vehicle} fuel`,
+      kind: "Fuel",
       unit: "L",
       status: "Estimated",
       qty: round4((input.km * input.litersPer100) / 100),
@@ -624,14 +624,14 @@ export function recordTransport(input: { date: string; vehicle: string; route: s
   });
 }
 
-export function allocateEnergy(observationId: string, targetType: "Üretim" | "Depo" | "Sevkiyat", target: string, qty: number) {
-  return command("energy.write", "Enerji dağıt", (d) => {
-    positive(qty, "Dağıtım miktarı");
-    const observation = find(d.observations.find((o) => o.id === observationId), "Enerji kaydı");
-    if (observation.replacedBy) throw new DomainError("Yerine yeni kayıt girilmiş tahmin dağıtılamaz.");
-    if (observation.qty === null) throw new DomainError("Miktarı bilinmeyen kayıt dağıtılamaz.");
+export function allocateEnergy(observationId: string, targetType: "Production" | "Warehouse" | "Shipment", target: string, qty: number) {
+  return command("energy.write", "Allocate energy", (d) => {
+    positive(qty, "Allocation quantity");
+    const observation = find(d.observations.find((o) => o.id === observationId), "Energy record");
+    if (observation.replacedBy) throw new DomainError("An estimate that has been replaced cannot be allocated.");
+    if (observation.qty === null) throw new DomainError("A record with an unknown quantity cannot be allocated.");
     if (round4(allocatedQty(d, observationId) + qty) > observation.qty) {
-      throw new DomainError("Dağıtım, kaynak miktarını aşıyor.");
+      throw new DomainError("The allocation exceeds the source quantity.");
     }
     const id = next(d, "DAG", 3);
     d.allocations.push({ id, observationId, targetType, target, qty });
@@ -640,17 +640,17 @@ export function allocateEnergy(observationId: string, targetType: "Üretim" | "D
 }
 
 export function replaceEstimate(observationId: string, measured: number) {
-  return command("energy.write", "Tahmini gerçek ölçümle değiştir", (d) => {
-    positive(measured, "Ölçülen miktar");
-    const old = find(d.observations.find((o) => o.id === observationId), "Enerji kaydı");
-    if (old.status === "Measured" || old.replacedBy) throw new DomainError("Yalnızca aktif tahmin veya bilinmeyen kayıt değiştirilebilir.");
+  return command("energy.write", "Replace estimate with actual measurement", (d) => {
+    positive(measured, "Measured quantity");
+    const old = find(d.observations.find((o) => o.id === observationId), "Energy record");
+    if (old.status === "Measured" || old.replacedBy) throw new DomainError("Only an active estimated or unknown record can be replaced.");
     const id = next(d, "ENJ", 3);
     old.replacedBy = id;
-    d.observations.unshift({ ...old, id, status: "Measured", qty: measured, basis: `${old.id} yerine ölçüm`, replaces: old.id, replacedBy: undefined });
+    d.observations.unshift({ ...old, id, status: "Measured", qty: measured, basis: `${old.id} replaced by measurement`, replaces: old.id, replacedBy: undefined });
     d.allocations.filter((a) => a.observationId === old.id).forEach((a) => {
       a.observationId = id;
     });
-    if (allocatedQty(d, id) > measured) throw new DomainError("Mevcut dağıtımlar ölçülen miktarı aşıyor.");
+    if (allocatedQty(d, id) > measured) throw new DomainError("Existing allocations exceed the measured quantity.");
     return id;
   }, observationId);
 }
@@ -681,19 +681,19 @@ function bootstrap() {
       ["TC-300", "DEP-IZM", 10, 320],
     ];
     opening.forEach(([productId, warehouseId, qty, unitCost]) =>
-      applyMovement({ type: "Giriş", productId, warehouseId, qty, unitCost, reason: "Açılış stoğu" }),
+      applyMovement({ type: "In", productId, warehouseId, qty, unitCost, reason: "Opening stock" }),
     );
   });
 
   as("purchasing", "2026-10-01", () => {
-    createOrder({ kind: "purchase", partnerId: "TED-001", warehouseId: "DEP-URT", note: "Ekim tabla alımı", lines: [{ productId: "HM-100", qty: 100, price: 860, vat }] });
+    createOrder({ kind: "purchase", partnerId: "TED-001", warehouseId: "DEP-URT", note: "October tabletop purchase", lines: [{ productId: "HM-100", qty: 100, price: 860, vat }] });
     submitPurchase("SAS-0001", 1);
-    createOrder({ kind: "purchase", partnerId: "TED-002", warehouseId: "DEP-URT", note: "Ayak stoğu takviyesi", lines: [{ productId: "HM-110", qty: 400, price: 125, vat }] });
+    createOrder({ kind: "purchase", partnerId: "TED-002", warehouseId: "DEP-URT", note: "Leg stock replenishment", lines: [{ productId: "HM-110", qty: 400, price: 125, vat }] });
     submitPurchase("SAS-0002", 1);
   });
   as("manager", "2026-10-02", () => {
-    decidePurchase("SAS-0001", "Onaylandı", "Bütçe uygun.", 2);
-    decidePurchase("SAS-0002", "Onaylandı", "", 2);
+    decidePurchase("SAS-0001", "Approved", "Within budget.", 2);
+    decidePurchase("SAS-0002", "Approved", "", 2);
   });
   as("warehouse", "2026-10-05", () => {
     fulfilOrder("SAS-0001", { "HM-100": 100 });
@@ -701,12 +701,12 @@ function bootstrap() {
   });
   as("finance", "2026-10-06", () => postInvoice("SAS-0001"));
   as("finance", "2026-10-16", () =>
-    recordPayment({ kind: "Ödeme", partnerId: "TED-001", amount: 60000, method: "Banka", allocations: [{ invoiceId: "ALF-0001", amount: 60000 }] }),
+    recordPayment({ kind: "Payment", partnerId: "TED-001", amount: 60000, method: "Bank", allocations: [{ invoiceId: "ALF-0001", amount: 60000 }] }),
   );
 
   as("sales", "2026-10-07", () => {
     createOrder({ kind: "sales", partnerId: "MUS-001", warehouseId: "DEP-MRK", note: "", lines: [{ productId: "MM-200", qty: 12, price: 4850, vat }, { productId: "TC-300", qty: 10, price: 690, vat }] });
-    createOrder({ kind: "sales", partnerId: "MUS-003", warehouseId: "DEP-MRK", note: "Showroom yenileme", lines: [{ productId: "MM-210", qty: 30, price: 2950, vat }] });
+    createOrder({ kind: "sales", partnerId: "MUS-003", warehouseId: "DEP-MRK", note: "Showroom renovation", lines: [{ productId: "MM-210", qty: 30, price: 2950, vat }] });
   });
   as("warehouse", "2026-10-09", () => {
     fulfilOrder("SAT-0001", { "MM-200": 12, "TC-300": 10 });
@@ -715,10 +715,10 @@ function bootstrap() {
   as("finance", "2026-10-12", () => {
     postInvoice("SAT-0001");
     postInvoice("SAT-0002");
-    postManualJournal("Ekim ofis kirası", [{ account: "770", debit: 42000, credit: 0 }, { account: "102", debit: 0, credit: 42000 }]);
+    postManualJournal("October office rent", [{ account: "770", debit: 42000, credit: 0 }, { account: "102", debit: 0, credit: 42000 }]);
   });
   as("finance", "2026-10-28", () =>
-    recordPayment({ kind: "Tahsilat", partnerId: "MUS-001", amount: 78120, method: "Banka", allocations: [{ invoiceId: "FAT-0001", amount: 78120 }] }),
+    recordPayment({ kind: "Receipt", partnerId: "MUS-001", amount: 78120, method: "Bank", allocations: [{ invoiceId: "FAT-0001", amount: 78120 }] }),
   );
 
   as("production", "2026-10-14", () => createProductionOrder("REC-200", 100, "DEP-URT"));
@@ -727,24 +727,24 @@ function bootstrap() {
   );
 
   as("purchasing", "2026-11-10", () => {
-    createOrder({ kind: "purchase", partnerId: "TED-003", warehouseId: "DEP-URT", note: "Sandalye üretimi için", lines: [{ productId: "HM-130", qty: 200, price: 165, vat }, { productId: "HM-140", qty: 80, price: 215, vat }] });
+    createOrder({ kind: "purchase", partnerId: "TED-003", warehouseId: "DEP-URT", note: "For chair production", lines: [{ productId: "HM-130", qty: 200, price: 165, vat }, { productId: "HM-140", qty: 80, price: 215, vat }] });
     submitPurchase("SAS-0003", 1);
     createOrder({ kind: "purchase", partnerId: "TED-002", warehouseId: "DEP-URT", note: "", lines: [{ productId: "HM-120", qty: 200, price: 47, vat }] });
   });
   as("sales", "2026-11-12", () =>
-    createOrder({ kind: "sales", partnerId: "MUS-002", warehouseId: "DEP-MRK", note: "Yeni ofis katı", lines: [{ productId: "MM-200", qty: 20, price: 4700, vat }] }),
+    createOrder({ kind: "sales", partnerId: "MUS-002", warehouseId: "DEP-MRK", note: "New office floor", lines: [{ productId: "MM-200", qty: 20, price: 4700, vat }] }),
   );
   as("production", "2026-11-13", () => {
     createProductionOrder("REC-200", 40, "DEP-URT");
     createProductionOrder("REC-210", 120, "DEP-URT");
   });
 
-  as("sales", "2026-10-01", () => requestOwnLeave({ type: "Yıllık", start: "2026-10-13", end: "2026-10-15", note: "Aile ziyareti" }));
-  as("hr", "2026-10-02", () => decideLeave("IZN-0001", "Onaylandı", ""));
-  as("production", "2026-11-02", () => requestOwnLeave({ type: "Yıllık", start: "2026-11-09", end: "2026-11-11", note: "" }));
-  as("hr", "2026-11-03", () => decideLeave("IZN-0002", "Reddedildi", "Yoğun üretim dönemi."));
-  as("employee", "2026-11-16", () => requestOwnLeave({ type: "Yıllık", start: "2026-11-23", end: "2026-11-25", note: "Kişisel işler" }));
-  as("warehouse", "2026-11-17", () => requestOwnLeave({ type: "Mazeret", start: "2026-11-27", end: "2026-11-27", note: "Resmî randevu" }));
+  as("sales", "2026-10-01", () => requestOwnLeave({ type: "Annual", start: "2026-10-13", end: "2026-10-15", note: "Family visit" }));
+  as("hr", "2026-10-02", () => decideLeave("IZN-0001", "Approved", ""));
+  as("production", "2026-11-02", () => requestOwnLeave({ type: "Annual", start: "2026-11-09", end: "2026-11-11", note: "" }));
+  as("hr", "2026-11-03", () => decideLeave("IZN-0002", "Rejected", "Busy production period."));
+  as("employee", "2026-11-16", () => requestOwnLeave({ type: "Annual", start: "2026-11-23", end: "2026-11-25", note: "Personal errands" }));
+  as("warehouse", "2026-11-17", () => requestOwnLeave({ type: "Personal", start: "2026-11-27", end: "2026-11-27", note: "Official appointment" }));
 
   as("hr", "2026-11-14", () => {
     db.employees.filter((e) => e.id !== "PER-004").forEach((employee, index) => {
