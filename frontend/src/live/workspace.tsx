@@ -12,6 +12,7 @@ import { Catalog, Fulfilment, Inventory, Orders, Partners } from "./operations";
 import { Invoices, Journals, Payments } from "./finance";
 import { Energy, Hr, Leave, Production } from "./people-production";
 import { allowed, Issue, Records, useRead, type Profile } from "./shared";
+import { AssistantScreen } from "./assistant";
 
 const metrics: Record<string, string> = {
     products: "Etkin ürün",
@@ -73,6 +74,7 @@ function Workspace() {
     const pages: Record<string, { visible: boolean; screen: ReactElement }> = {
         "/": { visible: true, screen: <Dashboard person={p} /> },
         "/my-leave": { visible: !!p.employeeId && allowed(p, "hr.own"), screen: <Leave /> },
+        "/assistant": { visible: true, screen: <AssistantScreen person={p} /> },
         "/sales": {
             visible: allowed(p, "commerce.sales", "commerce.summary"),
             screen: <Orders key="sales" person={p} purchase={false} />,

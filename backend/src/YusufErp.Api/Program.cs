@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.EntityFrameworkCore;
 using YusufErp.Api.Configuration;
 using YusufErp.Api.Identity;
+using YusufErp.Api.Knowledge;
 using YusufErp.Api.Persistence;
 using YusufErp.Api.Modules;
 using System.Threading.RateLimiting;
@@ -47,6 +48,8 @@ builder.Services.AddScoped<SustainabilityService>();
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<ErpReadiness>();
 builder.Services.AddScoped<YusufErp.Contracts.Erp.IErpTools, ErpTools>();
+// S09 Knowledge and AI (Cem): document RAG, typed ERP tools for the assistant, indexing worker.
+builder.Services.AddKnowledgeModule();
 builder.Services.AddCors();
 builder.Services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>().Configure<IOptions<ApiOptions>>((cors, configured) =>
     cors.AddPolicy("frontend", policy =>
@@ -94,6 +97,7 @@ if (app.Environment.IsDevelopment())
 }
 app.MapPlatformEndpoints();
 app.MapErpEndpoints();
+app.MapKnowledgeEndpoints();
 
 app.Run();
 
