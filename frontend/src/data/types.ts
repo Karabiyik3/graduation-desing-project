@@ -74,6 +74,7 @@ export interface Partner {
 
 export type OrderKind = "sales" | "purchase";
 export type OrderStatus =
+  | "Quote"
   | "Draft"
   | "Pending Approval"
   | "Approved"
@@ -110,6 +111,7 @@ export interface Order {
   lines: OrderLine[];
   decisions: { at: string; by: string; decision: "Approved" | "Rejected"; note: string }[];
   fulfilments: Fulfilment[];
+  returns: { id: string; date: string; reason: string; lines: { productId: string; qty: number }[] }[];
 }
 
 export interface InvoiceLine {

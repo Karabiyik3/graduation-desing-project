@@ -106,11 +106,14 @@ export function DashboardPage() {
   const planned = db.productionOrders.filter((o) => o.status === "Planned").length;
   const pendingLeaves = db.leaves.filter((l) => l.status === "Pending").length;
 
+  const statCount = [can("sales.read"), can("purchase.read"), can("stock.read"), can("finance.read"), can("finance.read"), can("production.read"), can("hr.read"), !!leave].filter(Boolean).length;
+  const cardCount = 1 + (can("stock.read") ? 2 : 0) + (can("audit.read") ? 1 : 0);
+
   return (
     <>
       <PageHeader title={`Hello, ${actor.name.split(" ")[0]}`} description="Current summary and pending work for your role." />
 
-      <StatGrid>
+      <StatGrid count={statCount}>
         {can("sales.read") && <Stat label="Open sales orders" value={openSales.length} hint={money(openSales.reduce((s, o) => s + orderTotal(o).gross, 0))} />}
         {can("purchase.read") && <Stat label="Purchases awaiting approval" value={pendingPurchases.length} hint={money(pendingPurchases.reduce((s, o) => s + orderTotal(o).gross, 0))} />}
         {can("stock.read") && <Stat label="Stock value" value={money(stockValue(db))} hint={low.length ? `${low.length} products below reorder level` : "No products below reorder level"} tone={low.length ? "warn" : undefined} />}
@@ -121,7 +124,7 @@ export function DashboardPage() {
         {leave && <Stat label="Annual leave remaining" value={`${leave.remaining} days`} hint={leave.pending ? `${leave.pending} days awaiting approval` : undefined} />}
       </StatGrid>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className={cardCount > 1 ? "grid gap-4 lg:grid-cols-2" : "grid gap-4"}>
         <Card>
           <CardHeader title="Pending work" description={tasks.length ? `${tasks.length} items` : undefined} />
           {tasks.length === 0 ? (

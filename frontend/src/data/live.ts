@@ -77,6 +77,7 @@ const CAPABILITY_MAP: Record<string, Permission[]> = {
   "production.manage": ["production.read", "production.write"],
   "production.detail": ["production.read"],
   "hr.manage": ["hr.read", "hr.write", "hr.salary", "leave.decide"],
+  "hr.recruit": ["recruit.manage"],
   "energy.read": ["energy.read"],
   "energy.batch": ["energy.read", "energy.write"],
   "energy.warehouse": ["energy.read", "energy.write"],
@@ -103,6 +104,7 @@ const raw = {
   transferMovements: [] as string[],
   productionGuids: [] as string[],
   cashAccount: null as string | null,
+  bankAccount: null as string | null,
 };
 
 function bind(kind: string, key: string, guid: string, version?: number) {
@@ -121,25 +123,6 @@ function guidOf(kind: string, key: string) {
 const versionOf = (guid: string) => versions.get(guid) ?? 1;
 const short = (guid: string) => guid.slice(0, 8).toUpperCase();
 const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : "");
-
-/* Small browser-only notes: screen preferences the API does not store. */
-
-function stored<T>(name: string, fallback: T): T {
-  try {
-    return (JSON.parse(localStorage.getItem(name) ?? "null") as T) ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-function store(name: string, value: unknown) {
-  try {
-    localStorage.setItem(name, JSON.stringify(value));
-  } catch {
-    /* If it cannot be stored, only the default is used. */
-  }
-}
-const ORDER_META = "atlas-live-orders";
-type OrderMeta = Record<string, { warehouseId: string; note: string }>;
 
 /* API helpers */
 
@@ -179,6 +162,7 @@ const MESSAGES: Record<string, string> = {
   leave_overlap: "You already have leave that overlaps these dates.",
   leave_already_decided: "This request has already been decided.",
   invalid_order_state: "The order is not in a valid state for this action.",
+  excess_return: "Only delivered or received, not yet invoiced quantity can be returned.",
   order_not_editable: "The order can no longer be edited.",
   excess_invoice_quantity: "The invoice exceeds the uninvoiced delivered quantity.",
   batch_already_completed: "This order is already completed.",
@@ -207,26 +191,27 @@ function toError(error: unknown): Error {
 
 /* Response shapes */
 
-interface ProductDto { id: string; code: string; name: string; unit: string; reorderLevel: number; active: boolean; version: number }
-interface WarehouseDto { id: string; code: string; name: string; active: boolean; version: number }
+interface ProductDto { id: string; code: string; name: string; unit: string; reorderLevel: number; active: boolean; version: number; salePrice?: number }
+interface WarehouseDto { id: string; code: string; name: string; active: boolean; version: number; city?: string | null }
 interface StockDto { productId: string; warehouseId: string; quantity: number; averageCost: number | null }
 interface StockLineDto { id: string; movementId: string; productId: string; warehouseId: string; signedQuantity: number; signedValue: number; createdAt: string; movementKind?: string }
-interface PartnerDto { id: string; kind: string; code: string; name: string; active: boolean; version: number }
-interface OrderDto { id: string; number: string; kind: string; partnerId: string; status: string; net: number; tax: number; version: number; createdAt?: string | null }
+interface PartnerDto { id: string; kind: string; code: string; name: string; active: boolean; version: number; taxNumber?: string | null; city?: string | null; paymentTermDays?: number }
+interface OrderDto { id: string; number: string; kind: string; partnerId: string; status: string; net: number; tax: number; version: number; createdAt?: string | null; warehouseId?: string | null; note?: string | null }
 interface OrderLineDto { id: string; productId: string; quantity: number; unitPrice?: number; demoTaxRate?: number; fulfilled: number }
 interface AccountDto { id: string; code: string; name: string; kind: string }
 interface JournalSummary { id: string; reference: string; sourceType: string; sourceId: string; postedAt: string; reason: string; reversalOf: string | null; reversedBy: string | null }
 interface JournalDetail { journal: JournalSummary; lines: { accountCode: string; debit: number; credit: number }[] }
-interface InvoiceDto { id: string; number: string; kind: string; partnerId: string; orderId: string; receiptId: string | null; journalId: string; createdAt?: string }
+interface InvoiceDto { id: string; number: string; kind: string; partnerId: string; orderId: string; receiptId: string | null; journalId: string; createdAt?: string; dueDate?: string | null }
 interface InvoiceLineDto { productId: string; quantity: number; unitPrice: number; demoTaxRate: number }
 interface PaymentDto { id: string; partnerId: string; amount: number; journalId: string; createdAt: string }
 interface RecipeDto { id: string; productId: string; recipeVersion: string; active: boolean }
 interface BatchDto { id: string; number: string; bomId: string; warehouseId: string; planned: number; accepted: number; rejected: number; status: string; totalCost: number; version: number; createdAt?: string }
 interface ConsumptionDto { productionOrderId: string; productId: string; plannedQuantity: number; actualQuantity: number }
-interface EmployeeDto { id: string; code: string; userId: string | null; name: string; demoBaseSalary: number; leaveAllowance: number; active: boolean; version: number }
+interface EmployeeDto { id: string; code: string; userId: string | null; name: string; demoBaseSalary: number; leaveAllowance: number; active: boolean; version: number; department?: string | null; title?: string | null; hireDate?: string | null }
 interface LeaveDto { id: string; employeeId: string; startDate: string; endDate: string; workingDays: number; category: string; status: string; version: number }
 interface TimeDto { employeeId: string; day: string; kind: string; hours: number }
-interface UserDto { id: string; displayName: string; active: boolean; version: number; roles?: string[] }
+export interface PayrollDraftDto { id: string; period: string; revision: number; base: number; overtime: number; demoDeductions: number; gross: number; net: number }
+interface UserDto { id: string; displayName: string; active: boolean; version: number; roles?: string[]; email?: string | null }
 interface AuditDto { id: string; actorId: string | null; operation: string; targetType: string | null; targetId: string | null; requestId: string | null; outcome: string; occurredAt: string }
 interface ObservationDetail {
   id: string; version: number; carrier: string; unit: string; quantity: number | null; startAt: string; endAt: string; evidenceStatus: string;
@@ -235,6 +220,7 @@ interface ObservationDetail {
 }
 
 const ORDER_STATUS: Record<string, OrderStatus> = {
+  Quote: "Quote",
   Draft: "Draft",
   PendingApproval: "Pending Approval",
   Approved: "Approved",
@@ -308,7 +294,7 @@ async function load() {
     ),
     Promise.all(journals.map((j) => api.get<JournalDetail>(`/v1/journals/${j.id}`))),
     Promise.all(invoices.map((i) => api.get<{ lines: InvoiceLineDto[] }>(`/v1/invoices/${i.id}`).then((r) => [i.id, r.lines] as const))),
-    Promise.all(payments.map((p) => api.get<{ allocations: { invoiceId: string; amount: number }[] }>(`/v1/payments/${p.id}`).then((r) => [p.id, r.allocations] as const))),
+    Promise.all(payments.map((p) => api.get<{ payment: { cashAccountId: string }; allocations: { invoiceId: string; amount: number }[] }>(`/v1/payments/${p.id}`).then((r) => [p.id, r] as const))),
     Promise.all(recipes.map((r) => api.get<{ components: { componentId: string; quantityPerUnit: number }[] }>(`/v1/recipes/${r.id}`).then((d) => [r.id, d.components] as const))),
     Promise.all(employees.map((e) => all<TimeDto>(`/v1/time-entries?employeeId=${e.id}&from=${timeFrom}&to=${timeTo}`))),
     maybe(has("energy.read", "energy.batch", "energy.warehouse"), () => all<ObservationDetail>("/v1/energy/observations"), []),
@@ -319,7 +305,6 @@ async function load() {
   versions.clear();
   orderLines.clear();
   const d = emptyDb();
-  const meta = stored<OrderMeta>(ORDER_META, {});
 
   // Product type is derived from recipes: recipe output = finished good, component = raw material, others = trading good.
   const outputs = new Set(recipes.map((r) => r.productId));
@@ -327,9 +312,9 @@ async function load() {
   const typeOf = (id: string): ProductType => (outputs.has(id) ? "Finished Good" : components.has(id) ? "Raw Material" : "Trading Good");
 
   d.products = products.map<Product>((p) => ({
-    id: bind("product", p.code, p.id, p.version), name: p.name, type: typeOf(p.id), unit: p.unit, reorderLevel: p.reorderLevel, salePrice: 0, active: p.active,
+    id: bind("product", p.code, p.id, p.version), name: p.name, type: typeOf(p.id), unit: p.unit, reorderLevel: p.reorderLevel, salePrice: p.salePrice ?? 0, active: p.active,
   }));
-  d.warehouses = warehouses.map<Warehouse>((w) => ({ id: bind("warehouse", w.code, w.id, w.version), name: w.name, city: "", active: w.active }));
+  d.warehouses = warehouses.map<Warehouse>((w) => ({ id: bind("warehouse", w.code, w.id, w.version), name: w.name, city: w.city ?? "", active: w.active }));
   d.balances = stock.map((b) => ({ productId: keyOf(b.productId), warehouseId: keyOf(b.warehouseId), qty: b.quantity, avgCost: b.averageCost ?? 0 }));
 
   raw.transferMovements = [...new Set(stockLines.filter((l) => l.movementKind === "Transfer").map((l) => l.movementId))].reverse();
@@ -346,12 +331,13 @@ async function load() {
     .reverse();
 
   d.partners = partners.map<Partner>((p) => ({
-    id: bind("partner", p.code, p.id, p.version), name: p.name, kind: p.kind === "Customer" ? "Customer" : "Supplier", taxNo: "", city: "", termDays: 30, active: p.active,
+    id: bind("partner", p.code, p.id, p.version), name: p.name, kind: p.kind === "Customer" ? "Customer" : "Supplier", taxNo: p.taxNumber ?? "", city: p.city ?? "", termDays: p.paymentTermDays ?? 30, active: p.active,
   }));
 
   d.accounts = accounts.map((a) => {
     bind("account", a.code, a.id);
     if (a.code === "CASH") raw.cashAccount = a.id;
+    if (a.code === "BANK") raw.bankAccount = a.id;
     return { code: a.code, name: a.name, type: ACCOUNT_KIND[a.kind] ?? "Asset" };
   });
 
@@ -364,7 +350,7 @@ async function load() {
     invoicedQty.set(k, (invoicedQty.get(k) ?? 0) + l.quantity);
   }));
 
-  function toOrder(o: { id: string; number: string; kind: string; partnerId?: string; status: string; version: number; net?: number; tax?: number; createdAt?: string | null }, lines?: OrderLineDto[]): Order {
+  function toOrder(o: { id: string; number: string; kind: string; partnerId?: string; status: string; version: number; net?: number; tax?: number; createdAt?: string | null; warehouseId?: string | null; note?: string | null }, lines?: OrderLineDto[]): Order {
     const kind: OrderKind = o.kind === "Sales" ? "sales" : "purchase";
     bind("order", o.number, o.id, o.version);
     const byProduct = new Map<string, string>();
@@ -378,10 +364,9 @@ async function load() {
       : [{ productId: "Order total", qty: 1, price: o.net ?? 0, vat: o.net ? round2(((o.tax ?? 0) / o.net) * 100) : 0, fulfilled: 0, invoiced: 0 }];
     let status = ORDER_STATUS[o.status] ?? "Draft";
     if (status === "Approved" && mapped.some((l) => l.fulfilled > 0)) status = "Partial";
-    const note = meta[o.number];
     return {
-      id: o.number, kind, partnerId: keyOf(o.partnerId), warehouseId: note?.warehouseId ?? firstWarehouse, date: day(o.createdAt), status, version: o.version,
-      createdBy: "", note: note?.note ?? "", lines: mapped, decisions: [], fulfilments: [],
+      id: o.number, kind, partnerId: keyOf(o.partnerId), warehouseId: o.warehouseId ? keyOf(o.warehouseId) : firstWarehouse, date: day(o.createdAt), status, version: o.version,
+      createdBy: "", note: o.note ?? "", lines: mapped, decisions: [], fulfilments: [], returns: [],
     };
   }
 
@@ -390,6 +375,22 @@ async function load() {
     ...orders.map((o) => toOrder(o, detailById.get(o.id))),
     ...fulfilmentDetails.map((f) => toOrder(f, f.lines)),
   ].reverse();
+
+  // Return history for orders that have moved goods.
+  const returnsAllowed = (kind: OrderKind) => has(kind === "sales" ? "commerce.sales" : "commerce.purchase", kind === "sales" ? "commerce.deliver" : "commerce.receive");
+  await Promise.all(
+    d.orders
+      .filter((o) => returnsAllowed(o.kind) && ["Approved", "Partial", "Completed"].includes(o.status))
+      .map(async (o) => {
+        const guid = guidOf("order", o.id);
+        const productByLine = new Map([...(orderLines.get(guid) ?? new Map<string, string>())].map(([product, line]) => [line, product]));
+        const rows = await maybe(true, () => api.get<{ id: string; reason: string; createdAt: string; lines: { orderLineId: string; quantity: number }[] }[]>(`/v1/orders/${guid}/returns`), []);
+        o.returns = rows.map((r) => ({
+          id: short(r.id), date: day(r.createdAt), reason: r.reason,
+          lines: r.lines.map((l) => ({ productId: keyOf(productByLine.get(l.orderLineId)), qty: l.quantity })),
+        }));
+      }),
+  );
 
   d.journals = journalDetails.map<Journal>(({ journal: j, lines }) => {
     const reference = j.reference || short(j.id);
@@ -409,11 +410,11 @@ async function load() {
   d.invoices = invoices
     .map((inv) => {
       const date = day(inv.createdAt) || journalDate.get(inv.journalId) || "";
-      const due = date ? new Date(`${date}T12:00:00`) : null;
+      const due = inv.dueDate ? null : date ? new Date(`${date}T12:00:00`) : null;
       due?.setDate(due.getDate() + 30);
       return {
         id: bind("invoice", inv.number, inv.id), kind: (inv.kind === "Sale" ? "sales" : "purchase") as OrderKind, partnerId: keyOf(inv.partnerId), orderId: keyOf(inv.orderId),
-        date, dueDate: due ? due.toLocaleDateString("sv-SE") : "", journalId: keyOf(inv.journalId),
+        date, dueDate: inv.dueDate ?? (due ? due.toLocaleDateString("sv-SE") : ""), journalId: keyOf(inv.journalId),
         lines: (invoiceLines.get(inv.id) ?? []).map((l) => ({
           description: d.products.find((p) => p.id === keyOf(l.productId))?.name ?? keyOf(l.productId), qty: l.quantity, price: l.unitPrice, vat: round2(l.demoTaxRate * 100),
         })),
@@ -421,13 +422,14 @@ async function load() {
     })
     .reverse();
 
-  const allocations = new Map(paymentDetails);
+  const paymentInfo = new Map(paymentDetails);
   const partnerKind = new Map(partners.map((p) => [p.id, p.kind]));
   d.payments = payments
     .map((p) => ({
       id: bind("payment", `ODM-${short(p.id)}`, p.id), kind: (partnerKind.get(p.partnerId) === "Customer" ? "Collection" : "Payment") as "Collection" | "Payment",
-      partnerId: keyOf(p.partnerId), date: day(p.createdAt), amount: p.amount, method: "Bank" as const,
-      allocations: (allocations.get(p.id) ?? []).map((a) => ({ invoiceId: keyOf(a.invoiceId), amount: a.amount })),
+      partnerId: keyOf(p.partnerId), date: day(p.createdAt), amount: p.amount,
+      method: (paymentInfo.get(p.id)?.payment.cashAccountId === raw.bankAccount ? "Bank" : "Cash") as "Bank" | "Cash",
+      allocations: (paymentInfo.get(p.id)?.allocations ?? []).map((a) => ({ invoiceId: keyOf(a.invoiceId), amount: a.amount })),
     }))
     .reverse();
 
@@ -457,7 +459,7 @@ async function load() {
 
   // HR
   d.employees = employees.map<Employee>((e) => ({
-    id: bind("employee", e.code, e.id, e.version), name: e.name, department: "", title: "", hireDate: "", salary: e.demoBaseSalary, leaveEntitlement: e.leaveAllowance, active: e.active,
+    id: bind("employee", e.code, e.id, e.version), name: e.name, department: e.department ?? "", title: e.title ?? "", hireDate: e.hireDate ?? "", salary: e.demoBaseSalary, leaveEntitlement: e.leaveAllowance, active: e.active,
   }));
   employees.forEach((e) => guidByKey.set(`employee-user:${e.code}`, e.userId ?? ""));
   if (current.employeeId && !keyByGuid.has(current.employeeId)) {
@@ -486,7 +488,7 @@ async function load() {
 
   // Users and audit
   d.users = users.map<AppUser>((u) => ({
-    id: bind("user", u.id, u.id, u.version), name: u.displayName, email: "", active: u.active, employeeId: "",
+    id: bind("user", u.id, u.id, u.version), name: u.displayName, email: u.email ?? "", active: u.active, employeeId: "",
     role: primaryRole(u.id === current.id ? current.roles : (u.roles ?? [])),
   }));
   const userName = new Map(users.map((u) => [u.id, u.displayName]));
@@ -561,7 +563,7 @@ const monthRange = (period: string) => {
 
 export const live = {
   async saveProduct(input: Product, isNew: boolean) {
-    const data = { id: null, expectedVersion: null, code: input.id, name: input.name, unit: input.unit, reorderLevel: input.reorderLevel, active: input.active };
+    const data = { id: null, expectedVersion: null, code: input.id, name: input.name, unit: input.unit, reorderLevel: input.reorderLevel, active: input.active, salePrice: input.salePrice };
     if (isNew) await command("post", "/products", data);
     else {
       const guid = guidOf("product", input.id);
@@ -571,7 +573,7 @@ export const live = {
   },
 
   async saveWarehouse(input: Warehouse, isNew: boolean) {
-    const data = { id: null, expectedVersion: null, code: input.id, name: input.name, active: input.active };
+    const data = { id: null, expectedVersion: null, code: input.id, name: input.name, active: input.active, city: input.city || null };
     if (isNew) await command("post", "/warehouses", data);
     else {
       const guid = guidOf("warehouse", input.id);
@@ -582,16 +584,17 @@ export const live = {
 
   async savePartner(input: Omit<Partner, "id"> & { id?: string }, existing: Partner[]) {
     const kind = input.kind === "Customer" ? "Customer" : "Supplier";
-    const contact = [input.taxNo && `Tax no ${input.taxNo}`, input.city].filter(Boolean).join(" · ") || "—";
+    const contact = "—";
+    const details = { taxNumber: input.taxNo || null, city: input.city || null, paymentTermDays: input.termDays };
     if (input.id) {
       const guid = guidOf("partner", input.id);
-      await command("put", `/partners/${guid}`, { id: guid, expectedVersion: versionOf(guid), kind, code: input.id, name: input.name, contact, active: input.active });
+      await command("put", `/partners/${guid}`, { id: guid, expectedVersion: versionOf(guid), kind, code: input.id, name: input.name, contact, active: input.active, ...details });
       return input.id;
     }
     const prefix = input.kind === "Customer" ? "MUS" : "TED";
     const max = existing.map((p) => Number(p.id.match(new RegExp(`^${prefix}-(\\d+)$`))?.[1] ?? 0)).reduce((a, b) => Math.max(a, b), 0);
     const id = `${prefix}-${String(max + 1).padStart(3, "0")}`;
-    await command("post", "/partners", { id: null, expectedVersion: null, kind, code: id, name: input.name, contact, active: input.active });
+    await command("post", "/partners", { id: null, expectedVersion: null, kind, code: id, name: input.name, contact, active: input.active, ...details });
     return id;
   },
 
@@ -616,17 +619,35 @@ export const live = {
     return short(result.id);
   },
 
-  async createOrder(input: { kind: OrderKind; partnerId: string; warehouseId: string; note: string; lines: { productId: string; qty: number; price: number; vat: number }[] }) {
+  async createOrder(input: { kind: OrderKind; partnerId: string; warehouseId: string; note: string; quote?: boolean; lines: { productId: string; qty: number; price: number; vat: number }[] }) {
     const number = code(input.kind === "sales" ? "SAT" : "SAS");
     await command("post", "/orders", {
       id: null, expectedVersion: null, number, kind: input.kind === "sales" ? "Sales" : "Purchase", partnerId: guidOf("partner", input.partnerId),
       lines: input.lines.map((l) => ({ productId: guidOf("product", l.productId), quantity: l.qty, unitPrice: l.price, demoTaxRate: round4(l.vat / 100) })),
+      warehouseId: guidOf("warehouse", input.warehouseId), note: input.note || null, quote: !!input.quote,
     });
-    const meta = stored<OrderMeta>(ORDER_META, {});
-    meta[number] = { warehouseId: input.warehouseId, note: input.note };
-    store(ORDER_META, meta);
-    await reload();
     return number;
+  },
+
+  async confirmQuote(id: string, expectedVersion: number) {
+    await command("post", `/sales-orders/${guidOf("order", id)}/confirm`, { expectedVersion });
+    return id;
+  },
+
+  async returnOrder(order: Order, quantities: Record<string, number>, reason: string) {
+    const guid = guidOf("order", order.id);
+    const lines = orderLines.get(guid) ?? new Map<string, string>();
+    const items = Object.entries(quantities)
+      .filter(([, value]) => value > 0)
+      .map(([productId, quantity]) => {
+        const line = lines.get(guidOf("product", productId));
+        if (!line) throw new LiveError("Order line not found.");
+        return { orderLineId: line, quantity };
+      });
+    if (items.length === 0) throw new LiveError("Enter a quantity on at least one line.");
+    const path = order.kind === "sales" ? `/sales-orders/${guid}/returns` : `/purchase-orders/${guid}/returns`;
+    const result = await command<{ id: string }>("post", path, { expectedVersion: order.version, warehouseId: guidOf("warehouse", order.warehouseId), receiptId: null, lines: items, reason });
+    return short(result.id);
   },
 
   async submitPurchase(id: string, expectedVersion: number) {
@@ -697,10 +718,11 @@ export const live = {
     return last;
   },
 
-  async recordPayment(input: { partnerId: string; amount: number; allocations: { invoiceId: string; amount: number }[] }) {
-    if (!raw.cashAccount) throw new LiveError("Cash account not found.");
+  async recordPayment(input: { partnerId: string; amount: number; method: "Bank" | "Cash"; allocations: { invoiceId: string; amount: number }[] }) {
+    const account = input.method === "Bank" ? raw.bankAccount : raw.cashAccount;
+    if (!account) throw new LiveError(`${input.method} account not found. Run the demo seed to create it.`);
     const result = await command<{ id: string }>("post", "/payments", {
-      partnerId: guidOf("partner", input.partnerId), cashAccountId: raw.cashAccount, amount: input.amount,
+      partnerId: guidOf("partner", input.partnerId), cashAccountId: account, amount: input.amount,
       allocations: input.allocations.filter((a) => a.amount > 0).map((a) => ({ invoiceId: guidOf("invoice", a.invoiceId), amount: a.amount })),
     });
     return keyOf(result.id);
@@ -745,7 +767,8 @@ export const live = {
   },
 
   async saveEmployee(input: Omit<Employee, "id"> & { id?: string }, employees: Employee[]) {
-    const base = { name: input.name, demoBaseSalary: input.salary, leaveAllowance: input.leaveEntitlement, active: input.active };
+    const base = { name: input.name, demoBaseSalary: input.salary, leaveAllowance: input.leaveEntitlement, active: input.active,
+      department: input.department || null, title: input.title || null, hireDate: input.hireDate || null };
     if (input.id) {
       const guid = guidOf("employee", input.id);
       const userId = guidByKey.get(`employee-user:${input.id}`) || null;
@@ -814,6 +837,26 @@ export const live = {
       shares: [{ deliveryId: null, receiptId: null, movementId, share: 1, basis: "Single trip", transportedUnits: null, unit: null }],
     });
     return keyOf(result.observationId);
+  },
+
+  /** Latest backend payroll draft per employee for a yyyy-MM period. */
+  async payrollDrafts(employeeIds: string[], period: string) {
+    try {
+      const rows = await Promise.all(employeeIds.map(async (id) => {
+        const page = await api.get<{ items: PayrollDraftDto[] }>(`/v1/payroll-drafts?employeeId=${guidOf("employee", id)}&period=${period}&pageSize=100`);
+        return [id, page.items.at(-1) ?? null] as const;
+      }));
+      return new Map(rows);
+    } catch (error) {
+      throw toError(error);
+    }
+  },
+
+  /** Server calculation from reviewed time entries; the demo deduction is a flat share of base salary. */
+  async calculatePayroll(employeeId: string, period: string, baseSalary: number, deductionRate: number) {
+    const guid = guidOf("employee", employeeId);
+    await command("post", "/payroll-drafts", { employeeId: guid, expectedEmployeeVersion: versionOf(guid), period, demoDeductions: round2(baseSalary * deductionRate) });
+    return employeeId;
   },
 
   allocateEnergy(): never {

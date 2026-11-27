@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { FormDialog } from "@/components/ui/dialogs";
 import { Input, Select } from "@/components/ui/input";
-import { Badge, PageHeader, Stat, StatGrid, StatusBadge, Tabs, useTab } from "@/components/ui/kit";
+import { Badge, PageHeader, Stat, StatGrid, StatusBadge, Tabs, attempt, useTab } from "@/components/ui/kit";
+import { live, type PayrollDraftDto } from "@/data/live";
 import { PAYROLL_DEMO, employeeName, leaveBalance, payrollDraft } from "@/data/selectors";
 import { addTimeEntry, decideLeave, requestOwnLeave, saveEmployee, today, useDb } from "@/data/store";
 import type { Employee, LeaveRequest, TimeEntry } from "@/data/types";
@@ -153,7 +154,9 @@ export function HrPage() {
       />
       {tab === "payroll" && salary && (
         <p className="mb-3 rounded-md bg-warn-soft px-3 py-2 text-xs text-warn">
-          Sample calculation, not an official payroll. Uses overtime ×{PAYROLL_DEMO.overtimeMultiplier}, {PAYROLL_DEMO.monthlyHours} hours per month and a flat {PAYROLL_DEMO.deductionRate * 100}% demo deduction.
+          {LIVE
+            ? <>Sample calculation by the ERP server, not an official payroll. Overtime comes from reviewed time entries; the demo deduction is a flat {PAYROLL_DEMO.deductionRate * 100}% of base salary. Every weekday needs reviewed time or approved leave.</>
+            : <>Sample calculation, not an official payroll. Uses overtime ×{PAYROLL_DEMO.overtimeMultiplier}, {PAYROLL_DEMO.monthlyHours} hours per month and a flat {PAYROLL_DEMO.deductionRate * 100}% demo deduction.</>}
         </p>
       )}
       <Card>
@@ -173,7 +176,8 @@ export function HrPage() {
             }
           />
         )}
-        {tab === "payroll" && salary && (
+        {tab === "payroll" && salary && LIVE && <LivePayroll employees={db.employees.filter((e) => e.active)} period={period} setPeriod={setPeriod} />}
+        {tab === "payroll" && salary && !LIVE && (
           <DataTable
             caption="Payroll draft"
             columns={payrollColumns}
@@ -227,5 +231,43 @@ export function HrPage() {
         onSubmit={(v) => addTimeEntry(v.employeeId, v.date, Number(v.hours), Number(v.overtime))}
       />
     </>
+  );
+}
+
+/** Live mode: drafts are calculated and stored by the ERP server; each calculation adds a revision. */
+function LivePayroll({ employees, period, setPeriod }: { employees: Employee[]; period: string; setPeriod: (value: string) => void }) {
+  const [drafts, setDrafts] = useState<Map<string, PayrollDraftDto | null>>(new Map());
+  const ids = employees.map((e) => e.id).join(",");
+  const load = useCallback(() => {
+    live.payrollDrafts(ids ? ids.split(",") : [], period).then(setDrafts, () => setDrafts(new Map()));
+  }, [ids, period]);
+  useEffect(load, [load]);
+  const draft = (e: Employee) => drafts.get(e.id) ?? null;
+  const columns: Column<Employee>[] = [
+    { header: "Employee", cell: (e) => <span className="font-medium">{e.name}</span> },
+    { header: "Base", align: "right", mono: true, cell: (e) => money(draft(e)?.base ?? e.salary), optional: true },
+    { header: "Overtime pay", align: "right", mono: true, cell: (e) => (draft(e) ? money(draft(e)!.overtime) : "—"), optional: true },
+    { header: "Gross", align: "right", mono: true, cell: (e) => (draft(e) ? money(draft(e)!.gross) : "—") },
+    { header: "Demo deduction", align: "right", mono: true, cell: (e) => (draft(e) ? money(draft(e)!.demoDeductions) : "—"), optional: true },
+    { header: "Demo net", align: "right", mono: true, cell: (e) => (draft(e) ? money(draft(e)!.net) : "—") },
+    { header: "Revision", cell: (e) => (draft(e) ? <Badge>Draft r{draft(e)!.revision}</Badge> : <Badge tone="neutral">Not calculated</Badge>) },
+    {
+      header: "Actions",
+      align: "right",
+      cell: (e) => (
+        <Button size="sm" variant="outline" onClick={() => attempt(() => live.calculatePayroll(e.id, period, e.salary, PAYROLL_DEMO.deductionRate).then(load), "Payroll draft calculated.")}>
+          {draft(e) ? "Recalculate" : "Calculate"}
+        </Button>
+      ),
+    },
+  ];
+  return (
+    <DataTable
+      caption="Payroll draft"
+      columns={columns}
+      rows={employees}
+      rowKey={(e) => e.id}
+      toolbar={<Input aria-label="Period" type="month" className="w-40" value={period} onChange={(e) => setPeriod(e.target.value)} />}
+    />
   );
 }

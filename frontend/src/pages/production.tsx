@@ -216,7 +216,7 @@ export function ProductionDetailPage() {
   return (
     <>
       <PageHeader
-        back={<Link to="/production" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />Production</Link>}
+        back={<Link to="/production" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground print:hidden"><ArrowLeft className="size-3.5" />Production</Link>}
         title={<span className="flex items-center gap-2.5">{order.id}<StatusBadge status={order.status} /></span>}
         description={productName(db, order.productId)}
         actions={order.status === "Planned" && can("production.write") && <Button disabled={shortage} title={shortage ? "Materials are short" : undefined} onClick={() => setCompleting(true)}>Complete production</Button>}

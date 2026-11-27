@@ -2,6 +2,7 @@ import {
   BookOpen,
   Bot,
   Boxes,
+  BriefcaseBusiness,
   CalendarDays,
   CreditCard,
   Factory,
@@ -63,6 +64,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { label: "Production", to: "/production", icon: Factory, permission: "production.read" },
       { label: "Human Resources", to: "/hr", icon: Users, permission: "hr.read" },
+      { label: "Recruitment", to: "/recruitment", icon: BriefcaseBusiness, permission: "recruit.manage" },
       { label: "Sustainability", to: "/sustainability", icon: Leaf, permission: "energy.read" },
     ],
   },

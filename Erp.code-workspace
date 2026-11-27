@@ -1,0 +1,10 @@
+{
+  "folders": [{ "path": "." }],
+  "settings": {
+    "dotnet.defaultSolution": "backend/Erp.slnx"
+  },
+  "launch": {
+    "configurations": [],
+    "compounds": []
+  }
+}

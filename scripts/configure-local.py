@@ -40,7 +40,7 @@ try:
         return ';'.join(f'{key}={quoted(value)}' for key, value in {
             'Host': db.hostname, 'Port': db.port, 'Database': unquote(db.path.lstrip('/')), 'Username': username,
             'Password': password, 'Timeout': 5, 'Command Timeout': 15, 'Include Error Detail': False}.items())
-    app_path = root / 'backend/src/YusufErp.Api/appsettings.Local.json'
+    app_path = root / 'backend/src/Erp.Api/appsettings.Local.json'
     current = json.loads(app_path.read_text()) if app_path.exists() else {}
     runtime = current.get('Erp', {}).get('RuntimeConnection') or connection('erp_runtime', secrets.token_urlsafe(32))
     stage = 'signing_keys'

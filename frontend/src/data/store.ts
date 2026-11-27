@@ -250,9 +250,11 @@ export function createOrder(input: {
   partnerId: string;
   warehouseId: string;
   note: string;
+  quote?: boolean;
   lines: { productId: string; qty: number; price: number; vat: number }[];
 }) {
   if (LIVE) return live.createOrder(input);
+  if (input.quote && input.kind !== "sales") throw new DomainError("Only sales orders can start as a quote.");
   return command(input.kind === "sales" ? "sales.write" : "purchase.write", input.kind === "sales" ? "Create sales order" : "Create purchase draft", (d) => {
     if (input.lines.length === 0) throw new DomainError("Add at least one line.");
     if (new Set(input.lines.map((l) => l.productId)).size !== input.lines.length) {
@@ -266,19 +268,68 @@ export function createOrder(input: {
       }
     }
     const id = next(d, input.kind === "sales" ? "SAT" : "SAS");
+    const { quote, ...fields } = input;
     d.orders.unshift({
-      ...input,
+      ...fields,
       id,
       date: today(),
-      status: input.kind === "sales" ? "Approved" : "Draft",
+      status: input.kind === "sales" ? (quote ? "Quote" : "Approved") : "Draft",
       version: 1,
       createdBy: actor.name,
       lines: input.lines.map((l) => ({ ...l, fulfilled: 0, invoiced: 0 })),
       decisions: [],
       fulfilments: [],
+      returns: [],
     });
     return id;
   });
+}
+
+export function confirmQuote(id: string, expectedVersion: number) {
+  if (LIVE) return live.confirmQuote(id, expectedVersion);
+  return command("sales.write", "Convert quote to order", (d) => {
+    const order = getOrder(d, id);
+    assertVersion(order, expectedVersion);
+    if (order.kind !== "sales" || order.status !== "Quote") throw new DomainError("Only a sales quote can be converted.");
+    order.status = "Approved";
+    order.version += 1;
+    return id;
+  }, id);
+}
+
+/** Returns delivered/received goods that are not invoiced yet; stock and accounting are reversed together. */
+export function returnOrder(id: string, quantities: Record<string, number>, reason: string) {
+  if (LIVE) return live.returnOrder(getOrder(db, id), quantities, reason);
+  return command(null, "Return goods", (d) => {
+    const order = getOrder(d, id);
+    if (!can(actor.role, order.kind === "sales" ? "sales.deliver" : "purchase.receive")) throw new DomainError("You are not authorised to perform this action.");
+    if (!reason.trim()) throw new DomainError("A return reason is required.");
+    const entries = order.lines.filter((l) => (quantities[l.productId] ?? 0) > 0);
+    if (entries.length === 0) throw new DomainError("Enter a quantity on at least one line.");
+    const docId = next(d, order.kind === "sales" ? "SIA" : "AIA");
+    const journal: JournalLine[] = [];
+    for (const line of entries) {
+      const amount = quantities[line.productId];
+      if (amount > line.fulfilled - line.invoiced) throw new DomainError(`${line.productId}: only delivered or received, not yet invoiced quantity can be returned.`);
+      const account = stockAccount(d, line.productId);
+      if (order.kind === "sales") {
+        const shipped = order.fulfilments.flatMap((f) => f.lines).filter((l) => l.productId === line.productId);
+        const qtyOut = shipped.reduce((s, l) => s + l.qty, 0);
+        const unitCost = qtyOut ? round4(shipped.reduce((s, l) => s + l.qty * l.unitCost, 0) / qtyOut) : 0;
+        stockIn(d, "In", line.productId, order.warehouseId, amount, unitCost, docId);
+        journal.push({ account, debit: amount * unitCost, credit: 0 }, { account: "621", debit: 0, credit: amount * unitCost });
+      } else {
+        const cost = stockOut(d, "Out", line.productId, order.warehouseId, amount, docId);
+        journal.push({ account: "329", debit: amount * cost, credit: 0 }, { account, debit: 0, credit: amount * cost });
+      }
+      line.fulfilled = round4(line.fulfilled - amount);
+    }
+    postJournal(d, `Return · ${order.id}`, docId, journal);
+    order.returns.push({ id: docId, date: today(), reason: reason.trim(), lines: entries.map((l) => ({ productId: l.productId, qty: quantities[l.productId] })) });
+    if (order.status === "Completed") order.status = order.lines.some((l) => l.fulfilled > 0) ? "Partial" : "Approved";
+    order.version += 1;
+    return docId;
+  }, id);
 }
 
 function getOrder(d: Db, id: string) {

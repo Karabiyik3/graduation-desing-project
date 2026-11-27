@@ -24,7 +24,7 @@ export function PageHeader({
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
           {description && <p className="mt-0.5 max-w-2xl text-[13px] text-muted-foreground">{description}</p>}
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2 print:hidden">{actions}</div>}
       </div>
     </div>
   );
@@ -46,6 +46,20 @@ const STATUS_TONES: Record<string, Tone> = {
   Active: "ok",
   Inactive: "neutral",
   Draft: "neutral",
+  Quote: "info",
+  Return: "warn",
+  Closed: "neutral",
+  New: "info",
+  Screened: "info",
+  Shortlisted: "ok",
+  Interview: "info",
+  Hired: "ok",
+  Strong: "ok",
+  Medium: "warn",
+  Weak: "neutral",
+  Unscored: "neutral",
+  Extracted: "ok",
+  Unreadable: "warn",
   "Pending Approval": "warn",
   Pending: "warn",
   Approved: "info",
@@ -156,8 +170,11 @@ export function Stat({
   );
 }
 
-export function StatGrid({ children }: { children: ReactNode }) {
-  return <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">{children}</div>;
+/** Up to four columns; with fewer stats the columns shrink so the row still spans the page. */
+const STAT_COLUMNS = ["grid-cols-1", "grid-cols-1", "grid-cols-2", "grid-cols-2 lg:grid-cols-3", "grid-cols-2 lg:grid-cols-4"];
+
+export function StatGrid({ children, count = 4 }: { children: ReactNode; count?: number }) {
+  return <div className={cn("mb-5 grid gap-3", STAT_COLUMNS[Math.min(Math.max(count, 1), 4)])}>{children}</div>;
 }
 
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
@@ -235,7 +252,7 @@ export function Toaster() {
     () => toasts,
   );
   return (
-    <div aria-live="polite" className="fixed right-4 bottom-4 z-[60] flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2">
+    <div aria-live="polite" className="fixed right-4 bottom-4 z-[60] print:hidden flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2">
       {items.map((item) => (
         <div key={item.id} className="flex items-start gap-2 rounded-md border bg-card px-3 py-2.5 text-[13px] shadow-lg">
           {item.kind === "ok" ? (

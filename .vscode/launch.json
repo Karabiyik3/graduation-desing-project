@@ -2,12 +2,12 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Yusuf ERP - Backend",
+      "name": "ERP - Backend",
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Backend: yerelde baslat",
-      "program": "${workspaceFolder}/backend/src/YusufErp.Api/bin/Debug/net10.0/YusufErp.Api.dll",
-      "cwd": "${workspaceFolder}/backend/src/YusufErp.Api",
+      "program": "${workspaceFolder}/backend/src/Erp.Api/bin/Debug/net10.0/Erp.Api.dll",
+      "cwd": "${workspaceFolder}/backend/src/Erp.Api",
       "console": "internalConsole",
       "internalConsoleOptions": "openOnSessionStart",
       "checkForDevCert": false,

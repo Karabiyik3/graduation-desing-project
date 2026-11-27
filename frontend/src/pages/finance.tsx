@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Plus, Printer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -57,9 +57,10 @@ export function InvoiceDetailPage() {
   return (
     <>
       <PageHeader
-        back={<Link to="/invoices" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />Invoices</Link>}
+        back={<Link to="/invoices" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground print:hidden"><ArrowLeft className="size-3.5" />Invoices</Link>}
         title={<span className="flex items-center gap-2.5">{invoice.id}<StatusBadge status={invoiceStatus(db, invoice, today())} /></span>}
         description={partnerName(db, invoice.partnerId)}
+        actions={<Button variant="outline" onClick={() => window.print()}><Printer />Print / PDF</Button>}
       />
       <div className="space-y-4">
         <Card>

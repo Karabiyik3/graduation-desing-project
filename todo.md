@@ -114,6 +114,109 @@ Bu liste `graduation-desing-project/AGENTS.md` kapsamına göre yalnızca Yusuf�
 - [x] Yerel kurulum, migration/seed ve yedek/geri yükleme adımlarını backend açısından belgele; yedeğin Supabase Auth ve özel dosyaların tamamını kapsamadığını belirt.
 - [x] Yalnızca gerçekten çalıştırılan doğrulamaları raporla; çalıştırılamayanı ve bekleyen ekip entegrasyonunu açık bırak.
 
+## Faz 1 — Kullanılabilir çekirdek (geliştirme raporu)
+
+Kaynak: [Atlas ERP — Geliştirme ve AI Yol Haritası Raporu](https://claude.ai/artifact/PXWUNYiEkqrhEvyErTZsqw). Çıkış ölçütü: canlı modda boş/sabit alan yok, sohbet açık.
+
+### B11 — Canlı modda eksik veri alanları
+
+> 27 Kasım 2026: `MasterDataFields` migration'ı (ek kolonlar, yıkıcı değil), `BANK` hesabı seed'i; 56/56 birim + 23/23 PostgreSQL testi; canlı API'de doğrulandı.
+- [x] İş ortağına vergi no, şehir ve ödeme vadesi kolonları; fatura vadesi iş ortağı vadesinden.
+- [x] Depoya şehir kolonu.
+- [x] Siparişe depo ve not kolonları; `localStorage` kullanımını kaldır.
+- [x] Personele departman, unvan, işe giriş tarihi kolonları.
+- [x] Kullanıcı listesinde e-posta (Supabase Auth'tan).
+- [x] Ödeme komutunda Banka/Kasa hesap seçimi.
+- [x] Bordro taslağı ekranında backend bordro ucunu kullan.
+
+### B12 — Satış ve fiyat temelleri
+
+> 27 Kasım 2026: `QuotesReturnsPrices` migration'ı (ek kolon + iki değişmez iade tablosu, koruma trigger'ı); 80/80 backend testi (PostgreSQL 24); canlı API'de teklif → sipariş → teslimat → iade denendi; tutarlılık kontrolü geçti.
+
+- [x] Ürün satış fiyatı; satış formunda varsayılan fiyat. Satır iskontosu formda uygulanır, siparişe net birim fiyat yazılır.
+- [x] Satış teklifi (`Quote`, stok ayırmaz) ve teklifi siparişe çevirme.
+- [x] Satış ve satın alma iadesi: teslim/kabul edilmiş, henüz faturalanmamış miktar; stok ve muhasebe ters hareketi aynı transaction'da. Satış iadesi çıkış maliyetinden, alım iadesi irsaliye maliyetinden döner.
+- [ ] Faturalanmış mal iadesi için alacak dekontu (credit note) ve fatura bakiyesi düzeltmesi.
+
+### B13 — Dışa aktarma
+
+> 27 Kasım 2026: uygulandı; TypeScript ve build geçti. Tarayıcıda elle denenmedi, bu yüzden kutular açık.
+
+- [ ] Liste ekranlarından Excel dışa aktarma: her tabloda "Export CSV" (filtrelenmiş/sıralı tüm satırlar, UTF-8 BOM ile Excel'de doğrudan açılır).
+- [ ] Fatura ve sipariş için PDF çıktısı: ayrıntı sayfasında "Print / PDF" (tarayıcı yazdırma; menü, başlık ve düğmeler yazdırmada gizli).
+
+### B14 — Model sağlayıcısı ve sohbet
+- [ ] Backend'de model sağlayıcısı bağlantısı; API anahtarı yalnızca sunucuda.
+- [ ] Sohbetin beş okuma aracını ve iki öneri aracını sabit tipli araç çağrısıyla kullanması.
+- [ ] Asistan sayfasında sohbet, kaynak bağlantıları ve öneri onayı.
+
+## Faz 2 — AI özellikleri
+
+Çıkış ölçütü: PDF'ten onaylı taslak demosu.
+
+### B15 — Belge ve AI yazma yardımcıları
+- [ ] Belge eki (fatura PDF, irsaliye) için Supabase Storage.
+- [ ] Belgeden satın alma taslağı / fatura önerisi; onay ekranında kaynak belge yanında.
+- [ ] Doğal dille işlem: metinden satın alma veya izin önerisi.
+
+### B16 — Tahmin
+- [ ] Stok tükenme tahmini (deterministik hesap, AI açıklaması, sipariş önerisi).
+- [ ] 30/60/90 gün nakit akışı tahmini (yalnızca finans yetkisi).
+
+## Faz 3 — Genişleme (zaman kalırsa)
+
+Çıkış ölçütü: sunum öncesi tam test.
+
+### B17 — AI içgörü
+- [ ] Anomali uyarısı: olağandışı fiyat, tekrar eden fatura, beklenmeyen fire.
+- [ ] Satın alma onay özeti ve pano anlatıcısı.
+- [ ] Sürdürülebilirlik açıklayıcısı (kaynak kayıtlı, bilinmeyen veri sıfır sayılmaz).
+- [ ] Prosedür asistanı (RAG) ve denetim soru-cevap.
+
+### B18 — İşlev genişletme
+- [ ] Cari hesap ekstresi ve müşteri kredi limiti.
+- [ ] Stok sayımı ve lot/seri takibi.
+- [ ] Satın alma talebi.
+- [ ] Çok para birimi ve kur.
+- [ ] Bütçe ve fiili karşılaştırma.
+- [ ] Çok seviyeli reçete ve MRP.
+- [ ] Dönem kapanışı ve banka mutabakatı.
+
+### B19 — Kalite ve altyapı
+- [ ] Frontend uçtan uca testleri (Playwright): giriş, sipariş, onay akışı.
+- [ ] Sayfa bazında kod bölme (paket 542 kB).
+- [ ] Liste uçlarında sunucu sayfalaması.
+- [ ] Kurulum belgesi (`README.md`) ve VS Code görevlerinde .NET yolu.
+- [ ] Onay bekleyen işler için uygulama içi bildirim.
+
+## B20 — İK işe alım: ATS / CV değerlendirme
+
+İlke: puanı açıklanabilir anahtar kelime kuralları verir; sistem kimseyi kendisi reddetmez, "elenmeye aday" işaretler, kararı İK verir. CV kişisel veridir: yalnızca `hr.recruit` yetkisi, audit, sentetik demo verisi.
+
+### B20a — İlan, anahtar kelime, CV yükleme
+
+> 27 Kasım 2026: `Recruitment` migration'ı (3 yeni tablo; `application_files` değişmez), PdfPig + DocumentFormat.OpenXml; 81/81 backend testi (PostgreSQL 25); canlı API'de ilan + CV yükleme + yetki reddi denendi. Frontend sayfası derleniyor, tarayıcıda denenmedi. CV dosyaları Storage yerine veritabanında (`bytea`) tutuluyor; yerel Supabase'de Storage servisi çalışmıyor.
+> Düzeltme: genel 128 KB istek sınırı CV yüklemesini 413 ile kesiyordu (test sunucusu Kestrel sınırını uygulamadığı için testler yakalamadı). Yalnızca yükleme ucu 3 MB; canlı Kestrel'de 1,5 MB yükleme geçti, diğer uçlar 413 vermeye devam ediyor.
+- [x] `job_postings` (başlık, açıklama, durum, en düşük puan, anahtar kelimeler: ağırlık 1–5, zorunlu, eş anlamlılar) ve `applications` + `application_files` tabloları.
+- [x] `hr.recruit` yetkisi (HR Officer); ilan oluşturma/düzenleme ve listeleme API'si.
+- [x] CV yükleme (PDF/DOCX/TXT, en fazla 2 MB), metin çıkarma, okunamayan dosyayı işaretleme, aynı ilana aynı dosyanın tekrarını reddetme.
+- [ ] Frontend (yazıldı, tarayıcıda doğrulanacak; demo modunda yalnızca bilgi mesajı): İşe alım sayfası, ilan editörü, çoklu CV yükleme, başvuru listesi ve CV metni görüntüleme.
+
+### B20b — Kural tabanlı puanlama
+
+> 27 Kasım 2026: `Screening` migration'ı (`screening_results` değişmez geçmiş, başvuruya skor/bant/öneri/karar notu kolonları); 93/93 backend testi (birim 67, PostgreSQL 26); canlı API'de yeniden puanlama denendi. Frontend derleniyor, tarayıcıda denenmedi.
+- [x] Türkçe karakter katlama, eş anlamlılar, kelime sınırı eşleşmesi; ağırlıklı uyum puanı (0–100) ve bant (Güçlü/Orta/Zayıf).
+- [x] Sıfır eşleşme veya eksik zorunlu kelime: "elenmeye aday" + gerekçe; eşik altı: "zayıf".
+- [x] Değişmez `screening_results` (eşleşen/eksik kelimeler, kural sürümü); ilan değişince yeniden puanlama.
+- [ ] (Backend tamam; ekran tarayıcıda doğrulanacak) Sıralı aday listesi, en iyi aday, aday detayında vurgulanmış kelimeler; sürüm kontrollü toplu karar (kısa liste / ret / mülakat).
+- [x] Birim ve PostgreSQL testleri (katlama, eş anlamlı, "Java" ≠ "JavaScript", sıfır eşleşme, yetkisiz erişim, eski sürümle karar).
+
+### B20c — AI katmanı (B14 sonrası)
+- [ ] Anlamsal eşleşme ayrı "AI önerisi" sütunu olarak; kural puanını değiştirmez.
+- [ ] İlan metninden anahtar kelime önerisi (`ai_proposals` ile İK onayı).
+- [ ] Aday–ilan karşılaştırma özeti (kaynak cümlelerle).
+- [ ] Saklama süresi sonunda CV metni ve dosyasının anonimleştirilmesi.
+
 ## Sahiplik envanteri (AGENTS.md)
 
 Yusuf’un SDD’de sahip olduğu 41 tablo:

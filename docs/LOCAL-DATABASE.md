@@ -12,7 +12,7 @@ Mac'te Docker Desktop **Localhost by default** ayarı gerekir. Başlatma betiği
 
 `Veritabani: yerel ayarlari hazirla`, CLI status bilgisini bellekte okuyup şu özel dosyaları oluşturur; anahtar/parola terminale yazılmaz:
 
-- `backend/src/YusufErp.Api/appsettings.Local.json`: runtime bağlantısı, Auth issuer/audience/JWKS veya yerel legacy imza anahtarı, sunucu Auth anahtarları.
+- `backend/src/Erp.Api/appsettings.Local.json`: runtime bağlantısı, Auth issuer/audience/JWKS veya yerel legacy imza anahtarı, sunucu Auth anahtarları.
 - `.local/database-admin.json`: yalnızca bakım/test görevlerinin yüklediği migration bağlantısı. Normal API bu dosyayı yüklemez.
 
 Dosyalar Git dışındadır ve macOS'ta yalnızca kullanıcı tarafından okunabilir/yazılabilir. Zorunlu servis adı örnek appsettings dosyasındadır. Eksik kurulum ERP başarısı olarak sunulmaz.
@@ -31,7 +31,7 @@ Migration ve API hesapları ayrıdır. Yerel yönetim hesabı şemayı değişti
 
 **Veritabani: sentetik demo hazirla** açıkça çalıştırılır. Dokuz rol, açık izin eşleştirmeleri, demo hesap planı, iki ürün ve iki depo hazırlanır. Başlangıç stoku veya gerçek ticari kayıt üretilmez.
 
-Yalnızca yerel Auth'ta `@yusuf-erp.invalid` hesapları oluşturulur. Rastgele parolalar uygulamanın kullanıcı tablosuna yazılmaz. Giriş bilgileri özel `.local/demo-accounts.json` dosyasında korunur. Dosya kaybolurken Auth kimlikleri kalırsa seed parola dayatmaz; kontrollü hata verir ve yönetici uzlaştırması gerekir. Başarısız ERP eşleştirmesi Auth kimliğine ERP erişimi vermez.
+Yalnızca yerel Auth'ta `@erp.invalid` hesapları oluşturulur. Rastgele parolalar uygulamanın kullanıcı tablosuna yazılmaz. Giriş bilgileri özel `.local/demo-accounts.json` dosyasında korunur. Dosya kaybolurken Auth kimlikleri kalırsa seed parola dayatmaz; kontrollü hata verir ve yönetici uzlaştırması gerekir. Başarısız ERP eşleştirmesi Auth kimliğine ERP erişimi vermez.
 
 `POST /api/v1/users`, mevcut Auth subject'ini eşleştirme transaction'ından önce sağlayıcıdan doğrular. Kendi parola deposu veya gerçek kişilere otomatik davet oluşturulmaz. Geçmişte kullanılan kullanıcılar silinmez, pasifleştirilir.
 

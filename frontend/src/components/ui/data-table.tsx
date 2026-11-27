@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { isValidElement, useMemo, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Download, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/kit";
@@ -14,6 +14,40 @@ export interface Column<T> {
   mono?: boolean;
   /** Hidden on narrow screens. */
   optional?: boolean;
+  /** Plain value for CSV export when the cell renders markup. */
+  text?: (row: T) => string | number;
+}
+
+/** Text of simple cells: strings, numbers, a status badge, or an element whose children are plain text. */
+function plain(node: ReactNode): string | number | undefined {
+  if (typeof node === "string" || typeof node === "number") return node;
+  if (!isValidElement(node)) return undefined;
+  const props = node.props as { status?: unknown; children?: ReactNode };
+  if (typeof props.status === "string") return props.status;
+  if (Array.isArray(props.children)) {
+    const parts = props.children.map(plain).filter((x) => x !== undefined);
+    return parts.length ? parts.join(" ") : undefined;
+  }
+  return plain(props.children);
+}
+
+function csvValue<T>(column: Column<T>, row: T): string {
+  const cell = column.cell(row);
+  const value = column.text?.(row) ?? plain(cell) ?? column.sort?.(row) ?? "";
+  const text = String(value);
+  return /[",\n;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** Downloads the filtered, sorted rows (all pages) as UTF-8 CSV that Excel opens directly. */
+function exportCsv<T>(name: string, columns: Column<T>[], rows: T[]) {
+  const header = columns.map((c) => c.header).filter(Boolean);
+  const used = columns.filter((c) => c.header);
+  const body = rows.map((row) => used.map((c) => csvValue(c, row)).join(","));
+  const blob = new Blob(["\uFEFF" + [header.join(","), ...body].join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = Object.assign(document.createElement("a"), { href: url, download: `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv` });
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 export function DataTable<T>({
@@ -61,8 +95,8 @@ export function DataTable<T>({
 
   return (
     <div>
-      {(search || toolbar) && (
-        <div className="flex flex-wrap items-center gap-2 border-b p-2.5">
+      {(search || toolbar || rows.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2 border-b p-2.5 print:hidden">
           {search && (
             <div className="relative w-full sm:w-64">
               <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" aria-hidden />
@@ -79,6 +113,12 @@ export function DataTable<T>({
             </div>
           )}
           {toolbar}
+          {visible.length > 0 && (
+            <Button variant="ghost" size="sm" className="ml-auto" onClick={() => exportCsv(caption, columns.filter((c) => c.header !== "Actions"), visible)}>
+              <Download />
+              Export CSV
+            </Button>
+          )}
         </div>
       )}
 

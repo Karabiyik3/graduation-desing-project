@@ -117,8 +117,8 @@ export function AppLayout() {
   }, [location.pathname]);
 
   return (
-    <div className="flex h-full overflow-hidden">
-      <aside className={cn("hidden shrink-0 flex-col bg-side text-side-ink lg:flex", collapsed ? "w-14" : "w-56")}>
+    <div className="flex h-full overflow-hidden print:block print:h-auto print:overflow-visible">
+      <aside className={cn("hidden shrink-0 flex-col bg-side text-side-ink lg:flex print:hidden", collapsed ? "w-14" : "w-56")}>
         <div className={cn("flex h-13 items-center border-b border-side-line text-white", collapsed ? "justify-center" : "px-4")}>
           <Logo compact={collapsed} />
         </div>
@@ -149,7 +149,7 @@ export function AppLayout() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-13 shrink-0 items-center gap-2 border-b bg-card px-3 sm:px-5">
+        <header className="flex h-13 shrink-0 items-center gap-2 border-b bg-card px-3 sm:px-5 print:hidden">
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}>
             <Menu />
           </Button>
@@ -178,7 +178,7 @@ export function AppLayout() {
             <RoleSwitcher />
           </div>
         </header>
-        <main id="main" className="flex-1 overflow-y-auto">
+        <main id="main" className="flex-1 overflow-y-auto print:overflow-visible">
           <div className="mx-auto max-w-[1280px] px-4 py-5 sm:px-6">
             <Outlet />
           </div>

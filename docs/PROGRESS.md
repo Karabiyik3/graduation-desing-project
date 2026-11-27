@@ -60,8 +60,8 @@ PostgreSQL testleri satış/satın alma → stok/finans → fatura/ödeme, trans
 
 ## Kullanım ve kalan bağımlılıklar
 
-1. VS Code'da `YusufErp.code-workspace` dosyasını aç; Docker Desktop açık olsun. Bu bilgisayarda ilk kurulum tamamlandı.
-2. **Run and Debug > Yusuf ERP - Backend > F5** ile başlat. Swagger: `http://127.0.0.1:5080/swagger`.
+1. VS Code'da `Erp.code-workspace` dosyasını aç; Docker Desktop açık olsun. Bu bilgisayarda ilk kurulum tamamlandı.
+2. **Run and Debug > ERP - Backend > F5** ile başlat. Swagger: `http://127.0.0.1:5080/swagger`.
 3. `.local/demo-accounts.json` içindeki sentetik hesapla Swagger'da giriş yap; `accessToken` ile **Authorize** kullan. Adımlar ve görevler [README](../README.md), iş kuralları [backend kullanımı](BACKEND-WORKFLOWS.md) içindedir.
 
 Normal F5 açılışı migration/seed uygulamaz. Beklenen iş kuralı hatalarının HTTP yanıtını durdurmaması için debug profilinde `justMyCode: false` kullanılır; izin/hata denetimleri korunur. Varsayılan build görevi yeniden **Backend: derle** olarak ayarlandı.

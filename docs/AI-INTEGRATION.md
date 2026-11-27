@@ -4,7 +4,7 @@ Yusuf'un sınırı `IErpTools` arayüzü ve normal ERP iş servisleridir. Bu rep
 
 ## Hazır okuma adaptörleri
 
-`backend/src/YusufErp.Contracts/Erp/IErpTools.cs` sabit ve tipli çağrıları tanımlar. `ErpTools` her çağrıda doğrulanmış HTTP bağlamından güncel ERP kullanıcısını ve izinlerini tekrar çözer. İstemci/model actor, rol, SQL, metot veya tablo adı sağlayamaz.
+`backend/src/Erp.Contracts/Erp/IErpTools.cs` sabit ve tipli çağrıları tanımlar. `ErpTools` her çağrıda doğrulanmış HTTP bağlamından güncel ERP kullanıcısını ve izinlerini tekrar çözer. İstemci/model actor, rol, SQL, metot veya tablo adı sağlayamaz.
 
 - Stok: ürün/depo kimlikleri, sayfalama, kaynak kimlikleri, miktar/değer ve sorgu zamanı.
 - Malzeme ihtiyacı: belirli reçete sürümü ve depo için ihtiyaç/eksik; üretim okuma/yönetim izni gerekir.

@@ -14,6 +14,7 @@ import { InventoryPage } from "@/pages/inventory";
 import { LiveModePage, LoginPage } from "@/pages/login";
 import { ForbiddenPage, NotFoundPage } from "@/pages/not-found";
 import { ProductionDetailPage, ProductionPage } from "@/pages/production";
+import { JobPostingPage, RecruitmentPage } from "@/pages/recruitment";
 import { SustainabilityPage } from "@/pages/sustainability";
 
 function Guard({ permission, children }: { permission: Permission; children: ReactElement }) {
@@ -46,6 +47,8 @@ const guarded: [string, Permission, ReactElement][] = [
   ["production", "production.read", <ProductionPage />],
   ["production/:id", "production.read", <ProductionDetailPage />],
   ["hr", "hr.read", <HrPage />],
+  ["recruitment", "recruit.manage", <RecruitmentPage />],
+  ["recruitment/:id", "recruit.manage", <JobPostingPage />],
   ["sustainability", "energy.read", <SustainabilityPage />],
   ["admin/users", "users.manage", <UsersPage />],
   ["admin/audit", "audit.read", <AuditPage />],

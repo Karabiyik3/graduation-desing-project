@@ -1,0 +1,19 @@
+using Microsoft.Extensions.Options;
+using Erp.Api.Domain;
+
+namespace Erp.Api.Configuration;
+
+public sealed class ErpOptionsValidator(IHostEnvironment environment, IOptions<AuthOptions> auth) : IValidateOptions<ErpOptions>
+{
+    public ValidateOptionsResult Validate(string? name, ErpOptions options)
+    {
+        if (!options.Enabled) return ValidateOptionsResult.Success;
+        try
+        {
+            ConnectionRules.ValidateRuntime(options.RuntimeConnection, environment.IsDevelopment());
+            auth.Value.Validate(environment.IsDevelopment());
+            return ValidateOptionsResult.Success;
+        }
+        catch (DomainException exception) { return ValidateOptionsResult.Fail(exception.Message); }
+    }
+}
