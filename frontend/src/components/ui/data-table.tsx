@@ -8,11 +8,11 @@ import { cn } from "@/lib/utils";
 export interface Column<T> {
   header: string;
   cell: (row: T) => ReactNode;
-  /** Verilirse sütun başlığı sıralanabilir olur. */
+  /** When set, the column header becomes sortable. */
   sort?: (row: T) => string | number;
   align?: "right";
   mono?: boolean;
-  /** Dar ekranda gizlenir. */
+  /** Hidden on narrow screens. */
   optional?: boolean;
 }
 
@@ -22,10 +22,10 @@ export function DataTable<T>({
   rowKey,
   onRowClick,
   search,
-  searchPlaceholder = "Ara",
+  searchPlaceholder = "Search",
   toolbar,
   pageSize = 12,
-  emptyTitle = "Kayıt bulunamadı",
+  emptyTitle = "No records found",
   caption,
 }: {
   columns: Column<T>[];
@@ -44,13 +44,13 @@ export function DataTable<T>({
   const [sort, setSort] = useState<{ index: number; dir: 1 | -1 } | null>(null);
 
   const visible = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase("tr");
-    const filtered = needle && search ? rows.filter((r) => search(r).toLocaleLowerCase("tr").includes(needle)) : rows;
+    const needle = query.trim().toLocaleLowerCase("en");
+    const filtered = needle && search ? rows.filter((r) => search(r).toLocaleLowerCase("en").includes(needle)) : rows;
     const sorter = sort ? columns[sort.index].sort : undefined;
     if (!sort || !sorter) return filtered;
     return [...filtered].sort((a, b) => {
       const [x, y] = [sorter(a), sorter(b)];
-      const result = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "tr");
+      const result = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "en");
       return result * sort.dir;
     });
   }, [rows, query, search, sort, columns]);
@@ -150,13 +150,13 @@ export function DataTable<T>({
       {pages > 1 && (
         <div className="flex items-center justify-between border-t px-3 py-2 text-xs text-muted-foreground">
           <span>
-            {visible.length} kayıt · Sayfa {current}/{pages}
+            {visible.length} records · Page {current}/{pages}
           </span>
           <div className="flex gap-1">
-            <Button aria-label="Önceki sayfa" variant="outline" size="sm" disabled={current === 1} onClick={() => setPage(current - 1)}>
+            <Button aria-label="Previous page" variant="outline" size="sm" disabled={current === 1} onClick={() => setPage(current - 1)}>
               <ChevronLeft />
             </Button>
-            <Button aria-label="Sonraki sayfa" variant="outline" size="sm" disabled={current === pages} onClick={() => setPage(current + 1)}>
+            <Button aria-label="Next page" variant="outline" size="sm" disabled={current === pages} onClick={() => setPage(current + 1)}>
               <ChevronRight />
             </Button>
           </div>

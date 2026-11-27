@@ -1,5 +1,17 @@
 # Yusuf çalışma durumu
 
+## 27 Kasım 2026 — AI öneri/onay yazmaları ve İngilizce istemci
+
+`CreatePurchaseDraft` ve `RequestOwnLeave` artık `503` döndürmüyor. AI önerisi `erp.ai_proposals` tablosuna yazılır (ek, yıkıcı olmayan `AiProposals` migration'ı). Öneri sahibi ayrıca onayladığında tek transaction'da normal Commerce/HR servisine delege edilir. Ayrıntı: [S09 bağlantı sözleşmesi](AI-INTEGRATION.md). Web istemcisinin bütün metinleri İngilizceye çevrildi; AI Asistan sayfası canlı modda öneri onay/ret listesini gösterir.
+
+**78/78 backend testi geçti** (birim 56, PostgreSQL 22). Migration yerel çalışma veritabanına uygulanmadan önce `.local/backups/` altına yedek alındı; `erp_runtime` yeni tabloda INSERT/UPDATE yetkisine sahip, DELETE yetkisi yok. Gerçek Supabase hesaplarıyla canlı API'de satın alma önerisi → sahip dışı onay `404` → sahip onayı → **Draft** sipariş ve izin önerisi → ret akışı denendi. Bu deneme çalışma veritabanına `AI-SMOKE-SUP` tedarikçisi, bir `AI-PO-` taslak siparişi ve öneri kayıtları ekledi. Sohbet/model sağlayıcısı bağlı değildir.
+
+## 19 Kasım 2026 — Canlı web istemcisi için okuma alanları
+
+Web istemcisinin `live` modu için geriye dönük uyumlu okuma alanları eklendi: kullanıcı rolleri, sipariş/fatura/üretim kayıt tarihleri, stok hareket türü ve kapsam yetkisine göre süzülen enerji kaynağı listesi. Migration gerekmedi; mevcut `CreatedAt` ve hareket türü kolonları kullanıldı. Enerji listesi ve ayrıntısı aynı görünürlük kuralını (`CanReadEnergySource`) paylaşır.
+
+**76/76 backend testi geçti** (birim 56, PostgreSQL entegrasyonu 20). Yeni testler enerji görünürlük kuralını ve yeni okuma alanlarını gerçek PostgreSQL üzerinde denetler. Yerel API'ye dokuz sentetik hesapla istemcinin gönderdiği biçimde okuma ve yazma istekleri gönderildi; istemcinin veri yükleyicisi dokuz rolde hatasız çalıştı. Testler yerel çalışma veritabanına sentetik smoke kayıtları ekledi (`SMK-`, `SAT-`, `URT-` önekli).
+
 ## 18 Kasım 2026 — Arda’nın istemcisiyle bağlantı
 
 Arda’nın `fdd2792` ve `c21d895` commit’leri Yusuf’un dalının geçmişine alındı. VS Code görevleri ile README iki ekibin adımlarını içeriyor. Backend’e yetkili muhasebe fişi listesi ve ayrıntısı, üretim malzeme satırı için tahmini maliyet ve listelerde `totalCount` alanı eklendi. [İstemci için API ayrıntıları](BACKEND-WORKFLOWS.md#ardanın-web-istemcisiyle-yerel-bağlantı)

@@ -1,10 +1,10 @@
-/** Ortak sayfalama isteği (backend PageRequest ile eşleşir) */
+/** Shared paging request (matches backend PageRequest) */
 export interface PageRequest {
   page: number;
   pageSize: number;
 }
 
-/** Ortak sayfalama yanıtı (backend PageResult<T> ile eşleşir) */
+/** Shared paging response (matches backend PageResult<T>) */
 export interface PageResult<T> {
   items: T[];
   page: number;
@@ -13,7 +13,7 @@ export interface PageResult<T> {
   queriedAtUtc: string;
 }
 
-/** Backend problem+json hata yapısı */
+/** Backend problem+json error shape */
 export interface ProblemDetails {
   type?: string;
   title: string;

@@ -40,7 +40,7 @@ export function Modal({
                 <Dialog.Description className="mt-0.5 text-xs text-muted-foreground">{description}</Dialog.Description>
               )}
             </div>
-            <Dialog.Close aria-label="Kapat" className="rounded p-1 hover:bg-muted">
+            <Dialog.Close aria-label="Close" className="rounded p-1 hover:bg-muted">
               <X className="size-4" />
             </Dialog.Close>
           </div>
@@ -55,7 +55,7 @@ export function ModalFooter({ onClose, submitLabel, danger }: { onClose: () => v
   return (
     <div className="mt-4 flex justify-end gap-2">
       <Button variant="ghost" onClick={onClose}>
-        Vazgeç
+        Cancel
       </Button>
       <Button type="submit" variant={danger ? "destructive" : "default"}>
         {submitLabel}
@@ -79,7 +79,7 @@ export interface Field {
 
 export type FormValues = Record<string, string>;
 
-/** Alan listesiyle tanımlanan form penceresi; iş kuralı hatasını pencere içinde gösterir. */
+/** Form dialog defined by a field list; shows business-rule errors inside the dialog. */
 export function FormDialog({
   open,
   onClose,
@@ -87,7 +87,7 @@ export function FormDialog({
   description,
   fields,
   initial,
-  submitLabel = "Kaydet",
+  submitLabel = "Save",
   danger,
   onSubmit,
   success,
@@ -114,7 +114,7 @@ export function FormDialog({
     });
     setValues(defaults);
     clearError();
-    // Form yalnızca pencere açıldığında başlangıç değerlerine döner.
+    // The form resets to its initial values only when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 

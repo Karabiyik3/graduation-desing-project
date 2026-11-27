@@ -367,6 +367,18 @@ public sealed class EnergyAllocation : Entity
     public string Basis { get; set; } = "";
 }
 
+public sealed class AiProposal : Entity
+{
+    public Guid OwnerId { get; set; }
+    public string Action { get; set; } = "";
+    public string Payload { get; set; } = "{}";
+    public string PayloadHash { get; set; } = "";
+    public string Status { get; set; } = "Pending";
+    public DateTimeOffset ExpiresAt { get; set; }
+    public Guid? ResultId { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+}
+
 public sealed class CommandRequest
 {
     public Guid ActorId { get; set; }

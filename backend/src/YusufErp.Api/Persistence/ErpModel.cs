@@ -246,6 +246,13 @@ public static class ErpModel
         energyAllocation.HasOne<ProductionOrder>().WithMany().HasForeignKey(x => x.ProductionOrderId).OnDelete(DeleteBehavior.Restrict);
         energyAllocation.HasOne<Warehouse>().WithMany().HasForeignKey(x => x.WarehouseId).OnDelete(DeleteBehavior.Restrict);
         energyAllocation.HasOne<TransportLeg>().WithMany().HasForeignKey(x => x.LegId).OnDelete(DeleteBehavior.Restrict);
+        var aiProposal = model.Entity<AiProposal>();
+        aiProposal.HasBaseType((Type?)null);
+        aiProposal.ToTable("ai_proposals");
+        aiProposal.ToTable(t => t.HasCheckConstraint("ck_ai_proposals_values",
+            "action IN ('CreatePurchaseDraft', 'RequestOwnLeave') AND status IN ('Pending', 'Executed', 'Rejected') AND (status = 'Executed') = (result_id IS NOT NULL) AND (status = 'Pending') = (decided_at IS NULL) AND length(payload) <= 20000"));
+        aiProposal.HasOne<AppUser>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        aiProposal.HasIndex(x => new { x.OwnerId, x.Status, x.ExpiresAt });
         var commandRequest = model.Entity<CommandRequest>();
         commandRequest.HasBaseType((Type?)null);
         commandRequest.ToTable("command_requests");
@@ -269,6 +276,8 @@ public static class ErpModel
                 if (property.ClrType == typeof(string))
                 {
                     if (JsonFields.Contains(property.Name)) property.SetColumnType("jsonb");
+                    // Exact text keeps the proposal fingerprint verifiable; jsonb would normalise key order and spacing.
+                    else if (property.Name == "Payload") property.SetColumnType("text");
                     else property.SetMaxLength(property.Name is "PayloadHash" ? 64 : property.Name is "Reason" or "Source" ? 500 : 160);
                 }
             }

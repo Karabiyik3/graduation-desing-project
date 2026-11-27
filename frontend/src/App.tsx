@@ -24,10 +24,11 @@ function Guard({ permission, children }: { permission: Permission; children: Rea
 function Protected() {
   const { actor, liveEmail, loading } = useAuth();
   if (loading) {
-    return <div className="flex h-full items-center justify-center text-muted-foreground">Yükleniyor…</div>;
+    return <div className="flex h-full items-center justify-center text-muted-foreground">Loading…</div>;
   }
-  if (DATA_MODE === "live") return liveEmail ? <LiveModePage /> : <Navigate to="/login" replace />;
-  return actor ? <AppLayout /> : <Navigate to="/login" replace />;
+  if (actor) return <AppLayout />;
+  if (DATA_MODE === "live" && liveEmail) return <LiveModePage />;
+  return <Navigate to="/login" replace />;
 }
 
 const guarded: [string, Permission, ReactElement][] = [

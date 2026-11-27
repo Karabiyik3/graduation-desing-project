@@ -28,49 +28,49 @@ export interface NavItem {
 
 export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
-    label: "Genel",
+    label: "General",
     items: [
-      { label: "Panel", to: "/", icon: LayoutDashboard },
-      { label: "İzinlerim", to: "/my-leave", icon: CalendarDays },
-      { label: "AI Asistan", to: "/assistant", icon: Bot },
+      { label: "Dashboard", to: "/", icon: LayoutDashboard },
+      { label: "My Leave", to: "/my-leave", icon: CalendarDays },
+      { label: "AI Assistant", to: "/assistant", icon: Bot },
     ],
   },
   {
-    label: "Ticaret",
+    label: "Commerce",
     items: [
-      { label: "Satış", to: "/sales", icon: Truck, permission: "sales.read" },
-      { label: "Satın Alma", to: "/purchasing", icon: ShoppingBag, permission: "purchase.read" },
-      { label: "İş Ortakları", to: "/partners", icon: Handshake, permission: "partners.read" },
+      { label: "Sales", to: "/sales", icon: Truck, permission: "sales.read" },
+      { label: "Purchasing", to: "/purchasing", icon: ShoppingBag, permission: "purchase.read" },
+      { label: "Partners", to: "/partners", icon: Handshake, permission: "partners.read" },
     ],
   },
   {
-    label: "Stok",
+    label: "Inventory",
     items: [
-      { label: "Stok Durumu", to: "/inventory", icon: Boxes, permission: "stock.read" },
-      { label: "Ürün ve Depo", to: "/catalog", icon: Package, permission: "catalog.read" },
+      { label: "Stock Levels", to: "/inventory", icon: Boxes, permission: "stock.read" },
+      { label: "Products & Warehouses", to: "/catalog", icon: Package, permission: "catalog.read" },
     ],
   },
   {
-    label: "Finans",
+    label: "Finance",
     items: [
-      { label: "Faturalar", to: "/invoices", icon: Receipt, permission: "finance.read" },
-      { label: "Ödemeler", to: "/payments", icon: CreditCard, permission: "finance.read" },
-      { label: "Muhasebe", to: "/accounting", icon: BookOpen, permission: "finance.read" },
+      { label: "Invoices", to: "/invoices", icon: Receipt, permission: "finance.read" },
+      { label: "Payments", to: "/payments", icon: CreditCard, permission: "finance.read" },
+      { label: "Accounting", to: "/accounting", icon: BookOpen, permission: "finance.read" },
     ],
   },
   {
-    label: "Operasyon",
+    label: "Operations",
     items: [
-      { label: "Üretim", to: "/production", icon: Factory, permission: "production.read" },
-      { label: "İnsan Kaynakları", to: "/hr", icon: Users, permission: "hr.read" },
-      { label: "Sürdürülebilirlik", to: "/sustainability", icon: Leaf, permission: "energy.read" },
+      { label: "Production", to: "/production", icon: Factory, permission: "production.read" },
+      { label: "Human Resources", to: "/hr", icon: Users, permission: "hr.read" },
+      { label: "Sustainability", to: "/sustainability", icon: Leaf, permission: "energy.read" },
     ],
   },
   {
-    label: "Yönetim",
+    label: "Administration",
     items: [
-      { label: "Kullanıcılar", to: "/admin/users", icon: UserCog, permission: "users.manage" },
-      { label: "İşlem Geçmişi", to: "/admin/audit", icon: ScrollText, permission: "audit.read" },
+      { label: "Users", to: "/admin/users", icon: UserCog, permission: "users.manage" },
+      { label: "Audit Log", to: "/admin/audit", icon: ScrollText, permission: "audit.read" },
     ],
   },
 ];

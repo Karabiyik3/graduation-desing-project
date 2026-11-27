@@ -8,7 +8,7 @@ function initialTheme(): Theme {
     const saved = localStorage.getItem(KEY);
     if (saved === "light" || saved === "dark") return saved;
   } catch {
-    /* Depolama kapalıysa sistem tercihi kullanılır. */
+    /* If storage is unavailable, the system preference is used. */
   }
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
@@ -26,7 +26,7 @@ export function useTheme() {
     try {
       localStorage.setItem(KEY, next);
     } catch {
-      /* Tercih yalnızca bu oturumda geçerli kalır. */
+      /* The preference only lasts for this session. */
     }
   };
   return { theme, toggle };

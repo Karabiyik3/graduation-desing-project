@@ -35,7 +35,8 @@ public static class ErpEndpoints
         var identity = api.MapGroup("").WithTags("Identity");
         identity.MapGet("/me", (HttpContext context) => Actor(context)).WithName("ResolveActor");
         identity.MapGet("/users", (ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
-            report.PageAsync(db.Set<AppUser>().OrderBy(x => x.DisplayName).ThenBy(x => x.Id).Select(x => new { x.Id, x.DisplayName, x.Active, x.Version }), page, pageSize, ct)).Needs(Capabilities.Users);
+            report.PageAsync(db.Set<AppUser>().OrderBy(x => x.DisplayName).ThenBy(x => x.Id).Select(x => new { x.Id, x.DisplayName, x.Active, x.Version,
+                Roles = (from userRole in db.Set<UserRole>() join role in db.Set<Role>() on userRole.RoleId equals role.Id where userRole.UserId == x.Id orderby role.Name select role.Name).ToArray() }), page, pageSize, ct)).Needs(Capabilities.Users);
         identity.MapGet("/roles", (ErpDbContext db, CancellationToken ct) => db.Set<Role>().OrderBy(x => x.Name).Select(x => new { x.Id, x.Name }).ToArrayAsync(ct)).Needs(Capabilities.Users);
         identity.MapPost("/users", async (Command<UserInput> command, IdentityService service, CommandExecutor executor, CancellationToken ct) =>
         {
@@ -63,7 +64,8 @@ public static class ErpEndpoints
         Command<ReversalInput, MovementResult>(inventory, "/stock-movements/{id:guid}/reversal", "ReverseMovement", [Capabilities.StockMove], (c, _, h, ct) => Service<InventoryService>(h).ReverseAsync(Id(h), c.Data, c.RequestId, ct));
         inventory.MapGet("/stock-movements", (ErpDbContext db, ReportService report, Guid? productId, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
             report.PageAsync(db.Set<StockLine>().Where(x => !productId.HasValue || x.ProductId == productId).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
-                .Select(x => new { x.Id, x.MovementId, x.ProductId, x.WarehouseId, x.SignedQuantity, x.SignedValue, x.CreatedAt }), page, pageSize, ct)).Needs(Capabilities.StockRead);
+                .Select(x => new { x.Id, x.MovementId, x.ProductId, x.WarehouseId, x.SignedQuantity, x.SignedValue, x.CreatedAt,
+                    MovementKind = db.Set<StockMovement>().Where(m => m.Id == x.MovementId).Select(m => m.Kind).FirstOrDefault() }), page, pageSize, ct)).Needs(Capabilities.StockRead);
 
         var commerce = api.MapGroup("").WithTags("Commerce");
         Command<PartnerInput, EntityResult>(commerce, "/partners", "SavePartner", [Capabilities.Sales, Capabilities.Purchase], SavePartner);
@@ -84,7 +86,7 @@ public static class ErpEndpoints
         {
             var permissions = Actor(h).Permissions;
             return report.PageAsync(db.Set<OrderRecord>().Where(x => permissions.Contains(Capabilities.CommercialSummary) || (x.Kind == "Sales" ? permissions.Contains(Capabilities.Sales) : permissions.Contains(Capabilities.Purchase)))
-                .OrderBy(x => x.Number).Select(x => new OrderDto(x.Id, x.Number, x.Kind, x.PartnerId, x.Status, x.Net, x.Tax, x.Version)), page, pageSize, ct);
+                .OrderBy(x => x.Number).Select(x => new OrderDto(x.Id, x.Number, x.Kind, x.PartnerId, x.Status, x.Net, x.Tax, x.Version, x.CreatedAt)), page, pageSize, ct);
         }).Needs(Capabilities.Sales, Capabilities.Purchase, Capabilities.CommercialSummary);
         commerce.MapGet("/orders/{id:guid}", async (Guid id, HttpContext h, ErpDbContext db, ReportService report, CancellationToken ct) =>
         {
@@ -133,7 +135,7 @@ public static class ErpEndpoints
         }).Needs(Capabilities.Finance);
         finance.MapGet("/invoices", (ErpDbContext db, ReportService report, Guid? partnerId, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
             report.PageAsync(db.Set<Invoice>().Where(x => !partnerId.HasValue || x.PartnerId == partnerId).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
-                .Select(x => new { x.Id, x.Number, x.Kind, x.PartnerId, x.OrderId, x.ReceiptId, x.Total, x.Status, x.JournalId, Outstanding = x.Total - db.Set<Allocation>().Where(a => a.InvoiceId == x.Id).Sum(a => a.Amount) }), page, pageSize, ct)).Needs(Capabilities.FinanceRead);
+                .Select(x => new { x.Id, x.Number, x.Kind, x.PartnerId, x.OrderId, x.ReceiptId, x.Total, x.Status, x.JournalId, Outstanding = x.Total - db.Set<Allocation>().Where(a => a.InvoiceId == x.Id).Sum(a => a.Amount), x.CreatedAt }), page, pageSize, ct)).Needs(Capabilities.FinanceRead);
         finance.MapGet("/finance/reports", (ReportService report, string kind, DateTimeOffset from, DateTimeOffset to, int page = 1, int pageSize = 25, CancellationToken ct = default) => report.FinanceAsync(kind, from, to, page, pageSize, ct)).Needs(Capabilities.FinanceRead);
         finance.MapGet("/invoices/{id:guid}", async (Guid id, ErpDbContext db, CancellationToken ct) =>
         {
@@ -156,7 +158,7 @@ public static class ErpEndpoints
         production.MapGet("/recipes", (ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
             report.PageAsync(db.Set<Recipe>().OrderBy(x => x.ProductId).ThenBy(x => x.RecipeVersion).Select(x => new { x.Id, x.ProductId, x.RecipeVersion, x.LaborPerUnit, x.OverheadPerUnit, x.Active }), page, pageSize, ct)).Needs(Capabilities.Production, Capabilities.ProductionRead);
         production.MapGet("/production-orders", (ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
-            report.PageAsync(db.Set<ProductionOrder>().OrderBy(x => x.Number).Select(x => new { x.Id, x.Number, x.BomId, x.WarehouseId, x.Planned, x.Accepted, x.Rejected, x.Status, x.TotalCost, x.Version, x.MovementId, x.JournalId }), page, pageSize, ct)).Needs(Capabilities.Production, Capabilities.ProductionRead);
+            report.PageAsync(db.Set<ProductionOrder>().OrderBy(x => x.Number).Select(x => new { x.Id, x.Number, x.BomId, x.WarehouseId, x.Planned, x.Accepted, x.Rejected, x.Status, x.TotalCost, x.Version, x.MovementId, x.JournalId, x.CreatedAt }), page, pageSize, ct)).Needs(Capabilities.Production, Capabilities.ProductionRead);
         production.MapGet("/production/requirements", (ProductionService service, Guid recipeId, Guid warehouseId, decimal quantity, CancellationToken ct) => service.RequirementsAsync(recipeId, warehouseId, quantity, ct)).Needs(Capabilities.Production, Capabilities.ProductionRead);
         production.MapGet("/recipes/{id:guid}", async (Guid id, ErpDbContext db, CancellationToken ct) =>
         {
@@ -205,19 +207,71 @@ public static class ErpEndpoints
         energy.MapGet("/energy/observations/{id:guid}", async (Guid id, HttpContext h, ErpDbContext db, CancellationToken ct) =>
         {
             var source = Rules.Found(await db.Set<EnergyObservation>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct));
-            using var metadata = System.Text.Json.JsonDocument.Parse(source.SourceMetadata);
-            var scope = metadata.RootElement.GetProperty("scope"); var permissions = Actor(h).Permissions;
-            var batch = scope.GetProperty("productionOrderIds").GetArrayLength() > 0;
-            var operational = scope.GetProperty("warehouseIds").GetArrayLength() > 0 || scope.GetProperty("legIds").GetArrayLength() > 0;
-            Rules.Require(permissions.Contains(Capabilities.EnergyRead) || (!batch || permissions.Contains(Capabilities.EnergyBatch)) && (!operational || permissions.Contains(Capabilities.EnergyWarehouse)),
-                "permission_denied", "Full source evidence requires access to every target scope.", 403);
+            Rules.Require(CanReadEnergySource(source.SourceMetadata, Actor(h).Permissions), "permission_denied", "Full source evidence requires access to every target scope.", 403);
             var allocations = await db.Set<EnergyAllocation>().Where(x => x.ObservationId == id).Select(x => new { x.ProductionOrderId, x.WarehouseId, x.LegId, x.Quantity, x.Basis }).ToArrayAsync(ct);
             return new { source.Id, source.Version, source.Carrier, source.Unit, source.Quantity, source.StartAt, source.EndAt, source.EvidenceStatus, source.SourceKey,
                 source.SourceMetadata, source.FactorId, source.SupersedesId, Active = !await db.Set<EnergyObservation>().AnyAsync(x => x.SupersedesId == id, ct), allocations };
         }).Needs(Capabilities.EnergyRead, Capabilities.EnergyBatch, Capabilities.EnergyWarehouse);
+        energy.MapGet("/energy/observations", async (HttpContext h, ErpDbContext db, TimeProvider time, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+        {
+            Rules.Require(page > 0 && pageSize is > 0 and <= 100, "invalid_pagination", "Use a positive page and pageSize between 1 and 100.");
+            // Scope metadata is JSON, so visibility uses the same in-memory rule as the detail route; the demo volume is small.
+            var permissions = Actor(h).Permissions;
+            var sources = await db.Set<EnergyObservation>().AsNoTracking().OrderByDescending(x => x.StartAt).ThenBy(x => x.Id)
+                .Select(x => new { x.Id, x.Version, x.Carrier, x.Unit, x.Quantity, x.StartAt, x.EndAt, x.EvidenceStatus, x.SourceKey, x.SourceMetadata, x.FactorId, x.SupersedesId }).ToArrayAsync(ct);
+            var visible = sources.Where(x => CanReadEnergySource(x.SourceMetadata, permissions)).ToArray();
+            var pageItems = visible.Skip((page - 1) * pageSize).Take(pageSize).ToArray();
+            var ids = pageItems.Select(x => x.Id).ToArray();
+            var replaced = (await db.Set<EnergyObservation>().Where(x => x.SupersedesId != null && ids.Contains(x.SupersedesId.Value)).Select(x => x.SupersedesId!.Value).ToArrayAsync(ct)).ToHashSet();
+            var allocations = (await db.Set<EnergyAllocation>().Where(x => ids.Contains(x.ObservationId))
+                .Select(x => new { x.ObservationId, x.ProductionOrderId, x.WarehouseId, x.LegId, x.Quantity, x.Basis }).ToArrayAsync(ct)).ToLookup(x => x.ObservationId);
+            var items = pageItems.Select(x => new { x.Id, x.Version, x.Carrier, x.Unit, x.Quantity, x.StartAt, x.EndAt, x.EvidenceStatus, x.SourceKey, x.SourceMetadata, x.FactorId, x.SupersedesId,
+                Active = !replaced.Contains(x.Id), allocations = allocations[x.Id].Select(a => new { a.ProductionOrderId, a.WarehouseId, a.LegId, a.Quantity, a.Basis }).ToArray() }).ToArray();
+            return new PageDto<object>(items, page, pageSize, visible.Length, time.GetUtcNow());
+        }).Needs(Capabilities.EnergyRead, Capabilities.EnergyBatch, Capabilities.EnergyWarehouse).WithName("ListEnergyObservations");
         energy.MapGet("/energy/factors", (ErpDbContext db, ReportService report, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
             report.PageAsync(db.Set<EnergyFactor>().OrderBy(x => x.Carrier).ThenBy(x => x.FactorVersion).Select(x => new { x.Id, x.Carrier, x.FromUnit, x.ToUnit, x.Factor, x.Source, x.FactorVersion, x.ValidFrom, x.ValidTo }), page, pageSize, ct))
             .Needs(Capabilities.EnergyRead, Capabilities.EnergyBatch, Capabilities.EnergyWarehouse);
+
+        // Fixed, typed AI tool surface. Reads re-check the current actor; writes only create proposals that the owner confirms separately.
+        var ai = api.MapGroup("/ai").WithTags("AI Tools");
+        ai.MapGet("/tools/stock", (IErpTools tools, Guid? productId, Guid? warehouseId, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+            tools.GetAvailabilityAsync(productId, warehouseId, page, pageSize, ct)).WithName("AiGetAvailability");
+        ai.MapGet("/tools/material-requirements", (IErpTools tools, Guid recipeId, Guid warehouseId, decimal quantity, CancellationToken ct) =>
+            tools.GetMaterialRequirementsAsync(recipeId, warehouseId, quantity, ct)).WithName("AiGetMaterialRequirements");
+        ai.MapGet("/tools/finance-summary", (IErpTools tools, CancellationToken ct) => tools.GetFinancialSummaryAsync(ct)).WithName("AiGetFinancialSummary");
+        ai.MapGet("/tools/own-leave", (IErpTools tools, TimeProvider time, int? year, CancellationToken ct) =>
+            tools.GetOwnLeaveContextAsync(year ?? time.GetUtcNow().Year, ct)).WithName("AiGetOwnLeaveContext");
+        ai.MapGet("/tools/energy", (IErpTools tools, DateTimeOffset from, DateTimeOffset to, Guid? productionOrderId, Guid? warehouseId, Guid? legId, CancellationToken ct) =>
+            tools.GetEnergyIndicatorsAsync(new EnergyScope(from, to, productionOrderId, warehouseId, legId), ct)).WithName("AiGetEnergyIndicators");
+        ai.MapPost("/proposals/purchase-draft", (Command<PurchaseDraftProposalInput> command, IErpTools tools, CancellationToken ct) =>
+            tools.ProposePurchaseDraftAsync(command, ct)).WithName("AiProposePurchaseDraft");
+        ai.MapPost("/proposals/own-leave", (Command<LeaveInput> command, IErpTools tools, CancellationToken ct) =>
+            tools.ProposeOwnLeaveAsync(command, ct)).WithName("AiProposeOwnLeave");
+        ai.MapGet("/proposals", (HttpContext h, ErpDbContext db, ReportService report, string? status, int page = 1, int pageSize = 25, CancellationToken ct = default) =>
+        {
+            var owner = Actor(h).Id;
+            return report.PageAsync(db.Set<AiProposal>().AsNoTracking().Where(x => x.OwnerId == owner && (status == null || x.Status == status))
+                .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
+                .Select(x => new ProposalDto(x.Id, x.Action, x.Status, x.Payload, x.ExpiresAt, x.Version, x.ResultId, x.CreatedAt, x.DecidedAt)), page, pageSize, ct);
+        }).WithName("AiListOwnProposals");
+        // Confirmation is a separate authenticated call by the proposal owner; no client/model flag can stand in for it.
+        ai.MapPost("/proposals/{id:guid}/confirm", async (VersionInput input, HttpContext h, IErpTools tools, ErpDbContext db, CancellationToken ct) =>
+        {
+            var id = Id(h); var owner = Actor(h).Id;
+            var action = await db.Set<AiProposal>().AsNoTracking().Where(x => x.Id == id && x.OwnerId == owner).Select(x => x.Action).SingleOrDefaultAsync(ct);
+            var reference = new ProposalReference(id, input.ExpectedVersion);
+            Guid result = action switch
+            {
+                ErpTools.PurchaseDraftAction => (await tools.CreatePurchaseDraftAsync(reference, ct)).Id,
+                ErpTools.OwnLeaveAction => (await tools.RequestOwnLeaveAsync(reference, ct)).Id,
+                _ => throw new DomainException(404, "not_found", "The record was not found.")
+            };
+            var row = await db.Set<AiProposal>().AsNoTracking().SingleAsync(x => x.Id == id, ct);
+            return ErpTools.Dto(row) with { ResultId = result };
+        }).WithName("AiConfirmProposal");
+        ai.MapPost("/proposals/{id:guid}/reject", (VersionInput input, HttpContext h, IErpTools tools, CancellationToken ct) =>
+            tools.RejectProposalAsync(new ProposalReference(Id(h), input.ExpectedVersion), ct)).WithName("AiRejectProposal");
 
         var platform = api.MapGroup("").WithTags("Platform");
         platform.MapGet("/dashboard", (HttpContext h, ReportService report, CancellationToken ct) => report.DashboardAsync(Actor(h), ct));
@@ -232,6 +286,16 @@ public static class ErpEndpoints
                 h.Response.Headers.CacheControl = "no-store";
                 return identityService.LoginAsync(input, ct);
             }).WithTags("Identity").WithName("LocalSupabaseSignIn").RequireRateLimiting("login");
+    }
+
+    /// <summary>Full evidence is visible with energy.read, or when the actor holds every scope type the source covers.</summary>
+    public static bool CanReadEnergySource(string sourceMetadata, IReadOnlyCollection<string> permissions)
+    {
+        using var metadata = System.Text.Json.JsonDocument.Parse(sourceMetadata);
+        var scope = metadata.RootElement.GetProperty("scope");
+        var batch = scope.GetProperty("productionOrderIds").GetArrayLength() > 0;
+        var operational = scope.GetProperty("warehouseIds").GetArrayLength() > 0 || scope.GetProperty("legIds").GetArrayLength() > 0;
+        return permissions.Contains(Capabilities.EnergyRead) || (!batch || permissions.Contains(Capabilities.EnergyBatch)) && (!operational || permissions.Contains(Capabilities.EnergyWarehouse));
     }
 
     private static Guid OwnEmployee(HttpContext context) => Actor(context).EmployeeId ?? throw new DomainException(403, "employee_not_linked", "An active linked employee record is required.");

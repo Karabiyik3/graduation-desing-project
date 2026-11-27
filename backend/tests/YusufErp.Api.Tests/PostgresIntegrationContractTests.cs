@@ -64,7 +64,7 @@ public sealed class PostgresIntegrationContractTests
     }
 
     [PostgresFact]
-    public async Task Erp_tools_use_current_actor_and_leave_unconfirmed_writes_closed()
+    public async Task Erp_tools_use_current_actor_and_ai_writes_stay_proposals_until_confirmed()
     {
         await using var f = await PostgresFixture.CreateAsync();
         await using var scope = f.Scope("Employee");
@@ -74,12 +74,88 @@ public sealed class PostgresIntegrationContractTests
         Assert.Contains($"employee:{employee.Id:D}", own.Sources!);
         var denied = await Assert.ThrowsAsync<DomainException>(() => tools.GetFinancialSummaryAsync(default));
         Assert.Equal(403, denied.Status);
-        var proposal = new ProposalReference(Guid.NewGuid(), 1);
-        var purchase = await Assert.ThrowsAsync<DomainException>(() => tools.CreatePurchaseDraftAsync(proposal, default));
-        var leave = await Assert.ThrowsAsync<DomainException>(() => tools.RequestOwnLeaveAsync(proposal, default));
-        Assert.Equal("ai_confirmation_contract_pending", purchase.Code);
-        Assert.Equal(purchase.Code, leave.Code);
-        Assert.False(await f.Admin.Set<OrderRecord>().AnyAsync());
+        var noPurchase = await Assert.ThrowsAsync<DomainException>(() => tools.ProposePurchaseDraftAsync(new(Guid.NewGuid(), new(Guid.NewGuid(), [new(f.Raw, 1, 1, 0)])), default));
+        Assert.Equal(403, noPurchase.Status);
+        var proposal = await tools.ProposeOwnLeaveAsync(new(Guid.NewGuid(), new(new DateOnly(2026, 12, 7), new DateOnly(2026, 12, 8), "Annual")), default);
+        Assert.Equal("Pending", proposal.Status);
         Assert.False(await f.Admin.Set<LeaveRequest>().AnyAsync());
+        var unknown = await Assert.ThrowsAsync<DomainException>(() => tools.RequestOwnLeaveAsync(new(Guid.NewGuid(), 1), default));
+        Assert.Equal(404, unknown.Status);
+        Assert.False(await f.Admin.Set<OrderRecord>().AnyAsync());
+    }
+
+    [PostgresFact]
+    public async Task Ai_purchase_draft_runs_only_on_owner_confirmation_through_normal_commerce_rules()
+    {
+        await using var f = await PostgresFixture.CreateAsync();
+        var supplier = await f.SendAsync<PartnerInput, EntityResult>("Purchasing Officer", "/api/v1/partners", new(null, null, "Supplier", "AI-SUP", "Synthetic supplier", "demo"));
+        var proposal = await f.SendAsync<PurchaseDraftProposalInput, ProposalDto>("Purchasing Officer", "/api/v1/ai/proposals/purchase-draft", new(supplier.Id, [new(f.Raw, 5, 10, .2m)]));
+        Assert.Equal(("CreatePurchaseDraft", "Pending", 1L), (proposal.Action, proposal.Status, proposal.Version));
+        Assert.False(await f.Admin.Set<OrderRecord>().AnyAsync());
+
+        using var manager = f.Client("Manager");
+        Assert.Equal(HttpStatusCode.NotFound, (await manager.PostAsJsonAsync($"/api/v1/ai/proposals/{proposal.Id}/confirm", new VersionInput(1))).StatusCode);
+        using var owner = f.Client("Purchasing Officer");
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync($"/api/v1/ai/proposals/{proposal.Id}/confirm", new VersionInput(7))).StatusCode);
+        Assert.False(await f.Admin.Set<OrderRecord>().AnyAsync());
+
+        var confirmed = await (await owner.PostAsJsonAsync($"/api/v1/ai/proposals/{proposal.Id}/confirm", new VersionInput(1))).Content.ReadFromJsonAsync<ProposalDto>();
+        Assert.Equal("Executed", confirmed!.Status);
+        var order = await f.Admin.Set<OrderRecord>().AsNoTracking().SingleAsync();
+        Assert.Equal((order.Id, "Draft", "Purchase", supplier.Id, 50m), (confirmed.ResultId!.Value, order.Status, order.Kind, order.PartnerId, order.Net));
+        Assert.Equal(f.Subject("Purchasing Officer"), order.CreatedBy);
+
+        var replay = await owner.PostAsJsonAsync($"/api/v1/ai/proposals/{proposal.Id}/confirm", new VersionInput(1));
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal(1, await f.Admin.Set<OrderRecord>().CountAsync());
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync($"/api/v1/ai/proposals/{proposal.Id}/reject", new VersionInput(2))).StatusCode);
+        var listed = await owner.GetFromJsonAsync<PageDto<ProposalDto>>("/api/v1/ai/proposals");
+        Assert.Equal("Executed", Assert.Single(listed!.Items).Status);
+        Assert.Empty((await manager.GetFromJsonAsync<PageDto<ProposalDto>>("/api/v1/ai/proposals"))!.Items);
+        Assert.Equal(1, await f.Admin.Set<AuditEvent>().CountAsync(x => x.Operation == "AiCreatePurchaseDraft" && x.Outcome == "Succeeded"));
+        await f.AssertIntegrityAsync();
+    }
+
+    [PostgresFact]
+    public async Task Ai_leave_proposal_rejects_expired_tampered_rejected_and_revoked_confirmations()
+    {
+        await using var f = await PostgresFixture.CreateAsync();
+        using var employee = f.Client("Employee");
+        async Task<ProposalDto> Propose(int day) => await f.SendAsync<LeaveInput, ProposalDto>("Employee", "/api/v1/ai/proposals/own-leave", new(new DateOnly(2026, 12, day), new DateOnly(2026, 12, day), "Annual"));
+        async Task<(HttpStatusCode Status, string Body)> Confirm(ProposalDto p)
+        {
+            var response = await employee.PostAsJsonAsync($"/api/v1/ai/proposals/{p.Id}/confirm", new VersionInput(p.Version));
+            return (response.StatusCode, await response.Content.ReadAsStringAsync());
+        }
+
+        var expired = await Propose(7);
+        await f.Admin.Database.ExecuteSqlInterpolatedAsync($"UPDATE erp.ai_proposals SET expires_at = now() - interval '1 minute' WHERE id = {expired.Id}");
+        var late = await Confirm(expired);
+        Assert.Equal(HttpStatusCode.Conflict, late.Status); Assert.Contains("proposal_expired", late.Body);
+
+        var tampered = await Propose(8);
+        await f.Admin.Database.ExecuteSqlInterpolatedAsync($"UPDATE erp.ai_proposals SET payload = replace(payload, '2026-12-08', '2026-12-31') WHERE id = {tampered.Id}");
+        var changed = await Confirm(tampered);
+        Assert.Equal(HttpStatusCode.Conflict, changed.Status); Assert.Contains("proposal_tampered", changed.Body);
+
+        var rejected = await Propose(9);
+        Assert.Equal(HttpStatusCode.OK, (await employee.PostAsJsonAsync($"/api/v1/ai/proposals/{rejected.Id}/reject", new VersionInput(1))).StatusCode);
+        var afterReject = await Confirm(rejected);
+        Assert.Equal(HttpStatusCode.Conflict, afterReject.Status);
+
+        var revoked = await Propose(10);
+        await f.Admin.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM erp.user_roles WHERE user_id = {f.Subject("Employee")}");
+        Assert.Equal(HttpStatusCode.Forbidden, (await Confirm(revoked)).Status);
+        Assert.False(await f.Admin.Set<LeaveRequest>().AnyAsync());
+        var roleId = await f.Admin.Set<Role>().Where(x => x.Name == "Employee").Select(x => x.Id).SingleAsync();
+        await f.Admin.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO erp.user_roles(user_id, role_id) VALUES ({f.Subject("Employee")}, {roleId})");
+
+        var ok = await Confirm(revoked);
+        Assert.Equal(HttpStatusCode.OK, ok.Status);
+        var leave = await f.Admin.Set<LeaveRequest>().AsNoTracking().SingleAsync();
+        var own = await f.Admin.Set<Employee>().SingleAsync(x => x.UserId == f.Subject("Employee"));
+        Assert.Equal((own.Id, "Pending", new DateOnly(2026, 12, 10)), (leave.EmployeeId, leave.Status, leave.StartDate));
+        Assert.Equal(1, await f.Admin.Set<AiProposal>().CountAsync(x => x.Status == "Executed" && x.ResultId == leave.Id));
+        await f.AssertIntegrityAsync();
     }
 }

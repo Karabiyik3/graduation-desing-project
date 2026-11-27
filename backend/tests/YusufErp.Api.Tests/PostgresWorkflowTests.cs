@@ -192,4 +192,32 @@ public sealed class PostgresWorkflowTests
         Assert.Equal(160, converted.Quantity); Assert.Equal(0, converted.MissingFactorSources); Assert.Contains(measured.Id, converted.SourceIds!); Assert.NotNull(converted.QueriedAtUtc);
         Assert.DoesNotContain(leg.ObservationId, converted.SourceIds!); await f.AssertIntegrityAsync();
     }
+
+    [PostgresFact]
+    public async Task Client_reads_include_user_roles_order_dates_and_scoped_energy_sources()
+    {
+        await using var f = await PostgresFixture.CreateAsync();
+        using var admin = f.Client("Administrator");
+        var users = (await admin.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/v1/users?page=1&pageSize=100")).GetProperty("items");
+        Assert.Contains(users.EnumerateArray(), x => x.GetProperty("id").GetGuid() == f.Subject("Accountant")
+            && x.GetProperty("roles").EnumerateArray().Select(r => r.GetString()).SequenceEqual(new[] { "Accountant", "Employee" }));
+
+        var supplier = await f.SendAsync<PartnerInput, EntityResult>("Purchasing Officer", "/api/v1/partners", new(null, null, "Supplier", "TEST-DATE", "Synthetic supplier", "demo"));
+        var order = await f.SendAsync<OrderInput, OrderDto>("Purchasing Officer", "/api/v1/orders", new(null, null, "TEST-DATE-PO", "Purchase", supplier.Id, [new(f.Raw, 1, 10, .2m)]));
+        Assert.NotNull(order.CreatedAt);
+        var opening = await f.OpenStockAsync(f.Raw, 2, 5);
+        using var stock = f.Client("Warehouse Officer");
+        var lines = (await stock.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/v1/stock-movements?page=1&pageSize=100")).GetProperty("items");
+        Assert.Contains(lines.EnumerateArray(), x => x.GetProperty("movementId").GetGuid() == opening.Id && x.GetProperty("movementKind").GetString() == "In");
+
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero); var end = start.AddMonths(1);
+        var source = await f.SendAsync<ObservationInput, EntityResult>("Warehouse Officer", "/api/v1/energy/observations", new("Electricity", "kWh", start, end, "Estimated", 50, null, null, "LIST", "Synthetic estimate", null, null, null, [new(null, f.A, null, 50, "Warehouse scope")]));
+        using var warehouse = f.Client("Warehouse Officer");
+        var visible = (await warehouse.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/v1/energy/observations?page=1&pageSize=100")).GetProperty("items");
+        var row = Assert.Single(visible.EnumerateArray(), x => x.GetProperty("id").GetGuid() == source.Id);
+        Assert.True(row.GetProperty("active").GetBoolean()); Assert.Equal(50, row.GetProperty("allocations")[0].GetProperty("quantity").GetDecimal());
+        using var planner = f.Client("Production Planner");
+        var hidden = (await planner.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/v1/energy/observations?page=1&pageSize=100")).GetProperty("items");
+        Assert.DoesNotContain(hidden.EnumerateArray(), x => x.GetProperty("id").GetGuid() == source.Id);
+    }
 }

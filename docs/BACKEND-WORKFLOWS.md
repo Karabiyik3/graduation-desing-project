@@ -74,5 +74,9 @@ VS Code'dan açılan Vite sunucusu `/api` isteklerini yerel backend'e yönlendir
 | Üretim malzeme maliyeti | `GET /api/v1/production/requirements` için `recipeId`, `warehouseId` ve `quantity` gönderilir. Her satırın `plannedCost` değeri, gereken miktar × seçilen depodaki ortalama birim maliyettir ve kuruşa yuvarlanır. Stok gereken miktarın altında olsa da bütün ihtiyaç fiyatlanır. Pozitif bakiye yoksa sonuç `null` olur. Bu alan malzeme tahminidir. Gerçekleşen parti maliyeti tamamlama işleminde hesaplanır. |
 | Planın ilk tahmini | `POST /api/v1/production-orders` yanıtındaki `requirements` plan anındaki maliyetleri içerir. Aynı komut tekrarlandığında ilk sonuç döner. Ayrı GET sorgusu deponun o anki bakiyesini kullanır. |
 | Sayfalama | ERP listelerinde `totalCount` ve önceki istemcilerin kullandığı `total` aynı toplam kayıt sayısını verir. |
+| Kullanıcı rolleri | `GET /api/v1/users` her kullanıcı için ada göre sıralı `roles` dizisini döndürür. Rol değişikliği `PUT /api/v1/users/{id}/roles` ile tam rol listesi gönderilerek yapılır. |
+| Kayıt tarihleri | Sipariş (`OrderDto.createdAt`), fatura ve üretim emri listeleri `createdAt` alanını içerir. Alan isteğe bağlıdır; eski istemciler etkilenmez. |
+| Stok hareket türü | `GET /api/v1/stock-movements` satırlarında `movementKind` bulunur: `In`, `Out`, `Transfer`, `Delivery`, `Receipt`, `Production`, `Reversal`. Nakliye payı yalnızca `Transfer` hareketine bağlanabilir. |
+| Enerji kaynakları | `GET /api/v1/energy/observations?page=1&pageSize=25` en yeni dönemden başlar. Görünürlük ayrıntı ucuyla aynıdır: `energy.read` hepsini, diğer roller yalnızca bütün kapsam türlerine yetkili oldukları kaynakları görür. Her satır `active` ve `allocations` alanlarını içerir. |
 
-Canlı girişten sonra iş ekranlarını açmak ve demo rol kontrollerini `/me` izinlerine bağlamak frontend entegrasyonunda Arda'nın sorumluluğundadır.
+Web istemcisinin `live` modu bu uçları kullanır ve `/me` izinlerini ekran yetkilerine çevirir. API'nin saklamadığı sipariş deposu ve notu yalnızca istemcinin tarayıcısında tutulur.

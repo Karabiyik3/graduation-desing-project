@@ -98,5 +98,5 @@ public sealed class CommerceService(ErpDbContext db, InventoryService inventory,
         return new(fulfilmentId, posting.Movement.Id, journal.Id, order.Version);
     }
 
-    public static OrderDto Dto(OrderRecord order) => new(order.Id, order.Number, order.Kind, order.PartnerId, order.Status, order.Net, order.Tax, order.Version);
+    public static OrderDto Dto(OrderRecord order) => new(order.Id, order.Number, order.Kind, order.PartnerId, order.Status, order.Net, order.Tax, order.Version, order.CreatedAt);
 }

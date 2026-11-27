@@ -22,44 +22,44 @@ function useTasks() {
 
   if (can("purchase.decide")) {
     db.orders
-      .filter((o) => o.kind === "purchase" && o.status === "Onay Bekliyor")
-      .forEach((o) => tasks.push({ label: `${o.id} karar bekliyor`, detail: money(orderTotal(o).gross), to: `/purchasing/${o.id}` }));
+      .filter((o) => o.kind === "purchase" && o.status === "Pending Approval")
+      .forEach((o) => tasks.push({ label: `${o.id} awaiting decision`, detail: money(orderTotal(o).gross), to: `/purchasing/${o.id}` }));
   }
   if (can("purchase.write")) {
     db.orders
-      .filter((o) => o.kind === "purchase" && o.status === "Taslak")
-      .forEach((o) => tasks.push({ label: `${o.id} taslak`, detail: "Onaya gönderilmedi", to: `/purchasing/${o.id}` }));
+      .filter((o) => o.kind === "purchase" && o.status === "Draft")
+      .forEach((o) => tasks.push({ label: `${o.id} draft`, detail: "Not submitted for approval", to: `/purchasing/${o.id}` }));
   }
   if (can("purchase.receive")) {
     db.orders
-      .filter((o) => o.kind === "purchase" && (o.status === "Onaylandı" || o.status === "Kısmi"))
-      .forEach((o) => tasks.push({ label: `${o.id} mal kabul`, detail: "Teslim alınacak ürün var", to: `/purchasing/${o.id}` }));
+      .filter((o) => o.kind === "purchase" && (o.status === "Approved" || o.status === "Partial"))
+      .forEach((o) => tasks.push({ label: `${o.id} goods receipt`, detail: "Items waiting to be received", to: `/purchasing/${o.id}` }));
   }
   if (can("sales.deliver")) {
     db.orders
-      .filter((o) => o.kind === "sales" && (o.status === "Onaylandı" || o.status === "Kısmi"))
-      .forEach((o) => tasks.push({ label: `${o.id} teslimat`, detail: "Sevk edilecek ürün var", to: `/sales/${o.id}` }));
+      .filter((o) => o.kind === "sales" && (o.status === "Approved" || o.status === "Partial"))
+      .forEach((o) => tasks.push({ label: `${o.id} delivery`, detail: "Items waiting to be shipped", to: `/sales/${o.id}` }));
   }
   if (can("finance.write")) {
     db.orders
       .filter((o) => o.lines.some((l) => l.fulfilled > l.invoiced))
-      .forEach((o) => tasks.push({ label: `${o.id} faturalanacak`, detail: "Faturasız teslim/kabul var", to: `/${o.kind === "sales" ? "sales" : "purchasing"}/${o.id}` }));
+      .forEach((o) => tasks.push({ label: `${o.id} to invoice`, detail: "Uninvoiced delivery/receipt", to: `/${o.kind === "sales" ? "sales" : "purchasing"}/${o.id}` }));
     db.invoices
-      .filter((i) => invoiceStatus(db, i, today()) === "Vadesi Geçti")
-      .forEach((i) => tasks.push({ label: `${i.id} vadesi geçti`, detail: money(invoiceOpen(db, i)), to: `/invoices/${i.id}` }));
+      .filter((i) => invoiceStatus(db, i, today()) === "Overdue")
+      .forEach((i) => tasks.push({ label: `${i.id} overdue`, detail: money(invoiceOpen(db, i)), to: `/invoices/${i.id}` }));
   }
   if (can("production.write")) {
     db.productionOrders
-      .filter((o) => o.status === "Planlandı")
+      .filter((o) => o.status === "Planned")
       .forEach((o) => {
         const short = requirements(db, o).some((r) => r.shortage > 0);
-        tasks.push({ label: `${o.id} ${short ? "malzeme eksik" : "tamamlanabilir"}`, detail: `${qty(o.qty)} adet`, to: `/production/${o.id}` });
+        tasks.push({ label: `${o.id} ${short ? "material shortage" : "ready to complete"}`, detail: `${qty(o.qty)} units`, to: `/production/${o.id}` });
       });
   }
   if (can("leave.decide")) {
     db.leaves
-      .filter((l) => l.status === "Bekliyor" && l.employeeId !== actor.employeeId)
-      .forEach((l) => tasks.push({ label: `${l.id} izin kararı`, detail: `${l.days} gün`, to: "/hr?tab=leave" }));
+      .filter((l) => l.status === "Pending" && l.employeeId !== actor.employeeId)
+      .forEach((l) => tasks.push({ label: `${l.id} leave decision`, detail: `${l.days} days`, to: "/hr?tab=leave" }));
   }
   return tasks;
 }
@@ -70,7 +70,7 @@ function WarehouseValueChart() {
   const max = Math.max(...rows.map((r) => r.value), 1);
   return (
     <Card>
-      <CardHeader title="Depo bazında stok değeri" description="Ağırlıklı ortalama maliyetle" />
+      <CardHeader title="Stock value by warehouse" description="At weighted average cost" />
       <ul className="space-y-3.5 p-4">
         {rows.map((row) => (
           <li key={row.name} title={`${row.name}: ${money(row.value)}`}>
@@ -97,35 +97,35 @@ export function DashboardPage() {
   const leave = employee ? leaveBalance(db, employee) : null;
   const openOf = (kind: "sales" | "purchase") =>
     db.invoices.filter((i) => i.kind === kind).reduce((sum, i) => sum + invoiceOpen(db, i), 0);
-  const openSales = db.orders.filter((o) => o.kind === "sales" && (o.status === "Onaylandı" || o.status === "Kısmi"));
-  const pendingPurchases = db.orders.filter((o) => o.kind === "purchase" && o.status === "Onay Bekliyor");
+  const openSales = db.orders.filter((o) => o.kind === "sales" && (o.status === "Approved" || o.status === "Partial"));
+  const pendingPurchases = db.orders.filter((o) => o.kind === "purchase" && o.status === "Pending Approval");
   const overdueOf = (kind: "sales" | "purchase") =>
-    db.invoices.filter((i) => i.kind === kind && invoiceStatus(db, i, today()) === "Vadesi Geçti").length;
+    db.invoices.filter((i) => i.kind === kind && invoiceStatus(db, i, today()) === "Overdue").length;
   const overdueSales = overdueOf("sales");
   const overduePurchases = overdueOf("purchase");
-  const planned = db.productionOrders.filter((o) => o.status === "Planlandı").length;
-  const pendingLeaves = db.leaves.filter((l) => l.status === "Bekliyor").length;
+  const planned = db.productionOrders.filter((o) => o.status === "Planned").length;
+  const pendingLeaves = db.leaves.filter((l) => l.status === "Pending").length;
 
   return (
     <>
-      <PageHeader title={`Merhaba, ${actor.name.split(" ")[0]}`} description="Rolünüzle ilgili güncel özet ve bekleyen işler." />
+      <PageHeader title={`Hello, ${actor.name.split(" ")[0]}`} description="Current summary and pending work for your role." />
 
       <StatGrid>
-        {can("sales.read") && <Stat label="Açık satış siparişi" value={openSales.length} hint={money(openSales.reduce((s, o) => s + orderTotal(o).gross, 0))} />}
-        {can("purchase.read") && <Stat label="Onay bekleyen alım" value={pendingPurchases.length} hint={money(pendingPurchases.reduce((s, o) => s + orderTotal(o).gross, 0))} />}
-        {can("stock.read") && <Stat label="Stok değeri" value={money(stockValue(db))} hint={low.length ? `${low.length} ürün eşik altında` : "Eşik altında ürün yok"} tone={low.length ? "warn" : undefined} />}
-        {can("finance.read") && <Stat label="Açık alacak" value={money(openOf("sales"))} hint={overdueSales ? `${overdueSales} fatura vadesi geçti` : "Vadesi geçen yok"} tone={overdueSales ? "bad" : undefined} />}
-        {can("finance.read") && <Stat label="Açık borç" value={money(openOf("purchase"))} hint={overduePurchases ? `${overduePurchases} fatura vadesi geçti` : "Vadesi geçen yok"} tone={overduePurchases ? "bad" : undefined} />}
-        {can("production.read") && <Stat label="Planlanan üretim" value={planned} hint="emir" />}
-        {can("hr.read") && <Stat label="Bekleyen izin" value={pendingLeaves} hint="talep" />}
-        {leave && <Stat label="Kalan yıllık izin" value={`${leave.remaining} gün`} hint={leave.pending ? `${leave.pending} gün onay bekliyor` : undefined} />}
+        {can("sales.read") && <Stat label="Open sales orders" value={openSales.length} hint={money(openSales.reduce((s, o) => s + orderTotal(o).gross, 0))} />}
+        {can("purchase.read") && <Stat label="Purchases awaiting approval" value={pendingPurchases.length} hint={money(pendingPurchases.reduce((s, o) => s + orderTotal(o).gross, 0))} />}
+        {can("stock.read") && <Stat label="Stock value" value={money(stockValue(db))} hint={low.length ? `${low.length} products below reorder level` : "No products below reorder level"} tone={low.length ? "warn" : undefined} />}
+        {can("finance.read") && <Stat label="Open receivables" value={money(openOf("sales"))} hint={overdueSales ? `${overdueSales} invoices overdue` : "Nothing overdue"} tone={overdueSales ? "bad" : undefined} />}
+        {can("finance.read") && <Stat label="Open payables" value={money(openOf("purchase"))} hint={overduePurchases ? `${overduePurchases} invoices overdue` : "Nothing overdue"} tone={overduePurchases ? "bad" : undefined} />}
+        {can("production.read") && <Stat label="Planned production" value={planned} hint="orders" />}
+        {can("hr.read") && <Stat label="Pending leave" value={pendingLeaves} hint="requests" />}
+        {leave && <Stat label="Annual leave remaining" value={`${leave.remaining} days`} hint={leave.pending ? `${leave.pending} days awaiting approval` : undefined} />}
       </StatGrid>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Bekleyen işler" description={tasks.length ? `${tasks.length} iş` : undefined} />
+          <CardHeader title="Pending work" description={tasks.length ? `${tasks.length} items` : undefined} />
           {tasks.length === 0 ? (
-            <EmptyState title="Bekleyen işiniz yok" />
+            <EmptyState title="You have no pending work" />
           ) : (
             <ul className="max-h-80 overflow-y-auto">
               {tasks.map((task) => (
@@ -145,9 +145,9 @@ export function DashboardPage() {
 
         {can("stock.read") && (
           <Card>
-            <CardHeader title="Yeniden sipariş eşiğindeki ürünler" />
+            <CardHeader title="Products at reorder level" />
             {low.length === 0 ? (
-              <EmptyState title="Tüm ürünler eşiğin üzerinde" />
+              <EmptyState title="All products are above reorder level" />
             ) : (
               <ul>
                 {low.map(({ product, qty: amount }) => (
@@ -165,7 +165,7 @@ export function DashboardPage() {
 
         {can("audit.read") && (
           <Card>
-            <CardHeader title="Son işlemler" action={<Link to="/admin/audit" className="text-xs text-primary hover:underline">Tümü</Link>} />
+            <CardHeader title="Recent activity" action={<Link to="/admin/audit" className="text-xs text-primary hover:underline">View all</Link>} />
             <ul>
               {[...db.audit].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6).map((event) => (
                 <li key={event.id} className="flex items-center gap-3 border-b px-4 py-2 text-[13px] last:border-b-0">

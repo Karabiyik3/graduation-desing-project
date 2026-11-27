@@ -27,9 +27,9 @@ export function invoiceOpen(db: Db, invoice: Invoice) {
 
 export function invoiceStatus(db: Db, invoice: Invoice, today: string) {
   const open = invoiceOpen(db, invoice);
-  if (open <= 0) return "Ödendi";
-  if (invoice.dueDate < today) return "Vadesi Geçti";
-  return invoicePaid(db, invoice) > 0 ? "Kısmi Ödendi" : "Açık";
+  if (open <= 0) return "Paid";
+  if (invoice.dueDate < today) return "Overdue";
+  return invoicePaid(db, invoice) > 0 ? "Partially Paid" : "Open";
 }
 
 export const paymentUnallocated = (payment: Db["payments"][number]) =>
@@ -37,7 +37,7 @@ export const paymentUnallocated = (payment: Db["payments"][number]) =>
 
 export function reservedQty(db: Db, productId: string, warehouseId: string) {
   return db.orders
-    .filter((o) => o.kind === "sales" && o.warehouseId === warehouseId && (o.status === "Onaylandı" || o.status === "Kısmi"))
+    .filter((o) => o.kind === "sales" && o.warehouseId === warehouseId && (o.status === "Approved" || o.status === "Partial"))
     .flatMap((o) => o.lines)
     .filter((l) => l.productId === productId)
     .reduce((s, l) => s + l.qty - l.fulfilled, 0);
@@ -81,9 +81,9 @@ export function requirements(db: Db, order: ProductionOrder) {
 }
 
 export function leaveBalance(db: Db, employee: Employee) {
-  const own = db.leaves.filter((l) => l.employeeId === employee.id && l.type === "Yıllık");
-  const used = own.filter((l) => l.status === "Onaylandı").reduce((s, l) => s + l.days, 0);
-  const pending = own.filter((l) => l.status === "Bekliyor").reduce((s, l) => s + l.days, 0);
+  const own = db.leaves.filter((l) => l.employeeId === employee.id && l.type === "Annual");
+  const used = own.filter((l) => l.status === "Approved").reduce((s, l) => s + l.days, 0);
+  const pending = own.filter((l) => l.status === "Pending").reduce((s, l) => s + l.days, 0);
   return { entitlement: employee.leaveEntitlement, used, pending, remaining: employee.leaveEntitlement - used };
 }
 
@@ -98,13 +98,13 @@ export function workdays(start: string, end: string) {
   return count;
 }
 
-/** Demo parametreleri: gerçek vergi veya SGK hesabı değildir. */
+/** Demo parameters: not a real tax or social-security calculation. */
 export const PAYROLL_DEMO = { overtimeMultiplier: 1.5, monthlyHours: 225, deductionRate: 0.15 };
 
 export function payrollDraft(db: Db, employee: Employee, period: string) {
   const entries = db.timeEntries.filter((t) => t.employeeId === employee.id && t.date.startsWith(period));
   if (entries.length === 0) {
-    return { ok: false as const, reason: "Bu dönem için çalışma kaydı yok" };
+    return { ok: false as const, reason: "No time entries for this period" };
   }
   const hours = entries.reduce((s, t) => s + t.hours, 0);
   const overtime = entries.reduce((s, t) => s + t.overtime, 0);
@@ -133,18 +133,18 @@ export function energyIndicators(db: Db): Indicator[] {
 
   const production: Indicator[] = db.productionOrders.map((order) => {
     const label = `${order.id} · ${productName(db, order.productId)}`;
-    const rows = allocationsFor("Üretim", order.id);
-    if (!order.result || order.result.good <= 0) return { target: order.id, label, ok: false, reason: "Geçerli üretim çıktısı yok" };
-    if (rows.length === 0) return { target: order.id, label, ok: false, reason: "Enerji dağıtımı yapılmamış" };
+    const rows = allocationsFor("Production", order.id);
+    if (!order.result || order.result.good <= 0) return { target: order.id, label, ok: false, reason: "No valid production output" };
+    if (rows.length === 0) return { target: order.id, label, ok: false, reason: "No energy allocated" };
     const total = rows.reduce((s, a) => s + a.qty, 0);
     return {
       target: order.id,
       label,
       ok: true,
       value: round4(total / order.result.good),
-      unit: "kWh/adet",
+      unit: "kWh/unit",
       estimated: isEstimated(rows.map((r) => r.observationId)),
-      formula: `${total} kWh ÷ ${order.result.good} adet`,
+      formula: `${total} kWh ÷ ${order.result.good} units`,
     };
   });
 
@@ -152,19 +152,19 @@ export function energyIndicators(db: Db): Indicator[] {
     .filter((o) => o.kind === "sales")
     .flatMap((o) => o.fulfilments)
     .map((shipment) => {
-      const label = `${shipment.id} · sevkiyat`;
-      const rows = allocationsFor("Sevkiyat", shipment.id);
+      const label = `${shipment.id} · shipment`;
+      const rows = allocationsFor("Shipment", shipment.id);
       const units = shipment.lines.reduce((s, l) => s + l.qty, 0);
-      if (rows.length === 0) return { target: shipment.id, label, ok: false as const, reason: "Yakıt dağıtımı yapılmamış" };
+      if (rows.length === 0) return { target: shipment.id, label, ok: false as const, reason: "No fuel allocated" };
       const total = rows.reduce((s, a) => s + a.qty, 0);
       return {
         target: shipment.id,
         label,
         ok: true as const,
         value: round4(total / units),
-        unit: "L/adet",
+        unit: "L/unit",
         estimated: isEstimated(rows.map((r) => r.observationId)),
-        formula: `${total} L ÷ ${units} adet`,
+        formula: `${total} L ÷ ${units} units`,
       };
     });
 

@@ -21,7 +21,7 @@ public sealed record MovementResult(Guid Id, decimal TotalValue, Guid? JournalId
 public sealed record StockDto(Guid ProductId, Guid WarehouseId, decimal Quantity, decimal InventoryValue, decimal? AverageCost, bool BelowReorderLevel, long Version);
 public sealed record OrderItem(Guid ProductId, decimal Quantity, decimal UnitPrice, decimal DemoTaxRate);
 public sealed record OrderInput(Guid? Id, long? ExpectedVersion, string Number, string Kind, Guid PartnerId, OrderItem[] Lines);
-public sealed record OrderDto(Guid Id, string Number, string Kind, Guid PartnerId, string Status, decimal Net, decimal Tax, long Version);
+public sealed record OrderDto(Guid Id, string Number, string Kind, Guid PartnerId, string Status, decimal Net, decimal Tax, long Version, DateTimeOffset? CreatedAt = null);
 public sealed record OrderLineDto(Guid Id, Guid ProductId, decimal Quantity, decimal UnitPrice, decimal DemoTaxRate, decimal Fulfilled);
 public sealed record OrderDetail(OrderDto Order, OrderLineDto[] Lines);
 public sealed record FulfilmentItem(Guid OrderLineId, decimal Quantity);

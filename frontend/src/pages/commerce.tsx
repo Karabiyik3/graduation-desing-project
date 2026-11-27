@@ -15,8 +15,8 @@ import { useActor } from "@/hooks/use-auth";
 import { date, dateTime, money, qty } from "@/lib/format";
 
 const COPY = {
-  sales: { title: "Satış Siparişleri", one: "Satış siparişi", base: "/sales", partner: "Müşteri", partnerKind: "Müşteri", action: "Teslimat", doc: "Teslimatlar", description: "Sipariş fiziksel stoğu düşürmez, stok teslimatta azalır." },
-  purchase: { title: "Satın Alma", one: "Satın alma", base: "/purchasing", partner: "Tedarikçi", partnerKind: "Tedarikçi", action: "Mal kabul", doc: "Mal kabulleri", description: "Taslak, onaya gönderilir; yetkili karardan sonra mal kabul yapılır." },
+  sales: { title: "Sales Orders", one: "Sales order", base: "/sales", partner: "Customer", partnerKind: "Customer", action: "Delivery", doc: "Deliveries", description: "An order does not reduce physical stock; stock decreases on delivery." },
+  purchase: { title: "Purchasing", one: "Purchase", base: "/purchasing", partner: "Supplier", partnerKind: "Supplier", action: "Goods receipt", doc: "Goods receipts", description: "Drafts are submitted for approval; goods are received after an authorised decision." },
 } as const;
 
 interface DraftLine {
@@ -30,7 +30,7 @@ function OrderDialog({ kind, open, onClose }: { kind: OrderKind; open: boolean; 
   const navigate = useNavigate();
   const copy = COPY[kind];
   const partners = db.partners.filter((p) => p.kind === copy.partnerKind && p.active);
-  const products = db.products.filter((p) => p.active && (kind === "sales" ? p.type !== "Hammadde" : p.type !== "Mamul"));
+  const products = db.products.filter((p) => p.active && (kind === "sales" ? p.type !== "Raw Material" : p.type !== "Finished Good"));
   const warehouses = db.warehouses.filter((w) => w.active);
   const blank = (): DraftLine => {
     const product = products[0];
@@ -45,11 +45,12 @@ function OrderDialog({ kind, open, onClose }: { kind: OrderKind; open: boolean; 
   useEffect(() => {
     if (!open) return;
     setPartnerId(partners[0]?.id ?? "");
-    setWarehouseId(kind === "sales" ? "DEP-MRK" : "DEP-URT");
+    const preferred = kind === "sales" ? "DEP-MRK" : "DEP-URT";
+    setWarehouseId(db.warehouses.some((w) => w.id === preferred) ? preferred : (db.warehouses.find((w) => w.active)?.id ?? ""));
     setNote("");
     setLines([blank()]);
     clearError();
-    // Form yalnızca pencere açıldığında sıfırlanır.
+    // The form only resets when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -68,12 +69,13 @@ function OrderDialog({ kind, open, onClose }: { kind: OrderKind; open: boolean; 
         note: note.trim(),
         lines: lines.map((l) => ({ productId: l.productId, qty: Number(l.qty), price: Number(l.price), vat: 20 })),
       });
-      navigate(`${copy.base}/${id}`);
-    }, kind === "sales" ? "Sipariş oluşturuldu." : "Taslak oluşturuldu.");
+      if (typeof id === "string") return navigate(`${copy.base}/${id}`);
+      return id.then((created) => navigate(`${copy.base}/${created}`));
+    }, kind === "sales" ? "Order created." : "Draft created.");
   }
 
   return (
-    <Modal open={open} onClose={onClose} wide title={kind === "sales" ? "Yeni satış siparişi" : "Yeni satın alma taslağı"}>
+    <Modal open={open} onClose={onClose} wide title={kind === "sales" ? "New sales order" : "New purchase draft"}>
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
@@ -83,18 +85,18 @@ function OrderDialog({ kind, open, onClose }: { kind: OrderKind; open: boolean; 
             </Select>
           </div>
           <div className="space-y-1">
-            <Label htmlFor="warehouse" className="text-xs">Depo</Label>
+            <Label htmlFor="warehouse" className="text-xs">Warehouse</Label>
             <Select id="warehouse" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
               {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </Select>
           </div>
         </div>
         <fieldset className="space-y-2">
-          <legend className="mb-1 text-xs font-medium">Satırlar</legend>
+          <legend className="mb-1 text-xs font-medium">Lines</legend>
           {lines.map((line, index) => (
             <div key={index} className="grid grid-cols-[1fr_72px_96px_32px] items-center gap-1.5">
               <Select
-                aria-label="Ürün"
+                aria-label="Product"
                 value={line.productId}
                 onChange={(e) => {
                   const product = products.find((p) => p.id === e.target.value);
@@ -103,24 +105,24 @@ function OrderDialog({ kind, open, onClose }: { kind: OrderKind; open: boolean; 
               >
                 {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
-              <Input aria-label="Miktar" type="number" min="0" step="any" required value={line.qty} onChange={(e) => patch(index, { qty: e.target.value })} />
-              <Input aria-label="Birim fiyat" placeholder="Fiyat" type="number" min="0" step="any" required value={line.price} onChange={(e) => patch(index, { price: e.target.value })} />
-              <Button variant="ghost" size="icon" className="size-8" aria-label="Satırı sil" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, i) => i !== index))}>
+              <Input aria-label="Quantity" type="number" min="0" step="any" required value={line.qty} onChange={(e) => patch(index, { qty: e.target.value })} />
+              <Input aria-label="Unit price" placeholder="Price" type="number" min="0" step="any" required value={line.price} onChange={(e) => patch(index, { price: e.target.value })} />
+              <Button variant="ghost" size="icon" className="size-8" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, i) => i !== index))}>
                 <Trash2 />
               </Button>
             </div>
           ))}
           <div className="flex items-center justify-between">
-            <Button variant="ghost" size="sm" onClick={() => setLines([...lines, blank()])}><Plus />Satır ekle</Button>
-            <span className="text-xs text-muted-foreground">KDV hariç <span className="num text-foreground">{money(total || 0)}</span> · %20 KDV (demo)</span>
+            <Button variant="ghost" size="sm" onClick={() => setLines([...lines, blank()])}><Plus />Add line</Button>
+            <span className="text-xs text-muted-foreground">Excl. VAT <span className="num text-foreground">{money(total || 0)}</span> · 20% VAT (demo)</span>
           </div>
         </fieldset>
         <div className="space-y-1">
-          <Label htmlFor="note" className="text-xs">Not</Label>
+          <Label htmlFor="note" className="text-xs">Note</Label>
           <Input id="note" value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
         {error && <ErrorNote>{error}</ErrorNote>}
-        <ModalFooter onClose={onClose} submitLabel="Oluştur" />
+        <ModalFooter onClose={onClose} submitLabel="Create" />
       </form>
     </Modal>
   );
@@ -138,17 +140,17 @@ export function OrdersPage({ kind }: { kind: OrderKind }) {
   const columns: Column<Order>[] = [
     { header: "No", cell: (o) => o.id, mono: true, sort: (o) => o.id },
     { header: copy.partner, cell: (o) => <span className="font-medium">{partnerName(db, o.partnerId)}</span>, sort: (o) => partnerName(db, o.partnerId) },
-    { header: "Tarih", cell: (o) => date(o.date), mono: true, sort: (o) => o.date },
-    { header: "Depo", cell: (o) => warehouseName(db, o.warehouseId), optional: true },
-    { header: "Tutar (KDV dahil)", align: "right", mono: true, cell: (o) => money(orderTotal(o).gross), sort: (o) => orderTotal(o).gross },
-    { header: "Durum", cell: (o) => <StatusBadge status={o.status} />, sort: (o) => o.status },
+    { header: "Date", cell: (o) => date(o.date), mono: true, sort: (o) => o.date },
+    { header: "Warehouse", cell: (o) => warehouseName(db, o.warehouseId), optional: true },
+    { header: "Amount (incl. VAT)", align: "right", mono: true, cell: (o) => money(orderTotal(o).gross), sort: (o) => orderTotal(o).gross },
+    { header: "Status", cell: (o) => <StatusBadge status={o.status} />, sort: (o) => o.status },
   ];
   return (
     <>
       <PageHeader
         title={copy.title}
         description={copy.description}
-        actions={can(kind === "sales" ? "sales.write" : "purchase.write") && <Button onClick={() => setCreating(true)}><Plus />{kind === "sales" ? "Yeni sipariş" : "Yeni taslak"}</Button>}
+        actions={can(kind === "sales" ? "sales.write" : "purchase.write") && <Button onClick={() => setCreating(true)}><Plus />{kind === "sales" ? "New order" : "New draft"}</Button>}
       />
       <Card>
         <DataTable
@@ -158,10 +160,10 @@ export function OrdersPage({ kind }: { kind: OrderKind }) {
           rowKey={(o) => o.id}
           onRowClick={(o) => navigate(`${copy.base}/${o.id}`)}
           search={(o) => `${o.id} ${partnerName(db, o.partnerId)}`}
-          searchPlaceholder={`No veya ${copy.partner.toLocaleLowerCase("tr")} ara`}
+          searchPlaceholder={`Search no. or ${copy.partner.toLocaleLowerCase("en")}`}
           toolbar={
-            <Select aria-label="Durum" className="w-40" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">Tüm durumlar</option>
+            <Select aria-label="Status" className="w-40" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">All statuses</option>
               {statuses.map((s) => <option key={s}>{s}</option>)}
             </Select>
           }
@@ -183,7 +185,7 @@ function FulfilDialog({ order, open, onClose }: { order: Order; open: boolean; o
     if (!open) return;
     setValues(Object.fromEntries(pending.map((l) => [l.productId, String(l.qty - l.fulfilled)])));
     clearError();
-    // Miktarlar yalnızca pencere açıldığında kalan değere döner.
+    // Quantities reset to the remaining amount only when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -191,7 +193,7 @@ function FulfilDialog({ order, open, onClose }: { order: Order; open: boolean; o
     event.preventDefault();
     submit(
       () => fulfilOrder(order.id, Object.fromEntries(Object.entries(values).map(([key, value]) => [key, Number(value)]))),
-      `${copy.action} kaydedildi. Stok ve muhasebe birlikte güncellendi.`,
+      `${copy.action} saved. Stock and accounting were updated together.`,
     );
   }
 
@@ -200,7 +202,7 @@ function FulfilDialog({ order, open, onClose }: { order: Order; open: boolean; o
       open={open}
       onClose={onClose}
       title={`${copy.action} · ${order.id}`}
-      description={`${warehouseName(db, order.warehouseId)} deposu. Stok ve muhasebe kaydı tek işlemde yazılır.`}
+      description={`Warehouse: ${warehouseName(db, order.warehouseId)}. Stock and accounting entries are written in a single transaction.`}
     >
       <form onSubmit={handleSubmit} className="space-y-3">
         {pending.map((line) => (
@@ -208,8 +210,8 @@ function FulfilDialog({ order, open, onClose }: { order: Order; open: boolean; o
             <Label htmlFor={line.productId} className="block text-[13px]">
               {productName(db, line.productId)}
               <span className="block text-xs font-normal text-muted-foreground">
-                Kalan {qty(line.qty - line.fulfilled)}
-                {order.kind === "sales" && ` · Depoda ${qty(onHand(db, line.productId, order.warehouseId))}`}
+                Remaining {qty(line.qty - line.fulfilled)}
+                {order.kind === "sales" && ` · In stock ${qty(onHand(db, line.productId, order.warehouseId))}`}
               </span>
             </Label>
             <Input
@@ -223,7 +225,7 @@ function FulfilDialog({ order, open, onClose }: { order: Order; open: boolean; o
           </div>
         ))}
         {error && <ErrorNote>{error}</ErrorNote>}
-        <ModalFooter onClose={onClose} submitLabel={`${copy.action} kaydet`} />
+        <ModalFooter onClose={onClose} submitLabel={`Save ${copy.action.toLocaleLowerCase("en")}`} />
       </form>
     </Modal>
   );
@@ -236,21 +238,21 @@ export function OrderDetailPage({ kind }: { kind: OrderKind }) {
   const [dialog, setDialog] = useState<"fulfil" | "approve" | "reject" | null>(null);
   const copy = COPY[kind];
   const order = db.orders.find((o) => o.id === id && o.kind === kind);
-  if (!order) return <EmptyState title="Sipariş bulunamadı" />;
+  if (!order) return <EmptyState title="Order not found" />;
 
   const total = orderTotal(order);
-  const open = order.status === "Onaylandı" || order.status === "Kısmi";
+  const open = order.status === "Approved" || order.status === "Partial";
   const canFulfil = open && can(kind === "sales" ? "sales.deliver" : "purchase.receive");
   const canInvoice = can("finance.write") && order.lines.some((l) => l.fulfilled > l.invoiced);
   const invoices = db.invoices.filter((i) => i.orderId === order.id);
 
   const lineColumns: Column<OrderLine>[] = [
-    { header: "Ürün", cell: (l) => <span className="font-medium">{productName(db, l.productId)}</span> },
-    { header: "Miktar", align: "right", mono: true, cell: (l) => qty(l.qty) },
-    { header: kind === "sales" ? "Teslim" : "Kabul", align: "right", mono: true, cell: (l) => qty(l.fulfilled) },
-    { header: "Faturalanan", align: "right", mono: true, cell: (l) => qty(l.invoiced), optional: true },
-    { header: "Birim fiyat", align: "right", mono: true, cell: (l) => money(l.price), optional: true },
-    { header: "Tutar", align: "right", mono: true, cell: (l) => money(l.qty * l.price) },
+    { header: "Product", cell: (l) => <span className="font-medium">{productName(db, l.productId)}</span> },
+    { header: "Quantity", align: "right", mono: true, cell: (l) => qty(l.qty) },
+    { header: kind === "sales" ? "Delivered" : "Received", align: "right", mono: true, cell: (l) => qty(l.fulfilled) },
+    { header: "Invoiced", align: "right", mono: true, cell: (l) => qty(l.invoiced), optional: true },
+    { header: "Unit price", align: "right", mono: true, cell: (l) => money(l.price), optional: true },
+    { header: "Amount", align: "right", mono: true, cell: (l) => money(l.qty * l.price) },
   ];
 
   return (
@@ -265,16 +267,16 @@ export function OrderDetailPage({ kind }: { kind: OrderKind }) {
         description={partnerName(db, order.partnerId)}
         actions={
           <>
-            {order.status === "Taslak" && can("purchase.write") && (
-              <Button onClick={() => attempt(() => submitPurchase(order.id, order.version), "Onaya gönderildi.")}>Onaya gönder</Button>
+            {order.status === "Draft" && can("purchase.write") && (
+              <Button onClick={() => attempt(() => submitPurchase(order.id, order.version), "Submitted for approval.")}>Submit for approval</Button>
             )}
-            {order.status === "Onay Bekliyor" && can("purchase.decide") && (
+            {order.status === "Pending Approval" && can("purchase.decide") && (
               <>
-                <Button variant="destructive" onClick={() => setDialog("reject")}>Reddet</Button>
-                <Button onClick={() => setDialog("approve")}>Onayla</Button>
+                <Button variant="destructive" onClick={() => setDialog("reject")}>Reject</Button>
+                <Button onClick={() => setDialog("approve")}>Approve</Button>
               </>
             )}
-            {canInvoice && <Button variant="outline" onClick={() => attempt(() => postInvoice(order.id), "Fatura ve muhasebe kaydı oluşturuldu.")}>Fatura kes</Button>}
+            {canInvoice && <Button variant="outline" onClick={() => attempt(() => postInvoice(order.id), "Invoice and journal entry created.")}>Issue invoice</Button>}
             {canFulfil && <Button onClick={() => setDialog("fulfil")}>{copy.action}</Button>}
           </>
         }
@@ -284,26 +286,26 @@ export function OrderDetailPage({ kind }: { kind: OrderKind }) {
         <Card>
           <DefinitionList
             items={[
-              ["Tarih", date(order.date)],
-              ["Depo", warehouseName(db, order.warehouseId)],
-              ["Oluşturan", order.createdBy],
-              ["Sürüm", `v${order.version}`],
+              ["Date", date(order.date)],
+              ["Warehouse", warehouseName(db, order.warehouseId)],
+              ["Created by", order.createdBy],
+              ["Version", `v${order.version}`],
               ["Net", <span className="num">{money(total.net)}</span>],
-              ["KDV (demo)", <span className="num">{money(total.vat)}</span>],
-              ["Toplam", <span className="num">{money(total.gross)}</span>],
-              ["Not", order.note || "—"],
+              ["VAT (demo)", <span className="num">{money(total.vat)}</span>],
+              ["Total", <span className="num">{money(total.gross)}</span>],
+              ["Note", order.note || "—"],
             ]}
           />
         </Card>
         <Card>
-          <CardHeader title="Satırlar" />
-          <DataTable caption="Sipariş satırları" columns={lineColumns} rows={order.lines} rowKey={(l) => l.productId} />
+          <CardHeader title="Lines" />
+          <DataTable caption="Order lines" columns={lineColumns} rows={order.lines} rowKey={(l) => l.productId} />
         </Card>
         <div className="grid gap-4 lg:grid-cols-2">
           <Card>
             <CardHeader title={copy.doc} />
             {order.fulfilments.length === 0 ? (
-              <EmptyState title="Henüz kayıt yok" />
+              <EmptyState title="No records yet" />
             ) : (
               <ul>
                 {order.fulfilments.map((f) => (
@@ -316,9 +318,9 @@ export function OrderDetailPage({ kind }: { kind: OrderKind }) {
             )}
           </Card>
           <Card>
-            <CardHeader title={kind === "purchase" ? "Kararlar ve faturalar" : "Faturalar"} />
+            <CardHeader title={kind === "purchase" ? "Decisions & invoices" : "Invoices"} />
             {order.decisions.length + invoices.length === 0 ? (
-              <EmptyState title="Henüz kayıt yok" />
+              <EmptyState title="No records yet" />
             ) : (
               <ul>
                 {order.decisions.map((d) => (
@@ -343,13 +345,13 @@ export function OrderDetailPage({ kind }: { kind: OrderKind }) {
       <FormDialog
         open={dialog === "approve" || dialog === "reject"}
         onClose={() => setDialog(null)}
-        title={dialog === "reject" ? "Satın almayı reddet" : "Satın almayı onayla"}
+        title={dialog === "reject" ? "Reject purchase" : "Approve purchase"}
         description={`${order.id} · ${money(total.gross)}`}
-        fields={[{ name: "note", label: dialog === "reject" ? "Ret gerekçesi" : "Not (isteğe bağlı)", type: "textarea", required: dialog === "reject" }]}
-        submitLabel={dialog === "reject" ? "Reddet" : "Onayla"}
+        fields={[{ name: "note", label: dialog === "reject" ? "Reason for rejection" : "Note (optional)", type: "textarea", required: dialog === "reject" }]}
+        submitLabel={dialog === "reject" ? "Reject" : "Approve"}
         danger={dialog === "reject"}
-        success="Karar kaydedildi."
-        onSubmit={(v) => decidePurchase(order.id, dialog === "reject" ? "Reddedildi" : "Onaylandı", v.note, order.version)}
+        success="Decision saved."
+        onSubmit={(v) => decidePurchase(order.id, dialog === "reject" ? "Rejected" : "Approved", v.note, order.version)}
       />
     </>
   );

@@ -16,18 +16,18 @@ export function UsersPage() {
   const db = useDb();
   const [editing, setEditing] = useState<AppUser | null>(null);
   const columns: Column<AppUser>[] = [
-    { header: "Ad", cell: (u) => <span className="font-medium">{u.name}</span>, sort: (u) => u.name },
-    { header: "E-posta", cell: (u) => u.email, optional: true },
-    { header: "Rol", cell: (u) => ROLE_LABELS[u.role], sort: (u) => ROLE_LABELS[u.role] },
-    { header: "Durum", cell: (u) => <StatusBadge status={u.active ? "Aktif" : "Pasif"} /> },
+    { header: "Name", cell: (u) => <span className="font-medium">{u.name}</span>, sort: (u) => u.name },
+    { header: "Email", cell: (u) => u.email || "—", optional: true },
+    { header: "Role", cell: (u) => (u.role ? ROLE_LABELS[u.role] : "—"), sort: (u) => (u.role ? ROLE_LABELS[u.role] : "") },
+    { header: "Status", cell: (u) => <StatusBadge status={u.active ? "Active" : "Inactive"} /> },
     {
-      header: "İşlem",
+      header: "Actions",
       align: "right",
       cell: (u) => (
         <div className="flex justify-end gap-1">
-          <Button size="sm" variant="ghost" onClick={() => setEditing(u)}>Rol değiştir</Button>
-          <Button size="sm" variant="ghost" onClick={() => attempt(() => updateUser(u.id, { active: !u.active }), u.active ? "Kullanıcı pasifleştirildi." : "Kullanıcı etkinleştirildi.")}>
-            {u.active ? "Pasifleştir" : "Etkinleştir"}
+          <Button size="sm" variant="ghost" onClick={() => setEditing(u)}>Change role</Button>
+          <Button size="sm" variant="ghost" onClick={() => attempt(() => updateUser(u.id, { active: !u.active }), u.active ? "User deactivated." : "User activated.")}>
+            {u.active ? "Deactivate" : "Activate"}
           </Button>
         </div>
       ),
@@ -35,17 +35,17 @@ export function UsersPage() {
   ];
   return (
     <>
-      <PageHeader title="Kullanıcılar" description="Kullanıcılar silinmez, geçmiş kayıtlar korunsun diye pasifleştirilir." />
+      <PageHeader title="Users" description="Users are never deleted; they are deactivated so historical records stay intact." />
       <Card>
-        <DataTable caption="Kullanıcılar" columns={columns} rows={db.users} rowKey={(u) => u.id} search={(u) => `${u.name} ${u.email}`} searchPlaceholder="Ad veya e-posta ara" />
+        <DataTable caption="Users" columns={columns} rows={db.users} rowKey={(u) => u.id} search={(u) => `${u.name} ${u.email}`} searchPlaceholder="Search name or email" />
       </Card>
       <FormDialog
         open={!!editing}
         onClose={() => setEditing(null)}
-        title={`Rol değiştir · ${editing?.name ?? ""}`}
-        fields={[{ name: "role", label: "Rol", type: "select", options: roleOptions, full: true }]}
+        title={`Change role · ${editing?.name ?? ""}`}
+        fields={[{ name: "role", label: "Role", type: "select", options: roleOptions, full: true }]}
         initial={{ role: editing?.role ?? "employee" }}
-        success="Rol güncellendi."
+        success="Role updated."
         onSubmit={(v) => editing && updateUser(editing.id, { role: v.role as Role })}
       />
     </>
@@ -60,31 +60,31 @@ export function AuditPage() {
     [db.audit, outcome],
   );
   const columns: Column<AuditEvent>[] = [
-    { header: "Zaman", cell: (e) => dateTime(e.at), mono: true, sort: (e) => e.at },
-    { header: "Kullanıcı", cell: (e) => e.actor, sort: (e) => e.actor },
-    { header: "İşlem", cell: (e) => e.action },
-    { header: "Kayıt", cell: (e) => e.reference, mono: true },
-    { header: "Sonuç", cell: (e) => <div title={e.detail}><StatusBadge status={e.outcome} /></div> },
-    { header: "Açıklama", cell: (e) => e.detail || "—", optional: true },
+    { header: "Time", cell: (e) => dateTime(e.at), mono: true, sort: (e) => e.at },
+    { header: "User", cell: (e) => e.actor, sort: (e) => e.actor },
+    { header: "Action", cell: (e) => e.action },
+    { header: "Record", cell: (e) => e.reference, mono: true },
+    { header: "Outcome", cell: (e) => <div title={e.detail}><StatusBadge status={e.outcome} /></div> },
+    { header: "Detail", cell: (e) => e.detail || "—", optional: true },
     { header: "Correlation ID", cell: (e) => e.correlationId.slice(0, 8), mono: true, optional: true },
   ];
   return (
     <>
-      <PageHeader title="İşlem Geçmişi" description="Başarılı ve reddedilen işlemler salt okunur listelenir." />
+      <PageHeader title="Audit Log" description="Successful and rejected actions, listed read-only." />
       <Card>
         <DataTable
-          caption="İşlem geçmişi"
+          caption="Audit log"
           columns={columns}
           rows={rows}
           rowKey={(e) => e.id}
           pageSize={15}
           search={(e) => `${e.actor} ${e.action} ${e.reference}`}
-          searchPlaceholder="Kullanıcı, işlem veya kayıt ara"
+          searchPlaceholder="Search user, action or record"
           toolbar={
-            <Select aria-label="Sonuç" className="w-40" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
-              <option value="">Tüm sonuçlar</option>
-              <option value="Başarılı">Başarılı</option>
-              <option value="Reddedildi">Reddedildi</option>
+            <Select aria-label="Outcome" className="w-40" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+              <option value="">All outcomes</option>
+              <option value="Success">Success</option>
+              <option value="Rejected">Rejected</option>
             </Select>
           }
         />

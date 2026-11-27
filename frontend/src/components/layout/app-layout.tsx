@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { ChevronsUpDown, FlaskConical, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X } from "lucide-react";
+import { ChevronsUpDown, DatabaseZap, FlaskConical, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ROLE_LABELS, can } from "@/data/permissions";
+import { ROLE_LABELS } from "@/data/permissions";
 import { PERSONAS } from "@/data/seed";
 import type { Role } from "@/data/types";
 import { useActor, useAuth } from "@/hooks/use-auth";
+import { LIVE } from "@/lib/mode";
 import { NAV_GROUPS } from "@/lib/nav";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -22,11 +23,11 @@ function Logo({ compact }: { compact?: boolean }) {
 }
 
 function SidebarContent({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
-  const { actor } = useActor();
+  const { can } = useActor();
   return (
-    <nav aria-label="Ana menü" className="flex-1 overflow-y-auto px-2 py-3">
+    <nav aria-label="Main menu" className="flex-1 overflow-y-auto px-2 py-3">
       {NAV_GROUPS.map((group) => {
-        const items = group.items.filter((item) => !item.permission || can(actor.role, item.permission));
+        const items = group.items.filter((item) => !item.permission || can(item.permission));
         if (items.length === 0) return null;
         return (
           <div key={group.label} className="mb-4">
@@ -80,8 +81,8 @@ function RoleSwitcher() {
       </Dropdown.Trigger>
       <Dropdown.Portal>
         <Dropdown.Content align="end" sideOffset={6} className="z-50 w-60 rounded-md border bg-card p-1 shadow-lg">
-          <Dropdown.Label className="px-2 py-1 text-[11px] text-muted-foreground">Demo rolünü değiştir</Dropdown.Label>
-          {(Object.keys(PERSONAS) as Role[]).map((role) => (
+          {!LIVE && <Dropdown.Label className="px-2 py-1 text-[11px] text-muted-foreground">Switch demo role</Dropdown.Label>}
+          {(LIVE ? [] : (Object.keys(PERSONAS) as Role[])).map((role) => (
             <Dropdown.Item
               key={role}
               className={itemClass}
@@ -91,12 +92,12 @@ function RoleSwitcher() {
               }}
             >
               {ROLE_LABELS[role]}
-              {role === actor.role && <span className="text-[11px] text-primary">Seçili</span>}
+              {role === actor.role && <span className="text-[11px] text-primary">Selected</span>}
             </Dropdown.Item>
           ))}
           <Dropdown.Separator className="my-1 h-px bg-border" />
           <Dropdown.Item className={itemClass} onSelect={() => void signOut()}>
-            Çıkış yap
+            Sign out
             <LogOut className="size-3.5" aria-hidden />
           </Dropdown.Item>
         </Dropdown.Content>
@@ -124,7 +125,7 @@ export function AppLayout() {
         <SidebarContent collapsed={collapsed} />
         <button
           type="button"
-          aria-label={collapsed ? "Menüyü genişlet" : "Menüyü daralt"}
+          aria-label={collapsed ? "Expand menu" : "Collapse menu"}
           onClick={() => setCollapsed(!collapsed)}
           className="flex h-10 items-center justify-center border-t border-side-line hover:bg-side-hover"
         >
@@ -134,11 +135,11 @@ export function AppLayout() {
 
       {drawer && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <button type="button" aria-label="Menüyü kapat" className="absolute inset-0 bg-black/50" onClick={() => setDrawer(false)} />
+          <button type="button" aria-label="Close menu" className="absolute inset-0 bg-black/50" onClick={() => setDrawer(false)} />
           <aside className="absolute inset-y-0 left-0 flex w-64 flex-col bg-side text-side-ink">
             <div className="flex h-13 items-center justify-between border-b border-side-line px-4 text-white">
               <Logo />
-              <button type="button" aria-label="Menüyü kapat" onClick={() => setDrawer(false)}>
+              <button type="button" aria-label="Close menu" onClick={() => setDrawer(false)}>
                 <X className="size-4" />
               </button>
             </div>
@@ -149,19 +150,29 @@ export function AppLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-13 shrink-0 items-center gap-2 border-b bg-card px-3 sm:px-5">
-          <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Menüyü aç" onClick={() => setDrawer(true)}>
+          <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}>
             <Menu />
           </Button>
-          <span
-            className="inline-flex items-center gap-1.5 rounded bg-warn-soft px-2 py-1 text-xs font-medium text-warn"
-            title="Kayıtlar tarayıcı belleğinde tutulur, sayfa yenilenince başa döner. Backend bağlı değildir."
-          >
-            <FlaskConical className="size-3.5" aria-hidden />
-            Demo veri
-            <span className="hidden font-normal md:inline">· sayfa yenilenince sıfırlanır</span>
-          </span>
+          {LIVE ? (
+            <span
+              className="inline-flex items-center gap-1.5 rounded bg-ok-soft px-2 py-1 text-xs font-medium text-ok"
+              title="Records are read and written through the ERP API. Permissions and business rules are enforced by the backend."
+            >
+              <DatabaseZap className="size-3.5" aria-hidden />
+              Live data
+            </span>
+          ) : (
+            <span
+              className="inline-flex items-center gap-1.5 rounded bg-warn-soft px-2 py-1 text-xs font-medium text-warn"
+              title="Records are kept in browser memory and reset when the page reloads. No backend is connected."
+            >
+              <FlaskConical className="size-3.5" aria-hidden />
+              Demo data
+              <span className="hidden font-normal md:inline">· resets on page reload</span>
+            </span>
+          )}
           <div className="ml-auto flex items-center gap-1">
-            <Button variant="ghost" size="icon" aria-label={theme === "dark" ? "Açık tema" : "Koyu tema"} onClick={toggle}>
+            <Button variant="ghost" size="icon" aria-label={theme === "dark" ? "Light theme" : "Dark theme"} onClick={toggle}>
               {theme === "dark" ? <Sun /> : <Moon />}
             </Button>
             <RoleSwitcher />
