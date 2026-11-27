@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AppLayout } from "@/components/layout/app-layout";
 import type { Permission } from "@/data/permissions";
 import { DATA_MODE, useAuth } from "@/hooks/use-auth";
@@ -24,6 +24,7 @@ function Guard({ permission, children }: { permission: Permission; children: Rea
 
 function Protected() {
   const { actor, liveEmail, loading } = useAuth();
+  const location = useLocation();
   if (loading) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground" role="status">
@@ -34,7 +35,8 @@ function Protected() {
   }
   if (actor) return <AppLayout />;
   if (DATA_MODE === "live" && liveEmail) return <LiveModePage />;
-  return <Navigate to="/login" replace />;
+  // Links from e-mails open the record after sign-in.
+  return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
 }
 
 const guarded: [string, Permission, ReactElement][] = [

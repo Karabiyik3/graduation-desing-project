@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Download, FileUp, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, CalendarClock, Download, FileUp, Pencil, Plus, Star, Trash2, Video } from "lucide-react";
+import { AddToCalendar, useIntegrations } from "@/lib/integrations";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -18,6 +19,7 @@ interface Application {
   id: string; postingId: string; candidateName: string; email: string | null; fileName: string; fileSize: number; extractionStatus: "Extracted" | "Unreadable";
   status: "New" | "Screened" | "Shortlisted" | "Interview" | "Rejected" | "Hired"; score: number | null; version: number; createdAt: string;
   band: "Strong" | "Medium" | "Weak" | "Unscored" | null; recommendation: "Review" | "EliminationCandidate" | "ManualReview" | null; decisionNote: string | null;
+  interviewStart: string | null; interviewEnd: string | null; interviewLocation: string | null; meetingUrl: string | null;
 }
 interface Screening { score: number | null; band: string; recommendation: string; matched: { keyword: string; term: string; weight: number; required: boolean; snippet: string }[]; missing: string[]; flags: string[]; computedAt: string }
 
@@ -208,7 +210,92 @@ function UploadDialog({ posting, files, onClose, onDone }: { posting: Posting; f
   );
 }
 
+const pad = (n: number) => String(n).padStart(2, "0");
+const localInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+function InterviewDialog({ application, onClose, onDone }: { application: Application; onClose: () => void; onDone: () => void }) {
+  const integrations = useIntegrations();
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(10, 0, 0, 0);
+  const [start, setStart] = useState(localInput(application.interviewStart ? new Date(application.interviewStart) : tomorrow));
+  const [duration, setDuration] = useState("45");
+  const [location, setLocation] = useState(application.interviewLocation ?? "");
+  const [emailCandidate, setEmailCandidate] = useState(!!application.email);
+  const [createMeet, setCreateMeet] = useState(false);
+  const { error, submit } = useSubmit(onClose);
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    submit(
+      () => command(`/v1/applications/${application.id}/interview`, {
+        expectedVersion: application.version, start: new Date(start).toISOString(), durationMinutes: Number(duration),
+        location: location.trim() || null, createMeet, emailCandidate: emailCandidate && !createMeet,
+      }).then(onDone),
+      createMeet ? "Interview scheduled. Google will send the Meet invitation." : emailCandidate ? "Interview scheduled. The invitation is queued." : "Interview scheduled.",
+    );
+  }
+
+  return (
+    <Modal open onClose={onClose} title={`Schedule interview · ${application.candidateName}`} description="Invitations are sent after the change is saved; the candidate gets a calendar file or a Google Meet invitation.">
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <div className="grid grid-cols-[1fr_120px] gap-3">
+          <div className="space-y-1">
+            <Label htmlFor="iv-start" className="text-xs">Start (your local time)</Label>
+            <Input id="iv-start" type="datetime-local" required value={start} onChange={(e) => setStart(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="iv-duration" className="text-xs">Duration</Label>
+            <Select id="iv-duration" value={duration} onChange={(e) => setDuration(e.target.value)}>
+              {[30, 45, 60, 90].map((m) => <option key={m} value={m}>{m} min</option>)}
+            </Select>
+          </div>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="iv-location" className="text-xs">Location or note</Label>
+          <Input id="iv-location" placeholder="e.g. Meeting room 2" value={location} onChange={(e) => setLocation(e.target.value)} />
+        </div>
+        <label className="flex items-start gap-2 text-[13px]">
+          <input type="checkbox" className="mt-0.5" checked={createMeet} disabled={!integrations?.google || !application.email} onChange={(e) => setCreateMeet(e.target.checked)} />
+          <span>
+            Create a Google Meet link and invite the candidate
+            {!integrations?.google && <span className="block text-xs text-muted-foreground">Needs the Google integration (scripts/google-oauth.py).</span>}
+          </span>
+        </label>
+        <label className="flex items-start gap-2 text-[13px]">
+          <input type="checkbox" className="mt-0.5" checked={emailCandidate && !createMeet} disabled={!application.email || createMeet} onChange={(e) => setEmailCandidate(e.target.checked)} />
+          <span>
+            E-mail the candidate an invitation with a calendar file
+            {!application.email && <span className="block text-xs text-muted-foreground">No e-mail address on this application.</span>}
+            {application.email && integrations && !integrations.email && <span className="block text-xs text-muted-foreground">E-mail is not configured on the server; the message is logged but not sent.</span>}
+          </span>
+        </label>
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <ModalFooter onClose={onClose} submitLabel="Schedule" />
+      </form>
+    </Modal>
+  );
+}
+
+function InterviewSummary({ application, title }: { application: Application; title: string }) {
+  if (!application.interviewStart || !application.interviewEnd) return null;
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-dashed px-3 py-2 text-[13px]">
+      <CalendarClock className="size-4 text-primary" aria-hidden />
+      <span className="font-medium">{dateTime(application.interviewStart)}</span>
+      {application.interviewLocation && <span className="text-muted-foreground">· {application.interviewLocation}</span>}
+      {application.meetingUrl && (
+        <a className="inline-flex items-center gap-1 text-primary hover:underline" href={application.meetingUrl} target="_blank" rel="noreferrer"><Video className="size-3.5" />Google Meet</a>
+      )}
+      <span className="ml-auto">
+        <AddToCalendar event={{ title, details: `Interview with ${application.candidateName}${application.meetingUrl ? `\n${application.meetingUrl}` : ""}`, start: application.interviewStart, end: application.interviewEnd, location: application.meetingUrl ?? application.interviewLocation ?? undefined }} />
+      </span>
+    </div>
+  );
+}
+
 function ApplicationModal({ application, onClose, onDecided }: { application: Application; onClose: () => void; onDecided: () => void }) {
+  const [scheduling, setScheduling] = useState(false);
   const [text, setText] = useState<string | null>(null);
   const [screening, setScreening] = useState<Screening | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -264,11 +351,13 @@ function ApplicationModal({ application, onClose, onDecided }: { application: Ap
           {screening.missing.length > 0 && <p className="text-xs text-bad">✗ Missing: {screening.missing.join(", ")}</p>}
         </div>
       )}
+      <InterviewSummary application={application} title={`Interview: ${application.candidateName}`} />
       {application.decisionNote && <p className="mb-3 text-xs text-muted-foreground">Decision note: {application.decisionNote}</p>}
+      {scheduling && <InterviewDialog application={application} onClose={() => setScheduling(false)} onDone={() => { onDecided(); onClose(); }} />}
       {!decided(application) && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           {application.status !== "Shortlisted" && <Button size="sm" variant="outline" onClick={() => decide("Shortlisted")}>Shortlist</Button>}
-          {application.status !== "Interview" && <Button size="sm" variant="outline" onClick={() => decide("Interview")}>Invite to interview</Button>}
+          <Button size="sm" variant="outline" onClick={() => setScheduling(true)}><CalendarClock />{application.interviewStart ? "Reschedule interview" : "Schedule interview"}</Button>
           {(application.status === "Shortlisted" || application.status === "Interview") && <Button size="sm" onClick={() => decide("Hired", "Hired")}>Mark as hired</Button>}
           {rejecting ? (
             <>
@@ -364,6 +453,7 @@ export function JobPostingPage() {
       text: (a) => (a.recommendation ? RECOMMENDATION[a.recommendation].label : ""),
     },
     { header: "Status", cell: (a) => <StatusBadge status={a.status} />, sort: (a) => a.status },
+    { header: "Interview", cell: (a) => (a.interviewStart ? dateTime(a.interviewStart) : "—"), sort: (a) => a.interviewStart ?? "", optional: true },
     { header: "Uploaded", cell: (a) => dateTime(a.createdAt), mono: true, sort: (a) => a.createdAt, optional: true },
   ];
 

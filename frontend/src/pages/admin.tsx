@@ -1,10 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Button } from "@/components/ui/button";
 import { FormDialog } from "@/components/ui/dialogs";
 import { Select } from "@/components/ui/input";
-import { PageHeader, StatusBadge, attempt } from "@/components/ui/kit";
+import { Badge, PageHeader, StatusBadge, Tabs, attempt, useTab } from "@/components/ui/kit";
+import { api } from "@/lib/api";
+import { useIntegrations } from "@/lib/integrations";
+import { LIVE } from "@/lib/mode";
 import { ROLE_LABELS } from "@/data/permissions";
 import { updateUser, useDb } from "@/data/store";
 import type { AppUser, AuditEvent, Role } from "@/data/types";
@@ -52,7 +55,47 @@ export function UsersPage() {
   );
 }
 
+interface OutboxRow { id: string; channel: string; topic: string; subject: string; recipient: string; status: string; attempts: number; lastError: string | null; createdAt: string; sentAt: string | null }
+
+const REASONS: Record<string, string> = {
+  smtp_not_configured: "E-mail is not configured",
+  no_recipient_address: "No e-mail address for the recipient",
+  webhook_not_configured: "Chat webhook is not configured",
+  google_not_configured: "Google is not configured",
+};
+
+/** Messages the system queued after business events: e-mail, chat webhook, Google Calendar. */
+function MessagesPanel() {
+  const integrations = useIntegrations();
+  const [rows, setRows] = useState<OutboxRow[]>([]);
+  useEffect(() => {
+    api.get<{ items: OutboxRow[] }>("/v1/integrations/messages?pageSize=100").then((p) => setRows(p.items), () => setRows([]));
+  }, []);
+  const columns: Column<OutboxRow>[] = [
+    { header: "Queued", cell: (m) => dateTime(m.createdAt), mono: true, sort: (m) => m.createdAt },
+    { header: "Channel", cell: (m) => m.channel, sort: (m) => m.channel },
+    { header: "Event", cell: (m) => m.topic, sort: (m) => m.topic },
+    { header: "Subject", cell: (m) => <span className="font-medium">{m.subject}</span>, optional: true },
+    { header: "To", cell: (m) => m.recipient, optional: true },
+    { header: "Result", cell: (m) => <div title={m.lastError ?? undefined}><StatusBadge status={m.status === "Sent" ? "Success" : m.status === "Failed" ? "Rejected" : m.status} /></div>, text: (m) => m.status },
+    { header: "Detail", cell: (m) => (m.lastError ? REASONS[m.lastError] ?? m.lastError : m.sentAt ? `Sent ${dateTime(m.sentAt)}` : "—"), optional: true },
+  ];
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap gap-2 text-xs">
+        {[["E-mail", integrations?.email], ["Google", integrations?.google], ["Chat webhook", integrations?.chatWebhook], ["Weekly digest", integrations?.weeklyDigest], ["Exchange rates", integrations?.exchangeRates]].map(([label, on]) => (
+          <Badge key={String(label)} tone={on ? "ok" : "neutral"}>{String(label)}: {on ? "on" : "off"}</Badge>
+        ))}
+      </div>
+      <Card>
+        <DataTable caption="Outgoing messages" columns={columns} rows={rows} rowKey={(m) => m.id} pageSize={15} search={(m) => `${m.topic} ${m.subject}`} searchPlaceholder="Search event or subject" emptyTitle="No messages yet" />
+      </Card>
+    </>
+  );
+}
+
 export function AuditPage() {
+  const [tab, setTab] = useTab("audit");
   const db = useDb();
   const [outcome, setOutcome] = useState("");
   const rows = useMemo(
@@ -71,7 +114,8 @@ export function AuditPage() {
   return (
     <>
       <PageHeader title="Audit Log" description="Successful and rejected actions, listed read-only." />
-      <Card>
+      {LIVE && <Tabs value={tab} onChange={setTab} tabs={[{ id: "audit", label: "Audit log" }, { id: "messages", label: "Outgoing messages" }]} />}
+      {LIVE && tab === "messages" ? <MessagesPanel /> : <Card>
         <DataTable
           caption="Audit log"
           columns={columns}
@@ -88,7 +132,7 @@ export function AuditPage() {
             </Select>
           }
         />
-      </Card>
+      </Card>}
     </>
   );
 }

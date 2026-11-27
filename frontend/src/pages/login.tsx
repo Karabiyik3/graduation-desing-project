@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, BriefcaseBusiness, Eye, EyeOff, Leaf, ServerOff, ShieldCheck, Sparkles } from "lucide-react";
 import loginLogo from "@/assets/logo.png";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,14 @@ import { ROLE_LABELS } from "@/data/permissions";
 import { PERSONAS } from "@/data/seed";
 import type { Role } from "@/data/types";
 import { DATA_MODE, useAuth } from "@/hooks/use-auth";
+import { getSupabase } from "@/lib/supabase";
+
+const GOOGLE_AUTH = DATA_MODE === "live" && import.meta.env.VITE_GOOGLE_AUTH === "true";
+/** Where to go after sign-in: the page the user was sent away from (e.g. a link in an e-mail). */
+function useReturnTo() {
+  const state = useLocation().state as { from?: string } | null;
+  return state?.from && state.from.startsWith("/") && !state.from.startsWith("//") ? state.from : "/";
+}
 
 const ROLE_SCOPE: Record<Role, string> = {
   admin: "Users, roles, master data",
@@ -55,6 +63,7 @@ async function authenticate(
 function LoginForm({ autoFocus, onDemo }: { autoFocus: boolean; onDemo: () => void }) {
   const { signInLive } = useAuth();
   const navigate = useNavigate();
+  const returnTo = useReturnTo();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -72,7 +81,7 @@ function LoginForm({ autoFocus, onDemo }: { autoFocus: boolean; onDemo: () => vo
     setError(null);
     try {
       await authenticate(trimmedIdentifier, password, signInLive);
-      navigate("/", { replace: true });
+      navigate(returnTo, { replace: true });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -130,6 +139,22 @@ function LoginForm({ autoFocus, onDemo }: { autoFocus: boolean; onDemo: () => vo
         <Button type="submit" size="lg" className="h-12 flex-1 rounded-lg" disabled={busy}>
           {busy ? "Signing in…" : "Sign In"}
         </Button>
+        {GOOGLE_AUTH && (
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="h-12 rounded-lg"
+            disabled={busy}
+            onClick={async () => {
+              const supabase = await getSupabase();
+              const { error: oauthError } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin + returnTo } });
+              if (oauthError) setError("Google sign-in is not available. Check the Supabase Google provider settings.");
+            }}
+          >
+            Google
+          </Button>
+        )}
         {/* In live mode the ERP API is the role source, so no demo session is offered. */}
         {DATA_MODE === "demo" && (
           <Button type="button" variant="outline" size="lg" className="h-12 rounded-lg" disabled={busy} onClick={onDemo}>
@@ -144,6 +169,7 @@ function LoginForm({ autoFocus, onDemo }: { autoFocus: boolean; onDemo: () => vo
 function DemoRoles({ onBack }: { onBack: () => void }) {
   const { signInDemo } = useAuth();
   const navigate = useNavigate();
+  const returnTo = useReturnTo();
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => headingRef.current?.focus(), []);
@@ -168,7 +194,7 @@ function DemoRoles({ onBack }: { onBack: () => void }) {
               className="group flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-muted"
               onClick={() => {
                 signInDemo(role);
-                navigate("/", { replace: true });
+                navigate(returnTo, { replace: true });
               }}
             >
               <span className="min-w-0 flex-1">
@@ -186,8 +212,9 @@ function DemoRoles({ onBack }: { onBack: () => void }) {
 
 export function LoginPage() {
   const { actor, liveEmail } = useAuth();
+  const returnTo = useReturnTo();
   const [view, setView] = useState<"initial" | "form" | "demo">("initial");
-  if (actor || liveEmail) return <Navigate to="/" replace />;
+  if (actor || liveEmail) return <Navigate to={returnTo} replace />;
 
   return (
     <div className="grid min-h-full grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-1">

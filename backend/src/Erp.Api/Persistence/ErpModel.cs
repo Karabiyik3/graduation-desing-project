@@ -294,6 +294,13 @@ public static class ErpModel
         applicationFile.ToTable("application_files");
         applicationFile.HasOne<JobApplication>().WithMany().HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Restrict);
         applicationFile.HasIndex(x => x.ApplicationId).IsUnique();
+        var outbox = model.Entity<OutboxMessage>();
+        outbox.HasBaseType((Type?)null);
+        outbox.ToTable("outbox_messages");
+        outbox.ToTable(t => t.HasCheckConstraint("ck_outbox_messages_values",
+            "channel IN ('Email','Webhook','GoogleCalendar') AND status IN ('Pending','Sent','Failed','Skipped') AND attempts >= 0 AND length(body) <= 50000"));
+        outbox.HasOne<AppUser>().WithMany().HasForeignKey(x => x.RecipientUserId).OnDelete(DeleteBehavior.Restrict);
+        outbox.HasIndex(x => new { x.Status, x.NextAttemptAt });
         var commandRequest = model.Entity<CommandRequest>();
         commandRequest.HasBaseType((Type?)null);
         commandRequest.ToTable("command_requests");
@@ -318,8 +325,8 @@ public static class ErpModel
                 {
                     if (JsonFields.Contains(property.Name)) property.SetColumnType("jsonb");
                     // Exact text keeps the proposal fingerprint verifiable; jsonb would normalise key order and spacing.
-                    else if (property.Name is "Payload" or "Description" or "CvText") property.SetColumnType("text");
-                    else property.SetMaxLength(property.Name is "PayloadHash" ? 64 : property.Name is "Reason" or "Source" or "Note" or "DecisionNote" ? 500 : 160);
+                    else if (property.Name is "Payload" or "Description" or "CvText" or "Body" or "Attachment") property.SetColumnType("text");
+                    else property.SetMaxLength(property.Name is "PayloadHash" ? 64 : property.Name is "Reason" or "Source" or "Note" or "DecisionNote" or "Link" or "MeetingUrl" or "LastError" or "Subject" or "InterviewLocation" ? 500 : 160);
                 }
             }
             if (typeof(Entity).IsAssignableFrom(type.ClrType))

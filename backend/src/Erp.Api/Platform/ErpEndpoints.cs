@@ -4,10 +4,13 @@ using Erp.Api.Identity;
 using Erp.Api.Modules;
 using Erp.Api.Persistence;
 using Erp.Contracts.Erp;
+using Erp.Api.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace Erp.Api.Platform;
 
 public sealed record RequiredCapabilities(string[] AnyOf);
+public sealed record SheetExport(string Title, string[][] Rows);
 
 public static class ErpEndpoints
 {
@@ -270,9 +273,10 @@ public static class ErpEndpoints
             .Needs(Capabilities.Recruit).WithName("GetJobPosting");
         recruitment.MapGet("/job-postings/{id:guid}/applications", (Guid id, ErpDbContext db, ReportService report, int page = 1, int pageSize = 100, CancellationToken ct = default) =>
             report.PageAsync(db.Set<JobApplication>().AsNoTracking().Where(x => x.PostingId == id).OrderByDescending(x => x.Score).ThenBy(x => x.CreatedAt).ThenBy(x => x.Id)
-                .Select(x => new ApplicationDto(x.Id, x.PostingId, x.CandidateName, x.Email, x.FileName, x.FileSize, x.ExtractionStatus, x.Status, x.Score, x.Version, x.CreatedAt, x.Band, x.Recommendation, x.DecisionNote)), page, pageSize, ct))
+                .Select(x => new ApplicationDto(x.Id, x.PostingId, x.CandidateName, x.Email, x.FileName, x.FileSize, x.ExtractionStatus, x.Status, x.Score, x.Version, x.CreatedAt, x.Band, x.Recommendation, x.DecisionNote, x.InterviewStart, x.InterviewEnd, x.InterviewLocation, x.MeetingUrl)), page, pageSize, ct))
             .Needs(Capabilities.Recruit).WithName("ListApplications");
         Command<VersionInput, JobPostingDto>(recruitment, "/job-postings/{id:guid}/screen", "RescreenApplications", [Capabilities.Recruit], (c, _, h, ct) => Service<RecruitmentService>(h).RescreenAsync(Id(h), c.Data, ct));
+        Command<InterviewInput, ApplicationDto>(recruitment, "/applications/{id:guid}/interview", "ScheduleInterview", [Capabilities.Recruit], (c, _, h, ct) => Service<RecruitmentService>(h).ScheduleInterviewAsync(Id(h), c.Data, ct));
         Command<ApplicationDecisionInput, ApplicationDto>(recruitment, "/applications/{id:guid}/decision", "DecideApplication", [Capabilities.Recruit], (c, _, h, ct) => Service<RecruitmentService>(h).DecideAsync(Id(h), c.Data, ct));
         Command<BulkDecisionInput, ApplicationDto[]>(recruitment, "/job-postings/{id:guid}/decisions", "DecideApplications", [Capabilities.Recruit], (c, _, h, ct) => Service<RecruitmentService>(h).DecideManyAsync(Id(h), c.Data, ct));
         recruitment.MapGet("/applications/{id:guid}", async (Guid id, HttpContext h, ErpDbContext db, RecruitmentService service, TimeProvider time, CancellationToken ct) =>
@@ -289,6 +293,24 @@ public static class ErpEndpoints
             h.Response.Headers.CacheControl = "no-store";
             return Results.File(file.Content, application.ContentType, application.FileName);
         }).Needs(Capabilities.Recruit).WithName("DownloadApplicationFile");
+
+        // Integrations: what is configured, the message log, Google Sheets export and central bank rates.
+        var integrations = api.MapGroup("").WithTags("Integrations");
+        integrations.MapGet("/integrations/status", (IOptions<IntegrationOptions> options) => new
+        {
+            Email = options.Value.Smtp.Enabled, Google = options.Value.Google.Enabled, ChatWebhook = !string.IsNullOrWhiteSpace(options.Value.ChatWebhookUrl),
+            options.Value.ExchangeRates, options.Value.WeeklyDigest,
+        }).WithName("IntegrationStatus");
+        integrations.MapGet("/integrations/messages", (ErpDbContext db, ReportService report, int page = 1, int pageSize = 50, CancellationToken ct = default) =>
+            report.PageAsync(db.Set<OutboxMessage>().AsNoTracking().OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
+                .Select(x => new { x.Id, x.Channel, x.Topic, x.Subject, Recipient = x.RecipientEmail != null ? "candidate" : x.RecipientCapability ?? "user", x.Status, x.Attempts, x.LastError, x.CreatedAt, x.SentAt }), page, pageSize, ct))
+            .Needs(Capabilities.Audit).WithName("ListOutboxMessages");
+        integrations.MapPost("/integrations/google-sheets", async (SheetExport input, GoogleClient google, CancellationToken ct) =>
+        {
+            Rules.Require(input.Rows is { Length: > 0 and <= 5001 } && input.Rows.All(r => r.Length <= 50), "invalid_sheet", "Send 1 to 5000 rows of at most 50 columns.");
+            return new { Url = await google.CreateSheetAsync(Rules.Text(input.Title, 100), input.Rows, ct) };
+        }).WithName("ExportToGoogleSheets").WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(4 * 1024 * 1024));
+        integrations.MapGet("/exchange-rates", (ExchangeRateService rates, CancellationToken ct) => rates.GetAsync(ct)).WithName("ExchangeRates");
 
         // Fixed, typed AI tool surface. Reads re-check the current actor; writes only create proposals that the owner confirms separately.
         var ai = api.MapGroup("/ai").WithTags("AI Tools");

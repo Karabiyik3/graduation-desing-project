@@ -5,7 +5,7 @@ using Erp.Contracts.Erp;
 
 namespace Erp.Api.Modules;
 
-public sealed class CommerceService(ErpDbContext db, InventoryService inventory, FinanceService finance, TimeProvider time)
+public sealed class CommerceService(ErpDbContext db, InventoryService inventory, FinanceService finance, TimeProvider time, Notifier notifier)
 {
     public async Task<OrderDto> SaveAsync(OrderInput input, CancellationToken ct)
     {
@@ -46,7 +46,10 @@ public sealed class CommerceService(ErpDbContext db, InventoryService inventory,
         var order = Rules.Found(await db.Set<OrderRecord>().FindAsync([id], ct)); Rules.Version(order.Version, input.ExpectedVersion);
         Rules.Require(order.Kind == "Purchase" && order.Status == "Draft", "invalid_order_state", "Only a purchase draft can be submitted.", 409);
         Rules.Require(await db.Set<OrderLine>().AnyAsync(x => x.OrderId == id, ct), "empty_order", "Add order lines first.");
-        order.Status = "PendingApproval"; await db.SaveChangesAsync(ct); return Dto(order);
+        order.Status = "PendingApproval";
+        notifier.ToCapability(Identity.Capabilities.Approve, "PurchaseSubmitted", $"Purchase {order.Number} is waiting for your decision",
+            $"Purchase {order.Number} was submitted for approval.\nNet amount: {order.Net:N2} TRY, demo VAT {order.Tax:N2} TRY.", $"/purchasing/{order.Number}");
+        await db.SaveChangesAsync(ct); return Dto(order);
     }
 
     public async Task<OrderDto> DecideAsync(Guid id, DecisionInput input, Guid actorId, CancellationToken ct)
@@ -56,6 +59,8 @@ public sealed class CommerceService(ErpDbContext db, InventoryService inventory,
         Rules.Require(order.Kind == "Purchase" && order.Status == "PendingApproval", "invalid_order_state", "Only a pending purchase can be decided.", 409);
         db.Add(new PurchaseDecision { OrderId = id, ActorId = actorId, Decision = input.Approve ? "Approved" : "Rejected", Reason = Rules.Text(input.Reason, 500), OrderVersion = order.Version, DecidedAt = time.GetUtcNow() });
         order.Status = input.Approve ? "Approved" : "Rejected";
+        notifier.ToUser(order.CreatedBy, "PurchaseDecided", $"Purchase {order.Number} was {order.Status.ToLowerInvariant()}",
+            $"Your purchase {order.Number} was {order.Status.ToLowerInvariant()}.\nReason: {input.Reason}", $"/purchasing/{order.Number}");
         await db.SaveChangesAsync(ct); return Dto(order);
     }
 

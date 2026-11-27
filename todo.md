@@ -217,6 +217,30 @@ Kaynak: [Atlas ERP — Geliştirme ve AI Yol Haritası Raporu](https://claude.ai
 - [ ] Aday–ilan karşılaştırma özeti (kaynak cümlelerle).
 - [ ] Saklama süresi sonunda CV metni ve dosyasının anonimleştirilmesi.
 
+## B21 — Entegrasyonlar: e-posta, takvim, Google, webhook, kur
+
+> 27 Kasım 2026: `Integrations` migration'ı (`outbox_messages`, mülakat kolonları); 99/99 backend testi (birim 70, PostgreSQL 29); gerçek SMTP ile Mailpit'e satın alma ve mülakat maili, canlı TCMB kurları doğrulandı. Ayrıntı: [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
+
+- [x] Transactional outbox + arka plan gönderici (yeniden deneme, gerekçeli `Skipped`), yönetimde mesaj kayıtları.
+- [x] SMTP e-posta (yerelde Mailpit): satın alma gönderimi/kararı, izin talebi/kararı (+ `.ics`), haftalık yönetim özeti.
+- [x] Maildeki bağlantıyla kayda gitme (giriş sonrası istenen sayfaya dönüş).
+- [x] Takvime ekle: izinlerde ve mülakatta Google Calendar bağlantısı ve `.ics` dosyası.
+- [x] Mülakat planlama ve aday davet maili (`.ics` ekli).
+- [x] Slack/Teams webhook (aday verisi gönderilmez) — yerel dinleyiciyle test edildi.
+- [x] TCMB döviz kurları ve panelde kur kartı.
+- [ ] Google Meet ile mülakat — kod hazır; Google OAuth kimlik bilgisi gelince (`scripts/google-oauth.py`) canlı doğrulanacak.
+- [ ] Google Sheets'e gönderme — kod hazır; aynı kimlik bilgisiyle doğrulanacak.
+- [ ] Google ile giriş — `supabase/config.toml`'da kapalı hazır; Google web istemcisi ve Supabase yeniden başlatma gerekiyor.
+
+## B22 — Sonraki entegrasyon fikirleri
+
+- [ ] Banka ekstresi içe aktarma (CSV/MT940) ve açık faturalarla otomatik eşleştirme.
+- [ ] Sunucuda PDF fatura/irsaliye ve maile ekleme.
+- [ ] Barkod/QR ile depoda ürün okutma.
+- [ ] Dış sistemler için webhook abonelikleri ve API anahtarları.
+- [ ] e-Fatura için UBL-TR XML üretimi (GİB entegrasyonu entegratör gerektirir).
+- [ ] Kalıcı bildirim merkezi (okundu/okunmadı).
+
 ## Sahiplik envanteri (AGENTS.md)
 
 Yusuf’un SDD’de sahip olduğu 41 tablo:

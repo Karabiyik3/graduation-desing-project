@@ -78,12 +78,15 @@ public sealed record JobPostingDto(Guid Id, string Title, string Description, st
 /// <summary>A CV upload. The file travels as base64 inside the normal command envelope (at most 2 MB decoded).</summary>
 public sealed record ApplicationInput(string CandidateName, string? Email, string FileName, string ContentBase64);
 public sealed record ApplicationDto(Guid Id, Guid PostingId, string CandidateName, string? Email, string FileName, int FileSize, string ExtractionStatus, string Status, decimal? Score, long Version, DateTimeOffset CreatedAt,
-    string? Band = null, string? Recommendation = null, string? DecisionNote = null);
+    string? Band = null, string? Recommendation = null, string? DecisionNote = null,
+    DateTimeOffset? InterviewStart = null, DateTimeOffset? InterviewEnd = null, string? InterviewLocation = null, string? MeetingUrl = null);
 public sealed record KeywordMatch(string Keyword, string Term, int Weight, bool Required, string Snippet);
 /// <summary>Keyword screening outcome. Recommendation is advice only: EliminationCandidate never changes the application status by itself.</summary>
 public sealed record ScreeningDto(decimal? Score, string Band, string Recommendation, KeywordMatch[] Matched, string[] Missing, string[] Flags, string RuleVersion, DateTimeOffset ComputedAt);
 public sealed record ApplicationDetail(ApplicationDto Application, string CvText, ScreeningDto? Screening = null);
 public sealed record ApplicationDecisionInput(long ExpectedVersion, string Status, string? Note);
+/// <summary>Interview slot. With CreateMeet the server asks Google Calendar for a Meet link and Google invites the candidate.</summary>
+public sealed record InterviewInput(long ExpectedVersion, DateTimeOffset Start, int DurationMinutes, string? Location, bool CreateMeet, bool EmailCandidate);
 public sealed record BulkDecisionItem(Guid ApplicationId, long ExpectedVersion);
 public sealed record BulkDecisionInput(BulkDecisionItem[] Items, string Status, string? Note);
 public sealed record PageDto<T>(T[] Items, int Page, int PageSize, long Total, DateTimeOffset QueriedAtUtc)

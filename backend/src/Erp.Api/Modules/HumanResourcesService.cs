@@ -7,7 +7,7 @@ using Erp.Contracts.Erp;
 
 namespace Erp.Api.Modules;
 
-public sealed class HumanResourcesService(ErpDbContext db, TimeProvider time)
+public sealed class HumanResourcesService(ErpDbContext db, TimeProvider time, Notifier notifier)
 {
     public async Task<EntityResult> EmployeeAsync(EmployeeInput input, CancellationToken ct)
     {
@@ -52,7 +52,10 @@ public sealed class HumanResourcesService(ErpDbContext db, TimeProvider time)
         Rules.Require(!await db.Set<LeaveRequest>().AnyAsync(x => x.EmployeeId == context.EmployeeId && x.Status != "Rejected" && x.StartDate <= input.EndDate && x.EndDate >= input.StartDate, ct),
             "leave_overlap", "The interval overlaps an existing pending or approved request.", 409);
         var request = new LeaveRequest { EmployeeId = context.EmployeeId, StartDate = input.StartDate, EndDate = input.EndDate, WorkingDays = days, Category = Rules.Text(input.Category, 60), Status = "Pending" };
-        db.Add(request); await db.SaveChangesAsync(ct); return Dto(request);
+        db.Add(request);
+        notifier.ToCapability(Identity.Capabilities.Hr, "LeaveRequested", $"Leave request from {actor.DisplayName}",
+            $"{actor.DisplayName} requested {request.Category} leave from {request.StartDate:dd MMM yyyy} to {request.EndDate:dd MMM yyyy} ({days:0.#} working days).", "/hr?tab=leave");
+        await db.SaveChangesAsync(ct); return Dto(request);
     }
 
     public async Task<LeaveDto> DecideAsync(Guid id, DecisionInput input, Guid actorId, CancellationToken ct)
@@ -71,6 +74,11 @@ public sealed class HumanResourcesService(ErpDbContext db, TimeProvider time)
         }
         request.Status = input.Approve ? "Approved" : "Rejected";
         db.Add(new LeaveDecision { LeaveRequestId = id, ActorId = actorId, Decision = request.Status, Reason = Rules.Text(input.Reason, 500), DecidedAt = time.GetUtcNow() });
+        var userId = await db.Set<Employee>().Where(x => x.Id == request.EmployeeId).Select(x => x.UserId).SingleAsync(ct);
+        var period = $"{request.StartDate:dd MMM yyyy} – {request.EndDate:dd MMM yyyy}";
+        notifier.ToUser(userId, "LeaveDecided", $"Your leave request was {request.Status.ToLowerInvariant()}",
+            $"Your {request.Category} leave for {period} was {request.Status.ToLowerInvariant()}.\nNote: {input.Reason}", "/my-leave",
+            request.Status == "Approved" ? ("leave.ics", CalendarFile.AllDay(request.Id, $"{request.Category} leave", "Approved in AI Assisted ERP", request.StartDate, request.EndDate, time.GetUtcNow())) : null);
         await db.SaveChangesAsync(ct); return Dto(request);
     }
 

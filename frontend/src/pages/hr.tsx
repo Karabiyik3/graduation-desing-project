@@ -12,6 +12,7 @@ import { addTimeEntry, decideLeave, requestOwnLeave, saveEmployee, today, useDb 
 import type { Employee, LeaveRequest, TimeEntry } from "@/data/types";
 import { useActor } from "@/hooks/use-auth";
 import { LIVE } from "@/lib/mode";
+import { AddToCalendar } from "@/lib/integrations";
 import { date, money, plural, qty } from "@/lib/format";
 
 const LEAVE_TYPES = ["Annual", "Personal", "Sick"].map((value) => ({ value, label: value }));
@@ -32,6 +33,11 @@ export function MyLeavePage() {
     { header: "Days", align: "right", mono: true, cell: (l) => l.days },
     { header: "Status", cell: (l) => <StatusBadge status={l.status} /> },
     { header: "Decision note", cell: (l) => l.decisionNote || "—", optional: true },
+    {
+      header: "Calendar",
+      align: "right",
+      cell: (l) => (l.status === "Rejected" ? null : <AddToCalendar label="Add" event={{ title: `${l.type} leave${l.status === "Pending" ? " (pending)" : ""}`, details: `Leave request ${l.id} · ${l.days} working days`, start: l.start, end: l.end, allDay: true }} />),
+    },
   ];
   return (
     <>

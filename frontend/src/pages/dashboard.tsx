@@ -1,4 +1,8 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { api } from "@/lib/api";
+import { useIntegrations } from "@/lib/integrations";
+import { LIVE } from "@/lib/mode";
 import { Boxes, CalendarDays, ChevronRight, Factory, Landmark, ShoppingBag, Truck, Users, Wallet } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState, PageHeader, Stat, StatGrid, StatusBadge } from "@/components/ui/kit";
@@ -7,7 +11,7 @@ import { today, useDb } from "@/data/store";
 import { ROLE_LABELS } from "@/data/permissions";
 import { useActor } from "@/hooks/use-auth";
 import { useTasks } from "@/hooks/use-tasks";
-import { dateTime, money, plural, qty } from "@/lib/format";
+import { date, dateTime, money, plural, qty } from "@/lib/format";
 
 const longDate = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const greeting = () => {
@@ -39,7 +43,44 @@ function WarehouseValueChart() {
   );
 }
 
+interface Rates { date: string; source: string; rates: { code: string; name: string; buying: number | null; selling: number | null }[] }
+const rateFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+
+/** Central bank (TCMB) indicative rates, cached hourly by the server. */
+function ExchangeRatesCard() {
+  const [rates, setRates] = useState<Rates | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    api.get<Rates>("/v1/exchange-rates").then(setRates, () => setFailed(true));
+  }, []);
+  return (
+    <Card>
+      <CardHeader title="Exchange rates" description={rates ? `${rates.source} · ${date(rates.date)}` : "TCMB indicative rates"} />
+      {failed ? (
+        <EmptyState title="Rates are not available right now" />
+      ) : !rates ? (
+        <p className="px-4 py-6 text-[13px] text-muted-foreground">Loading…</p>
+      ) : (
+        <table className="w-full text-[13px]">
+          <caption className="sr-only">Exchange rates against the Turkish lira</caption>
+          <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="px-4 py-2 font-medium">Currency</th><th className="px-4 py-2 text-right font-medium">Buying ₺</th><th className="px-4 py-2 text-right font-medium">Selling ₺</th></tr></thead>
+          <tbody>
+            {rates.rates.map((r) => (
+              <tr key={r.code} className="border-b last:border-b-0">
+                <td className="px-4 py-2"><span className="font-medium">{r.code}</span> <span className="text-xs text-muted-foreground">{r.name}</span></td>
+                <td className="num px-4 py-2 text-right">{r.buying === null ? "—" : rateFormat.format(r.buying)}</td>
+                <td className="num px-4 py-2 text-right">{r.selling === null ? "—" : rateFormat.format(r.selling)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
+  );
+}
+
 export function DashboardPage() {
+  const integrations = useIntegrations();
   const db = useDb();
   const { actor, can } = useActor();
   const tasks = useTasks();
@@ -58,7 +99,8 @@ export function DashboardPage() {
   const pendingLeaves = db.leaves.filter((l) => l.status === "Pending").length;
 
   const statCount = [can("sales.read"), can("purchase.read"), can("stock.read"), can("finance.read"), can("finance.read"), can("production.read"), can("hr.read"), !!leave].filter(Boolean).length;
-  const cardCount = 1 + (can("stock.read") ? 2 : 0) + (can("audit.read") ? 1 : 0);
+  const showRates = LIVE && !!integrations?.exchangeRates && (can("finance.read") || can("purchase.read") || can("sales.read"));
+  const cardCount = 1 + (can("stock.read") ? 2 : 0) + (can("audit.read") ? 1 : 0) + (showRates ? 1 : 0);
 
   return (
     <>
@@ -99,6 +141,7 @@ export function DashboardPage() {
         </Card>
 
         {can("stock.read") && <WarehouseValueChart />}
+        {showRates && <ExchangeRatesCard />}
 
         {can("stock.read") && (
           <Card>

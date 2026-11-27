@@ -436,6 +436,10 @@ public sealed class JobApplication : Entity
     public string? Band { get; set; }
     public string? Recommendation { get; set; }
     public string? DecisionNote { get; set; }
+    public DateTimeOffset? InterviewStart { get; set; }
+    public DateTimeOffset? InterviewEnd { get; set; }
+    public string? InterviewLocation { get; set; }
+    public string? MeetingUrl { get; set; }
 }
 
 public sealed class ScreeningResult : Entity
@@ -454,6 +458,26 @@ public sealed class ApplicationFile : Entity
 {
     public Guid ApplicationId { get; set; }
     public byte[] Content { get; set; } = [];
+}
+
+/// <summary>Message to send after the business transaction commits (transactional outbox).</summary>
+public sealed class OutboxMessage : Entity
+{
+    public string Channel { get; set; } = "Email";
+    public string Topic { get; set; } = "";
+    public Guid? RecipientUserId { get; set; }
+    public string? RecipientCapability { get; set; }
+    public string? RecipientEmail { get; set; }
+    public string Subject { get; set; } = "";
+    public string Body { get; set; } = "";
+    public string? Link { get; set; }
+    public string? AttachmentName { get; set; }
+    public string? Attachment { get; set; }
+    public string Status { get; set; } = "Pending";
+    public int Attempts { get; set; }
+    public DateTimeOffset NextAttemptAt { get; set; }
+    public DateTimeOffset? SentAt { get; set; }
+    public string? LastError { get; set; }
 }
 
 public sealed class CommandRequest

@@ -40,10 +40,15 @@ public sealed class PostgresFixture : IAsyncDisposable
     public Guid A { get; private set; }
     public Guid B { get; private set; }
     public Guid Cash { get; private set; }
+    /// <summary>Captures e-mails instead of sending them; the background worker is off and tests drive the outbox.</summary>
+    public FakeMailSender Mail { get; } = new();
+    public IServiceProvider Services => application!.Services;
 
-    public static async Task<PostgresFixture> CreateAsync()
+    private Dictionary<string, string?> extraConfig = [];
+
+    public static async Task<PostgresFixture> CreateAsync(Dictionary<string, string?>? config = null)
     {
-        var fixture = new PostgresFixture();
+        var fixture = new PostgresFixture { extraConfig = config ?? [] };
         try { await fixture.InitializeAsync(); return fixture; }
         catch { await fixture.DisposeAsync(); throw; }
     }
@@ -93,8 +98,11 @@ public sealed class PostgresFixture : IAsyncDisposable
             .ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Erp:Enabled"] = "true", ["Erp:RuntimeConnection"] = runtimeConnection,
-                ["Auth:Issuer"] = Issuer, ["Auth:Audience"] = "authenticated", ["Auth:SigningSecret"] = Key
-            })));
+                ["Auth:Issuer"] = Issuer, ["Auth:Audience"] = "authenticated", ["Auth:SigningSecret"] = Key,
+                ["Integrations:RunWorker"] = "false", ["Integrations:Smtp:Host"] = "", ["Integrations:ChatWebhookUrl"] = "",
+                ["Integrations:Google:ClientId"] = "", ["Integrations:Google:RefreshToken"] = "",
+            }).AddInMemoryCollection(extraConfig))
+            .ConfigureServices(services => services.AddSingleton<Erp.Api.Modules.IMailSender>(Mail)));
     }
 
     public Guid Subject(string role) => subjects[role];
@@ -140,5 +148,16 @@ public sealed class PostgresFixture : IAsyncDisposable
         // Only this fixture's generated disposable database can be removed; never the ERP database.
         if (!database.StartsWith("erp_test_", StringComparison.Ordinal) || database.Length != 41) throw new InvalidOperationException();
         await using var command = new NpgsqlCommand("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)", connection); await command.ExecuteNonQueryAsync();
+    }
+}
+
+public sealed class FakeMailSender : Erp.Api.Modules.IMailSender
+{
+    public List<(string To, string Subject, string Text, string? Attachment)> Sent { get; } = [];
+    public bool Enabled => true;
+    public Task SendAsync(string to, string subject, string text, string html, (string Name, string Content)? attachment, CancellationToken ct)
+    {
+        lock (Sent) Sent.Add((to, subject, text, attachment?.Content));
+        return Task.CompletedTask;
     }
 }

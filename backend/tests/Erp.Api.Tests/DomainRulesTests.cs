@@ -56,11 +56,11 @@ public sealed class DomainRulesTests
     }
 
     [Fact]
-    public void Model_has_only_the_48_erp_tables_with_private_schema_and_restricting_foreign_keys()
+    public void Model_has_only_the_49_erp_tables_with_private_schema_and_restricting_foreign_keys()
     {
         using var db = new ErpDbContext(new DbContextOptionsBuilder<ErpDbContext>().UseNpgsql().Options);
         var entities = db.Model.GetEntityTypes().ToArray();
-        Assert.Equal(48, entities.Length);
+        Assert.Equal(49, entities.Length);
         Assert.All(entities, entity => Assert.Equal("erp", entity.GetSchema()));
         Assert.DoesNotContain(entities, entity => entity.GetTableName()!.Contains("knowledge", StringComparison.Ordinal));
         Assert.All(entities.SelectMany(x => x.GetForeignKeys()), key => Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior));

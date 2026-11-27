@@ -51,7 +51,7 @@ public sealed class CvTextExtractor
     }
 }
 
-public sealed class RecruitmentService(ErpDbContext db, CvTextExtractor extractor, TimeProvider time)
+public sealed class RecruitmentService(ErpDbContext db, CvTextExtractor extractor, TimeProvider time, Notifier notifier, GoogleClient google)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -187,7 +187,34 @@ public sealed class RecruitmentService(ErpDbContext db, CvTextExtractor extracto
         application.Status = status; application.DecisionNote = reason;
     }
 
+    /// <summary>Schedules (or reschedules) an interview. Invitations leave through the outbox after commit.</summary>
+    public async Task<ApplicationDto> ScheduleInterviewAsync(Guid id, InterviewInput input, CancellationToken ct)
+    {
+        await db.LockAsync<JobApplication>([id], ct);
+        var application = Rules.Found(await db.Set<JobApplication>().FindAsync([id], ct));
+        Rules.Version(application.Version, input.ExpectedVersion);
+        Rules.Require(application.Status is not ("Rejected" or "Hired"), "application_closed", "A rejected or hired application cannot change.", 409);
+        Rules.Require(input.Start.Offset == TimeSpan.Zero && input.Start > time.GetUtcNow(), "invalid_interview_time", "Choose a future time (UTC).");
+        Rules.Require(input.DurationMinutes is >= 15 and <= 480, "invalid_interview_duration", "Interviews last 15 to 480 minutes.");
+        Rules.Require(!input.CreateMeet || google.Enabled, "google_not_configured", "Google integration is not configured on the server.", 503);
+        Rules.Require(!(input.EmailCandidate || input.CreateMeet) || application.Email is not null, "candidate_email_missing", "Add the candidate's e-mail address to send an invitation.");
+        var posting = Rules.Found(await db.Set<JobPosting>().FindAsync([application.PostingId], ct));
+        application.Status = "Interview";
+        application.InterviewStart = input.Start; application.InterviewEnd = input.Start.AddMinutes(input.DurationMinutes);
+        application.InterviewLocation = Rules.OptionalText(input.Location, 300); application.MeetingUrl = null;
+        var title = $"Interview: {posting.Title}";
+        var description = $"Interview with {application.CandidateName} for the {posting.Title} position.";
+        if (input.CreateMeet)
+            notifier.GoogleCalendar("InterviewMeeting", new OutboxWorker.MeetingRequest(application.Id, title, description, application.InterviewStart.Value, application.InterviewEnd.Value, application.Email));
+        else if (input.EmailCandidate)
+            notifier.ToAddress(application.Email, "InterviewInvitation", title,
+                $"Dear {application.CandidateName},\nwe would like to invite you to an interview on {application.InterviewStart:dd MMM yyyy HH:mm} UTC ({input.DurationMinutes} minutes).\nLocation: {application.InterviewLocation ?? "to be confirmed"}",
+                null, ("interview.ics", CalendarFile.Event(application.Id, title, description, application.InterviewStart.Value, application.InterviewEnd.Value, application.InterviewLocation, null, time.GetUtcNow())));
+        await db.SaveChangesAsync(ct);
+        return Dto(application);
+    }
+
     public static KeywordRule[] Keywords(JobPosting posting) => JsonSerializer.Deserialize<KeywordRule[]>(posting.Keywords, Json) ?? [];
     public static JobPostingDto Dto(JobPosting x, int applications) => new(x.Id, x.Title, x.Description, x.Status, x.MinScore, Keywords(x), x.Version, x.CreatedAt, applications);
-    public static ApplicationDto Dto(JobApplication x) => new(x.Id, x.PostingId, x.CandidateName, x.Email, x.FileName, x.FileSize, x.ExtractionStatus, x.Status, x.Score, x.Version, x.CreatedAt, x.Band, x.Recommendation, x.DecisionNote);
+    public static ApplicationDto Dto(JobApplication x) => new(x.Id, x.PostingId, x.CandidateName, x.Email, x.FileName, x.FileSize, x.ExtractionStatus, x.Status, x.Score, x.Version, x.CreatedAt, x.Band, x.Recommendation, x.DecisionNote, x.InterviewStart, x.InterviewEnd, x.InterviewLocation, x.MeetingUrl);
 }
