@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Eye, EyeOff, ServerOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, BriefcaseBusiness, Eye, EyeOff, Leaf, ServerOff, ShieldCheck, Sparkles } from "lucide-react";
 import loginLogo from "@/assets/logo.png";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,13 @@ const ROLE_SCOPE: Record<Role, string> = {
   hr: "Staff, leave, payroll draft",
   employee: "Own leave requests",
 };
+
+const HIGHLIGHTS = [
+  { icon: ShieldCheck, title: "One transaction per action", text: "Stock, accounting and audit commit together or not at all." },
+  { icon: Sparkles, title: "AI that proposes", text: "Drafts and suggestions wait for your confirmation." },
+  { icon: BriefcaseBusiness, title: "Explainable CV screening", text: "Weighted keywords, clear reasons, HR decides." },
+  { icon: Leaf, title: "Measured sustainability", text: "Energy per unit, with missing data never counted as zero." },
+];
 
 const FIELD_CLASS = "h-12 rounded-lg border-transparent bg-muted px-4 text-sm";
 
@@ -184,16 +191,28 @@ export function LoginPage() {
 
   return (
     <div className="grid min-h-full grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-1">
-      <aside className="flex flex-col justify-between bg-side p-6 text-side-ink lg:p-10">
-        <img src={loginLogo} alt="AI Assisted ERP" className="h-11 w-auto self-start lg:h-16" />
-        <div className="animate-login-fade mt-8 hidden lg:block">
+      <aside className="relative flex flex-col justify-between overflow-hidden bg-side p-6 text-side-ink lg:p-10">
+        <div aria-hidden className="pointer-events-none absolute -top-32 -right-32 size-96 rounded-full bg-primary/20 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-40 -left-24 size-96 rounded-full bg-primary/10 blur-3xl" />
+        <img src={loginLogo} alt="AI Assisted ERP" className="relative h-11 w-auto self-start lg:h-16" />
+        <div className="animate-login-fade relative mt-8 hidden lg:block">
           <p className="max-w-md text-3xl leading-snug font-medium text-white">
             Orders, stock, finance and production on a single record.
           </p>
           <p className="mt-3 max-w-md text-[15px] leading-relaxed text-side-ink-2">
             An AI-assisted enterprise resource planning system for single-company, multi-warehouse businesses.
           </p>
+          <ul className="mt-8 grid max-w-lg grid-cols-2 gap-3">
+            {HIGHLIGHTS.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="rounded-lg border border-side-line bg-white/[0.03] p-3">
+                <Icon className="mb-2 size-4 text-primary" aria-hidden />
+                <p className="text-[13px] font-medium text-white">{title}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-side-ink-2">{text}</p>
+              </li>
+            ))}
+          </ul>
         </div>
+        <p className="relative mt-8 hidden text-xs text-side-ink-2 lg:block">Graduation design project · all data shown is synthetic</p>
       </aside>
       <main className="flex items-center justify-center bg-card p-5 sm:p-10">
         <div className="w-full max-w-lg">

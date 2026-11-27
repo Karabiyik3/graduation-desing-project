@@ -10,7 +10,7 @@ import { onHand } from "@/data/selectors";
 import { saveProduct, savePartner, saveWarehouse, useDb } from "@/data/store";
 import type { Partner, Product, ProductType, Warehouse } from "@/data/types";
 import { useActor } from "@/hooks/use-auth";
-import { money, qty } from "@/lib/format";
+import { money, plural, qty } from "@/lib/format";
 
 const ACTIVE_OPTIONS = [
   { value: "true", label: "Active" },
@@ -135,7 +135,7 @@ export function PartnersPage() {
     { header: "Type", cell: (p) => <Badge tone={p.kind === "Customer" ? "info" : "neutral"}>{p.kind}</Badge> },
     { header: "Tax no", cell: (p) => p.taxNo, mono: true, optional: true },
     { header: "City", cell: (p) => p.city, optional: true },
-    { header: "Terms", align: "right", mono: true, cell: (p) => `${p.termDays} days`, optional: true },
+    { header: "Terms", align: "right", mono: true, cell: (p) => plural(p.termDays, "day"), optional: true },
     { header: "Status", cell: (p) => <StatusBadge status={p.active ? "Active" : "Inactive"} /> },
   ];
   return (

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { ChevronsUpDown, DatabaseZap, FlaskConical, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X } from "lucide-react";
+import { Bell, ChevronRight, ChevronsUpDown, DatabaseZap, FlaskConical, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-react";
+import { CommandPalette } from "@/components/layout/command-palette";
+import { useTasks } from "@/hooks/use-tasks";
 import { Button } from "@/components/ui/button";
 import { ROLE_LABELS } from "@/data/permissions";
 import { PERSONAS } from "@/data/seed";
@@ -106,7 +108,46 @@ function RoleSwitcher() {
   );
 }
 
+function Notifications() {
+  const tasks = useTasks();
+  return (
+    <Dropdown.Root>
+      <Dropdown.Trigger asChild>
+        <Button variant="ghost" size="icon" className="relative" aria-label={tasks.length ? `${tasks.length} pending items` : "No pending items"}>
+          <Bell />
+          {tasks.length > 0 && (
+            <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-bad px-1 text-[10px] leading-4 font-semibold text-white">
+              {tasks.length > 9 ? "9+" : tasks.length}
+            </span>
+          )}
+        </Button>
+      </Dropdown.Trigger>
+      <Dropdown.Portal>
+        <Dropdown.Content align="end" sideOffset={6} className="z-50 w-80 overflow-hidden rounded-md border bg-card shadow-lg">
+          <p className="border-b px-3 py-2 text-xs font-medium">Waiting for you</p>
+          {tasks.length === 0 ? (
+            <p className="px-3 py-6 text-center text-[13px] text-muted-foreground">You're all caught up.</p>
+          ) : (
+            <div className="max-h-80 overflow-y-auto p-1">
+              {tasks.map((task) => (
+                <Dropdown.Item key={task.label} asChild>
+                  <Link to={task.to} className="flex items-center gap-2 rounded px-2 py-2 text-[13px] outline-none data-[highlighted]:bg-muted">
+                    <span className="min-w-0 flex-1 truncate">{task.label}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{task.detail}</span>
+                    <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                  </Link>
+                </Dropdown.Item>
+              ))}
+            </div>
+          )}
+        </Dropdown.Content>
+      </Dropdown.Portal>
+    </Dropdown.Root>
+  );
+}
+
 export function AppLayout() {
+  const [searching, setSearching] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const { theme, toggle } = useTheme();
@@ -115,6 +156,17 @@ export function AppLayout() {
   useEffect(() => {
     document.getElementById("main")?.scrollTo(0, 0);
   }, [location.pathname]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearching((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
     <div className="flex h-full overflow-hidden print:block print:h-auto print:overflow-visible">
@@ -171,7 +223,20 @@ export function AppLayout() {
               <span className="hidden font-normal md:inline">· resets on page reload</span>
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setSearching(true)}
+            className="ml-2 hidden h-8 w-64 items-center gap-2 rounded-md border bg-muted/50 px-2.5 text-[13px] text-muted-foreground hover:border-input md:flex"
+          >
+            <Search className="size-3.5" aria-hidden />
+            Search…
+            <kbd className="ml-auto rounded border px-1 text-[10px]">⌘K</kbd>
+          </button>
           <div className="ml-auto flex items-center gap-1">
+            <Button variant="ghost" size="icon" className="md:hidden" aria-label="Search" onClick={() => setSearching(true)}>
+              <Search />
+            </Button>
+            <Notifications />
             <Button variant="ghost" size="icon" aria-label={theme === "dark" ? "Light theme" : "Dark theme"} onClick={toggle}>
               {theme === "dark" ? <Sun /> : <Moon />}
             </Button>
@@ -179,10 +244,11 @@ export function AppLayout() {
           </div>
         </header>
         <main id="main" className="flex-1 overflow-y-auto print:overflow-visible">
-          <div className="mx-auto max-w-[1280px] px-4 py-5 sm:px-6">
+          <div key={location.pathname} className="animate-page-in mx-auto max-w-[1280px] px-4 py-5 sm:px-6">
             <Outlet />
           </div>
         </main>
+        <CommandPalette open={searching} onOpenChange={setSearching} />
       </div>
     </div>
   );

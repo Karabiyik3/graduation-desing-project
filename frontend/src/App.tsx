@@ -25,7 +25,12 @@ function Guard({ permission, children }: { permission: Permission; children: Rea
 function Protected() {
   const { actor, liveEmail, loading } = useAuth();
   if (loading) {
-    return <div className="flex h-full items-center justify-center text-muted-foreground">Loading…</div>;
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground" role="status">
+        <span className="size-6 animate-spin rounded-full border-2 border-border border-t-primary" aria-hidden />
+        <span className="text-[13px]">Loading your workspace…</span>
+      </div>
+    );
   }
   if (actor) return <AppLayout />;
   if (DATA_MODE === "live" && liveEmail) return <LiveModePage />;

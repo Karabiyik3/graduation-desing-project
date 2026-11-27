@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
-import { CheckCircle2, CircleAlert, Inbox, X } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { CheckCircle2, ChevronRight, CircleAlert, Inbox, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /* Page header */
@@ -146,27 +146,46 @@ export function Tabs({
 
 /* Summary value */
 
+/** Summary value. With `to` the whole card links to the screen behind the number. */
 export function Stat({
   label,
   value,
   hint,
   tone,
+  icon: Icon,
+  to,
 }: {
   label: string;
   value: ReactNode;
   hint?: ReactNode;
   tone?: "warn" | "bad";
+  icon?: LucideIcon;
+  to?: string;
 }) {
-  return (
-    <div className="rounded-lg border bg-card px-4 py-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="num mt-1 truncate text-xl font-medium">{value}</p>
+  const body = (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <p className="line-clamp-2 text-xs leading-snug text-muted-foreground">{label}</p>
+        {Icon && (
+          <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md bg-primary-soft text-on-primary-soft", tone === "warn" && "bg-warn-soft text-warn", tone === "bad" && "bg-bad-soft text-bad")}>
+            <Icon className="size-3.5" aria-hidden />
+          </span>
+        )}
+      </div>
+      <p className="num mt-1.5 truncate text-lg font-semibold tracking-tight sm:text-[22px]" title={typeof value === "string" ? value : undefined}>{value}</p>
       {hint && (
-        <p className={cn("mt-0.5 text-xs text-muted-foreground", tone === "warn" && "text-warn", tone === "bad" && "text-bad")}>
-          {hint}
+        <p className={cn("mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground", tone === "warn" && "text-warn", tone === "bad" && "text-bad")}>
+          <span className="truncate">{hint}</span>
+          {to && <ChevronRight className="ml-auto size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" aria-hidden />}
         </p>
       )}
-    </div>
+    </>
+  );
+  const frame = "rounded-lg border bg-card px-4 py-3";
+  return to ? (
+    <Link to={to} className={cn(frame, "group block transition hover:border-input hover:shadow-sm")}>{body}</Link>
+  ) : (
+    <div className={frame}>{body}</div>
   );
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Plus, Printer, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Plus, Printer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -8,9 +8,10 @@ import { FormDialog, Modal, ModalFooter } from "@/components/ui/dialogs";
 import { Input, Select } from "@/components/ui/input";
 import { DefinitionList, EmptyState, ErrorNote, PageHeader, StatusBadge, attempt, useSubmit } from "@/components/ui/kit";
 import { Label } from "@/components/ui/label";
-import { onHand, orderTotal, partnerName, productName, warehouseName } from "@/data/selectors";
+import { invoiceOpen, onHand, orderTotal, partnerName, productName, warehouseName } from "@/data/selectors";
 import { confirmQuote, createOrder, decidePurchase, fulfilOrder, postInvoice, returnOrder, submitPurchase, useDb } from "@/data/store";
-import type { Order, OrderKind, OrderLine } from "@/data/types";
+import type { Db, Order, OrderKind, OrderLine } from "@/data/types";
+import { cn } from "@/lib/utils";
 import { useActor } from "@/hooks/use-auth";
 import { date, dateTime, money, qty } from "@/lib/format";
 
@@ -244,6 +245,61 @@ function FulfilDialog({ order, open, onClose }: { order: Order; open: boolean; o
   );
 }
 
+/** Where the order stands in its life cycle: done steps, the current one, and what is still ahead. */
+function OrderProgress({ db, order }: { db: Db; order: Order }) {
+  const ordered = order.lines.reduce((s, l) => s + l.qty, 0);
+  const moved = order.lines.reduce((s, l) => s + l.fulfilled, 0);
+  const billed = order.lines.reduce((s, l) => s + l.invoiced, 0);
+  const invoices = db.invoices.filter((i) => i.orderId === order.id);
+  const paid = invoices.length > 0 && billed >= ordered && invoices.every((i) => invoiceOpen(db, i) <= 0);
+  const confirmed = !["Quote", "Draft", "Pending Approval", "Rejected"].includes(order.status);
+  const steps =
+    order.kind === "sales"
+      ? [
+          { label: order.status === "Quote" ? "Quote" : "Created", done: true },
+          { label: "Confirmed", done: confirmed },
+          { label: moved && moved < ordered ? "Partly delivered" : "Delivered", done: moved >= ordered, partial: moved > 0 },
+          { label: billed && billed < ordered ? "Partly invoiced" : "Invoiced", done: billed >= ordered, partial: billed > 0 },
+          { label: "Paid", done: paid },
+        ]
+      : [
+          { label: "Created", done: true },
+          { label: "Approval", done: confirmed },
+          { label: moved && moved < ordered ? "Partly received" : "Received", done: moved >= ordered, partial: moved > 0 },
+          { label: billed && billed < ordered ? "Partly invoiced" : "Invoiced", done: billed >= ordered, partial: billed > 0 },
+          { label: "Paid", done: paid },
+        ];
+  if (order.status === "Rejected") return <p className="mb-4 rounded-md bg-bad-soft px-3 py-2 text-[13px] text-bad">This purchase was rejected and will not move further.</p>;
+  const current = steps.findIndex((step) => !step.done);
+  return (
+    <ol className="mb-4 flex items-center gap-2 overflow-x-auto rounded-lg border bg-card px-4 py-3" aria-label="Order progress">
+      {steps.map((step, index) => {
+        const state = step.done ? "done" : index === current ? "current" : "todo";
+        return (
+          <li key={step.label} className="flex shrink-0 items-center gap-2">
+            <span
+              className={cn(
+                "flex size-6 items-center justify-center rounded-full border text-[11px] font-semibold",
+                state === "done" && "border-primary bg-primary text-primary-foreground",
+                state === "current" && "border-primary text-primary",
+                state === "todo" && "text-muted-foreground",
+              )}
+              aria-hidden
+            >
+              {state === "done" ? <Check className="size-3.5" /> : index + 1}
+            </span>
+            <span className={cn("text-[13px] whitespace-nowrap", state === "todo" ? "text-muted-foreground" : "font-medium")}>
+              {step.label}
+              <span className="sr-only">{state === "done" ? " (done)" : state === "current" ? " (current step)" : ""}</span>
+            </span>
+            {index < steps.length - 1 && <span aria-hidden className={cn("mx-1 h-px w-8 sm:w-14", step.done ? "bg-primary" : "bg-border")} />}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function ReturnDialog({ order, onClose }: { order: Order; onClose: () => void }) {
   const db = useDb();
   const returnable = order.lines.filter((l) => l.fulfilled > l.invoiced);
@@ -339,6 +395,7 @@ export function OrderDetailPage({ kind }: { kind: OrderKind }) {
         }
       />
 
+      <OrderProgress db={db} order={order} />
       <div className="space-y-4">
         <Card>
           <DefinitionList

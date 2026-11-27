@@ -96,7 +96,7 @@ export function DataTable<T>({
   return (
     <div>
       {(search || toolbar || rows.length > 0) && (
-        <div className="flex flex-wrap items-center gap-2 border-b p-2.5 print:hidden">
+        <div className={cn("flex flex-wrap items-center gap-2 border-b print:hidden", search || toolbar ? "p-2.5" : "px-2.5 py-1")}>
           {search && (
             <div className="relative w-full sm:w-64">
               <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" aria-hidden />

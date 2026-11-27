@@ -1,68 +1,19 @@
 import { Link } from "react-router-dom";
-import { ChevronRight } from "lucide-react";
+import { Boxes, CalendarDays, ChevronRight, Factory, Landmark, ShoppingBag, Truck, Users, Wallet } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState, PageHeader, Stat, StatGrid, StatusBadge } from "@/components/ui/kit";
-import {
-  invoiceOpen,
-  invoiceStatus,
-  leaveBalance,
-  lowStock,
-  orderTotal,
-  requirements,
-  stockValue,
-} from "@/data/selectors";
+import { invoiceOpen, invoiceStatus, leaveBalance, lowStock, orderTotal, stockValue } from "@/data/selectors";
 import { today, useDb } from "@/data/store";
+import { ROLE_LABELS } from "@/data/permissions";
 import { useActor } from "@/hooks/use-auth";
-import { dateTime, money, qty } from "@/lib/format";
+import { useTasks } from "@/hooks/use-tasks";
+import { dateTime, money, plural, qty } from "@/lib/format";
 
-function useTasks() {
-  const db = useDb();
-  const { actor, can } = useActor();
-  const tasks: { label: string; detail: string; to: string }[] = [];
-
-  if (can("purchase.decide")) {
-    db.orders
-      .filter((o) => o.kind === "purchase" && o.status === "Pending Approval")
-      .forEach((o) => tasks.push({ label: `${o.id} awaiting decision`, detail: money(orderTotal(o).gross), to: `/purchasing/${o.id}` }));
-  }
-  if (can("purchase.write")) {
-    db.orders
-      .filter((o) => o.kind === "purchase" && o.status === "Draft")
-      .forEach((o) => tasks.push({ label: `${o.id} draft`, detail: "Not submitted for approval", to: `/purchasing/${o.id}` }));
-  }
-  if (can("purchase.receive")) {
-    db.orders
-      .filter((o) => o.kind === "purchase" && (o.status === "Approved" || o.status === "Partial"))
-      .forEach((o) => tasks.push({ label: `${o.id} goods receipt`, detail: "Items waiting to be received", to: `/purchasing/${o.id}` }));
-  }
-  if (can("sales.deliver")) {
-    db.orders
-      .filter((o) => o.kind === "sales" && (o.status === "Approved" || o.status === "Partial"))
-      .forEach((o) => tasks.push({ label: `${o.id} delivery`, detail: "Items waiting to be shipped", to: `/sales/${o.id}` }));
-  }
-  if (can("finance.write")) {
-    db.orders
-      .filter((o) => o.lines.some((l) => l.fulfilled > l.invoiced))
-      .forEach((o) => tasks.push({ label: `${o.id} to invoice`, detail: "Uninvoiced delivery/receipt", to: `/${o.kind === "sales" ? "sales" : "purchasing"}/${o.id}` }));
-    db.invoices
-      .filter((i) => invoiceStatus(db, i, today()) === "Overdue")
-      .forEach((i) => tasks.push({ label: `${i.id} overdue`, detail: money(invoiceOpen(db, i)), to: `/invoices/${i.id}` }));
-  }
-  if (can("production.write")) {
-    db.productionOrders
-      .filter((o) => o.status === "Planned")
-      .forEach((o) => {
-        const short = requirements(db, o).some((r) => r.shortage > 0);
-        tasks.push({ label: `${o.id} ${short ? "material shortage" : "ready to complete"}`, detail: `${qty(o.qty)} units`, to: `/production/${o.id}` });
-      });
-  }
-  if (can("leave.decide")) {
-    db.leaves
-      .filter((l) => l.status === "Pending" && l.employeeId !== actor.employeeId)
-      .forEach((l) => tasks.push({ label: `${l.id} leave decision`, detail: `${l.days} days`, to: "/hr?tab=leave" }));
-  }
-  return tasks;
-}
+const longDate = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const greeting = () => {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+};
 
 function WarehouseValueChart() {
   const db = useDb();
@@ -111,22 +62,25 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHeader title={`Hello, ${actor.name.split(" ")[0]}`} description="Current summary and pending work for your role." />
+      <PageHeader
+        title={`${greeting()}, ${actor.name.split(" ")[0]}`}
+        description={`${longDate.format(new Date())} · ${ROLE_LABELS[actor.role]}${tasks.length ? ` · ${plural(tasks.length, "item")} waiting for you` : " · nothing waiting for you"}`}
+      />
 
       <StatGrid count={statCount}>
-        {can("sales.read") && <Stat label="Open sales orders" value={openSales.length} hint={money(openSales.reduce((s, o) => s + orderTotal(o).gross, 0))} />}
-        {can("purchase.read") && <Stat label="Purchases awaiting approval" value={pendingPurchases.length} hint={money(pendingPurchases.reduce((s, o) => s + orderTotal(o).gross, 0))} />}
-        {can("stock.read") && <Stat label="Stock value" value={money(stockValue(db))} hint={low.length ? `${low.length} products below reorder level` : "No products below reorder level"} tone={low.length ? "warn" : undefined} />}
-        {can("finance.read") && <Stat label="Open receivables" value={money(openOf("sales"))} hint={overdueSales ? `${overdueSales} invoices overdue` : "Nothing overdue"} tone={overdueSales ? "bad" : undefined} />}
-        {can("finance.read") && <Stat label="Open payables" value={money(openOf("purchase"))} hint={overduePurchases ? `${overduePurchases} invoices overdue` : "Nothing overdue"} tone={overduePurchases ? "bad" : undefined} />}
-        {can("production.read") && <Stat label="Planned production" value={planned} hint="orders" />}
-        {can("hr.read") && <Stat label="Pending leave" value={pendingLeaves} hint="requests" />}
-        {leave && <Stat label="Annual leave remaining" value={`${leave.remaining} days`} hint={leave.pending ? `${leave.pending} days awaiting approval` : undefined} />}
+        {can("sales.read") && <Stat icon={Truck} to="/sales" label="Open sales orders" value={openSales.length} hint={money(openSales.reduce((s, o) => s + orderTotal(o).gross, 0))} />}
+        {can("purchase.read") && <Stat icon={ShoppingBag} to="/purchasing" label="Purchases awaiting approval" value={pendingPurchases.length} hint={money(pendingPurchases.reduce((s, o) => s + orderTotal(o).gross, 0))} />}
+        {can("stock.read") && <Stat icon={Boxes} to="/inventory" label="Stock value" value={money(stockValue(db))} hint={low.length ? `${plural(low.length, "product")} below reorder level` : "Everything above reorder level"} tone={low.length ? "warn" : undefined} />}
+        {can("finance.read") && <Stat icon={Wallet} to="/invoices?tab=sales" label="Open receivables" value={money(openOf("sales"))} hint={overdueSales ? `${plural(overdueSales, "invoice")} overdue` : "Nothing overdue"} tone={overdueSales ? "bad" : undefined} />}
+        {can("finance.read") && <Stat icon={Landmark} to="/invoices?tab=purchase" label="Open payables" value={money(openOf("purchase"))} hint={overduePurchases ? `${plural(overduePurchases, "invoice")} overdue` : "Nothing overdue"} tone={overduePurchases ? "bad" : undefined} />}
+        {can("production.read") && <Stat icon={Factory} to="/production" label="Planned production" value={planned} hint={plural(planned, "order")} />}
+        {can("hr.read") && <Stat icon={Users} to="/hr?tab=leave" label="Pending leave" value={pendingLeaves} hint={plural(pendingLeaves, "request")} tone={pendingLeaves ? "warn" : undefined} />}
+        {leave && <Stat icon={CalendarDays} to="/my-leave" label="Annual leave remaining" value={plural(leave.remaining, "day")} hint={leave.pending ? `${plural(leave.pending, "day")} awaiting approval` : "Nothing pending"} />}
       </StatGrid>
 
       <div className={cardCount > 1 ? "grid gap-4 lg:grid-cols-2" : "grid gap-4"}>
         <Card>
-          <CardHeader title="Pending work" description={tasks.length ? `${tasks.length} items` : undefined} />
+          <CardHeader title="Pending work" description={tasks.length ? plural(tasks.length, "item") : undefined} />
           {tasks.length === 0 ? (
             <EmptyState title="You have no pending work" />
           ) : (

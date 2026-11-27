@@ -12,7 +12,7 @@ import { addTimeEntry, decideLeave, requestOwnLeave, saveEmployee, today, useDb 
 import type { Employee, LeaveRequest, TimeEntry } from "@/data/types";
 import { useActor } from "@/hooks/use-auth";
 import { LIVE } from "@/lib/mode";
-import { date, money, qty } from "@/lib/format";
+import { date, money, plural, qty } from "@/lib/format";
 
 const LEAVE_TYPES = ["Annual", "Personal", "Sick"].map((value) => ({ value, label: value }));
 
@@ -37,10 +37,10 @@ export function MyLeavePage() {
     <>
       <PageHeader title="My Leave" description="Your requests are recorded against your own employee record." actions={<Button onClick={() => setCreating(true)}><Plus />Request leave</Button>} />
       <StatGrid>
-        <Stat label="Annual entitlement" value={`${balance.entitlement} days`} />
-        <Stat label="Used" value={`${balance.used} days`} />
-        <Stat label="Awaiting approval" value={`${balance.pending} days`} />
-        <Stat label="Remaining" value={`${balance.remaining} days`} hint="Calculated from approved usage" />
+        <Stat label="Annual entitlement" value={plural(balance.entitlement, "day")} />
+        <Stat label="Used" value={plural(balance.used, "day")} />
+        <Stat label="Awaiting approval" value={plural(balance.pending, "day")} />
+        <Stat label="Remaining" value={plural(balance.remaining, "day")} hint="Calculated from approved usage" />
       </StatGrid>
       <Card>
         <CardHeader title="My requests" />
@@ -86,7 +86,7 @@ export function HrPage() {
     { header: "Department", cell: (e) => e.department, sort: (e) => e.department },
     { header: "Title", cell: (e) => e.title, optional: true },
     { header: "Hire date", cell: (e) => date(e.hireDate), mono: true, optional: true },
-    { header: "Leave left", align: "right", mono: true, cell: (e) => `${leaveBalance(db, e).remaining} days` },
+    { header: "Leave left", align: "right", mono: true, cell: (e) => plural(leaveBalance(db, e).remaining, "day") },
     ...(salary ? [{ header: "Gross salary", align: "right", mono: true, cell: (e) => money(e.salary), sort: (e) => e.salary } satisfies Column<Employee>] : []),
     { header: "Status", cell: (e) => <StatusBadge status={e.active ? "Active" : "Inactive"} /> },
   ];
@@ -209,7 +209,7 @@ export function HrPage() {
         open={!!decision}
         onClose={() => setDecision(null)}
         title={decision?.value === "Rejected" ? "Reject leave" : "Approve leave"}
-        description={decision ? `${employeeName(db, decision.leave.employeeId)} · ${decision.leave.days} days` : undefined}
+        description={decision ? `${employeeName(db, decision.leave.employeeId)} · ${plural(decision.leave.days, "day")}` : undefined}
         fields={[{ name: "note", label: decision?.value === "Rejected" ? "Reason for rejection" : "Note (optional)", type: "textarea", required: decision?.value === "Rejected" }]}
         submitLabel={decision?.value === "Rejected" ? "Reject" : "Approve"}
         danger={decision?.value === "Rejected"}
