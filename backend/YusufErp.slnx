@@ -1,9 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/YusufErp.Api/YusufErp.Api.csproj" />
-    <Project Path="src/YusufErp.Contracts/YusufErp.Contracts.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/YusufErp.Api.Tests/YusufErp.Api.Tests.csproj" />
-  </Folder>
-</Solution>

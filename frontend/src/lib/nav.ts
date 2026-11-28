@@ -2,6 +2,7 @@ import {
   BookOpen,
   Bot,
   Boxes,
+  BriefcaseBusiness,
   CalendarDays,
   CreditCard,
   Factory,
@@ -36,7 +37,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
-    label: "Trade",
+    label: "Commerce",
     items: [
       { label: "Sales", to: "/sales", icon: Truck, permission: "sales.read" },
       { label: "Purchasing", to: "/purchasing", icon: ShoppingBag, permission: "purchase.read" },
@@ -44,9 +45,9 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
-    label: "Stock",
+    label: "Inventory",
     items: [
-      { label: "Stock Status", to: "/inventory", icon: Boxes, permission: "stock.read" },
+      { label: "Stock Levels", to: "/inventory", icon: Boxes, permission: "stock.read" },
       { label: "Products & Warehouses", to: "/catalog", icon: Package, permission: "catalog.read" },
     ],
   },
@@ -63,14 +64,15 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { label: "Production", to: "/production", icon: Factory, permission: "production.read" },
       { label: "Human Resources", to: "/hr", icon: Users, permission: "hr.read" },
+      { label: "Recruitment", to: "/recruitment", icon: BriefcaseBusiness, permission: "recruit.manage" },
       { label: "Sustainability", to: "/sustainability", icon: Leaf, permission: "energy.read" },
     ],
   },
   {
-    label: "Management",
+    label: "Administration",
     items: [
       { label: "Users", to: "/admin/users", icon: UserCog, permission: "users.manage" },
-      { label: "Activity Log", to: "/admin/audit", icon: ScrollText, permission: "audit.read" },
+      { label: "Audit Log", to: "/admin/audit", icon: ScrollText, permission: "audit.read" },
     ],
   },
 ];

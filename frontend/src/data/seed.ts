@@ -1,16 +1,16 @@
 import type { Actor, Db, Role } from "@/data/types";
 
-/** Tüm kişi, firma ve tutarlar sentetiktir. */
+/** All people, companies and amounts are synthetic. */
 export const PERSONAS: Record<Role, Actor> = {
-  admin: { name: "Selin Karaca", email: "yonetici@demo.invalid", role: "admin", employeeId: "PER-001" },
-  manager: { name: "Kerem Ulusoy", email: "mudur@demo.invalid", role: "manager", employeeId: "PER-002" },
-  sales: { name: "Ece Tanrıverdi", email: "satis@demo.invalid", role: "sales", employeeId: "PER-003" },
-  purchasing: { name: "Mert Sönmez", email: "satinalma@demo.invalid", role: "purchasing", employeeId: "PER-004" },
-  warehouse: { name: "Hakan Oral", email: "depo@demo.invalid", role: "warehouse", employeeId: "PER-005" },
-  finance: { name: "Derya Kılıç", email: "finans@demo.invalid", role: "finance", employeeId: "PER-006" },
-  production: { name: "Onur Bayraktar", email: "uretim@demo.invalid", role: "production", employeeId: "PER-007" },
-  hr: { name: "Zeynep Aydemir", email: "ik@demo.invalid", role: "hr", employeeId: "PER-008" },
-  employee: { name: "Can Erdem", email: "calisan@demo.invalid", role: "employee", employeeId: "PER-009" },
+  admin: { name: "Selin Karaca", email: "admin@demo.invalid", role: "admin", employeeId: "PER-001" },
+  manager: { name: "Kerem Ulusoy", email: "manager@demo.invalid", role: "manager", employeeId: "PER-002" },
+  sales: { name: "Ece Tanrıverdi", email: "sales@demo.invalid", role: "sales", employeeId: "PER-003" },
+  purchasing: { name: "Mert Sönmez", email: "purchasing@demo.invalid", role: "purchasing", employeeId: "PER-004" },
+  warehouse: { name: "Hakan Oral", email: "warehouse@demo.invalid", role: "warehouse", employeeId: "PER-005" },
+  finance: { name: "Derya Kılıç", email: "finance@demo.invalid", role: "finance", employeeId: "PER-006" },
+  production: { name: "Onur Bayraktar", email: "production@demo.invalid", role: "production", employeeId: "PER-007" },
+  hr: { name: "Zeynep Aydemir", email: "hr@demo.invalid", role: "hr", employeeId: "PER-008" },
+  employee: { name: "Can Erdem", email: "employee@demo.invalid", role: "employee", employeeId: "PER-009" },
 };
 
 export function createBaseDb(): Db {
@@ -22,30 +22,30 @@ export function createBaseDb(): Db {
       active: true,
     })),
     products: [
-      { id: "HM-100", name: "Wooden Tabletop", type: "Raw material", unit: "pcs", reorderLevel: 60, salePrice: 0, active: true },
-      { id: "HM-110", name: "Metal Leg", type: "Raw material", unit: "pcs", reorderLevel: 200, salePrice: 0, active: true },
-      { id: "HM-120", name: "Screw Set", type: "Raw material", unit: "pack", reorderLevel: 150, salePrice: 0, active: true },
-      { id: "HM-130", name: "Upholstery Fabric", type: "Raw material", unit: "m", reorderLevel: 120, salePrice: 0, active: true },
-      { id: "HM-140", name: "Foam Block", type: "Raw material", unit: "pcs", reorderLevel: 80, salePrice: 0, active: true },
-      { id: "MM-200", name: "Work Desk", type: "Finished good", unit: "pcs", reorderLevel: 30, salePrice: 4850, active: true },
-      { id: "MM-210", name: "Office Chair", type: "Finished good", unit: "pcs", reorderLevel: 40, salePrice: 2950, active: true },
-      { id: "TC-300", name: "Desk Lamp", type: "Merchandise", unit: "pcs", reorderLevel: 25, salePrice: 690, active: true },
-      { id: "TC-310", name: "Cable Organizer", type: "Merchandise", unit: "pcs", reorderLevel: 50, salePrice: 180, active: false },
+      { id: "HM-100", name: "Wooden Tabletop", type: "Raw Material", unit: "pcs", reorderLevel: 60, salePrice: 0, active: true },
+      { id: "HM-110", name: "Metal Leg", type: "Raw Material", unit: "pcs", reorderLevel: 200, salePrice: 0, active: true },
+      { id: "HM-120", name: "Screw Set", type: "Raw Material", unit: "pack", reorderLevel: 150, salePrice: 0, active: true },
+      { id: "HM-130", name: "Upholstery Fabric", type: "Raw Material", unit: "m", reorderLevel: 120, salePrice: 0, active: true },
+      { id: "HM-140", name: "Foam Block", type: "Raw Material", unit: "pcs", reorderLevel: 80, salePrice: 0, active: true },
+      { id: "MM-200", name: "Work Desk", type: "Finished Good", unit: "pcs", reorderLevel: 30, salePrice: 4850, active: true },
+      { id: "MM-210", name: "Office Chair", type: "Finished Good", unit: "pcs", reorderLevel: 40, salePrice: 2950, active: true },
+      { id: "TC-300", name: "Desk Lamp", type: "Trading Good", unit: "pcs", reorderLevel: 25, salePrice: 690, active: true },
+      { id: "TC-310", name: "Cable Organiser", type: "Trading Good", unit: "pcs", reorderLevel: 50, salePrice: 180, active: false },
     ],
     warehouses: [
       { id: "DEP-MRK", name: "Central Warehouse", city: "Ankara", active: true },
       { id: "DEP-URT", name: "Production Warehouse", city: "Ankara", active: true },
-      { id: "DEP-IZM", name: "Aegean Distribution", city: "Izmir", active: true },
+      { id: "DEP-IZM", name: "Aegean Distribution", city: "İzmir", active: true },
     ],
     balances: [],
     movements: [],
     partners: [
       { id: "MUS-001", name: "North Office Solutions", kind: "Customer", taxNo: "1000000011", city: "Ankara", termDays: 30, active: true },
-      { id: "MUS-002", name: "Blue Tower Construction", kind: "Customer", taxNo: "1000000022", city: "Istanbul", termDays: 45, active: true },
-      { id: "MUS-003", name: "Atelier 34 Design", kind: "Customer", taxNo: "1000000033", city: "Izmir", termDays: 15, active: true },
-      { id: "TED-001", name: "Forest Board Industries", kind: "Supplier", taxNo: "2000000011", city: "Kastamonu", termDays: 30, active: true },
-      { id: "TED-002", name: "Demirtas Metal", kind: "Supplier", taxNo: "2000000022", city: "Kayseri", termDays: 30, active: true },
-      { id: "TED-003", name: "Soft Textiles", kind: "Supplier", taxNo: "2000000033", city: "Bursa", termDays: 60, active: true },
+      { id: "MUS-002", name: "Blue Tower Construction", kind: "Customer", taxNo: "1000000022", city: "İstanbul", termDays: 45, active: true },
+      { id: "MUS-003", name: "Studio 34 Design", kind: "Customer", taxNo: "1000000033", city: "İzmir", termDays: 15, active: true },
+      { id: "TED-001", name: "Forest Panel Industries", kind: "Supplier", taxNo: "2000000011", city: "Kastamonu", termDays: 30, active: true },
+      { id: "TED-002", name: "Ironstone Metal", kind: "Supplier", taxNo: "2000000022", city: "Kayseri", termDays: 30, active: true },
+      { id: "TED-003", name: "Softline Textiles", kind: "Supplier", taxNo: "2000000033", city: "Bursa", termDays: 60, active: true },
     ],
     orders: [],
     invoices: [],
@@ -54,9 +54,9 @@ export function createBaseDb(): Db {
       { code: "102", name: "Banks", type: "Asset" },
       { code: "100", name: "Cash", type: "Asset" },
       { code: "120", name: "Trade Receivables", type: "Asset" },
-      { code: "150", name: "Raw Materials and Supplies", type: "Asset" },
+      { code: "150", name: "Raw Materials", type: "Asset" },
       { code: "152", name: "Finished Goods", type: "Asset" },
-      { code: "153", name: "Merchandise", type: "Asset" },
+      { code: "153", name: "Trading Goods", type: "Asset" },
       { code: "191", name: "Deductible VAT", type: "Asset" },
       { code: "320", name: "Trade Payables", type: "Liability" },
       { code: "329", name: "Goods Received Not Invoiced", type: "Liability" },
@@ -96,8 +96,8 @@ export function createBaseDb(): Db {
     ],
     productionOrders: [],
     employees: [
-      { id: "PER-001", name: "Selin Karaca", department: "Information Systems", title: "Administrator", hireDate: "2021-03-15", salary: 72000, leaveEntitlement: 20, active: true },
-      { id: "PER-002", name: "Kerem Ulusoy", department: "Management", title: "Manager", hireDate: "2018-01-08", salary: 145000, leaveEntitlement: 26, active: true },
+      { id: "PER-001", name: "Selin Karaca", department: "Information Systems", title: "System Administrator", hireDate: "2021-03-15", salary: 72000, leaveEntitlement: 20, active: true },
+      { id: "PER-002", name: "Kerem Ulusoy", department: "Management", title: "General Manager", hireDate: "2018-01-08", salary: 145000, leaveEntitlement: 26, active: true },
       { id: "PER-003", name: "Ece Tanrıverdi", department: "Sales", title: "Sales Officer", hireDate: "2022-06-01", salary: 54000, leaveEntitlement: 14, active: true },
       { id: "PER-004", name: "Mert Sönmez", department: "Purchasing", title: "Purchasing Officer", hireDate: "2020-09-14", salary: 56000, leaveEntitlement: 20, active: true },
       { id: "PER-005", name: "Hakan Oral", department: "Logistics", title: "Warehouse Officer", hireDate: "2019-02-11", salary: 49000, leaveEntitlement: 20, active: true },
@@ -111,7 +111,7 @@ export function createBaseDb(): Db {
     observations: [
       { id: "ENJ-001", period: "2026-10", source: "Production Line 1 meter", kind: "Electricity", unit: "kWh", status: "Measured", qty: 196, basis: "Meter difference: 12,596 − 12,400" },
       { id: "ENJ-002", period: "2026-10", source: "Central Warehouse meter", kind: "Electricity", unit: "kWh", status: "Estimated", qty: 340, basis: "Previous period average" },
-      { id: "ENJ-003", period: "2026-10", source: "Aegean Distribution meter", kind: "Electricity", unit: "kWh", status: "Unknown", qty: null, basis: "Meter reading unavailable" },
+      { id: "ENJ-003", period: "2026-10", source: "Aegean Distribution meter", kind: "Electricity", unit: "kWh", status: "Unknown", qty: null, basis: "Meter reading not available" },
       { id: "ENJ-004", period: "2026-10", source: "34 DMO 01 fuel", kind: "Fuel", unit: "L", status: "Estimated", qty: 16, basis: "200 km × 8 L/100 km" },
     ],
     allocations: [
@@ -119,7 +119,7 @@ export function createBaseDb(): Db {
       { id: "DAG-002", observationId: "ENJ-004", targetType: "Shipment", target: "TES-0001", qty: 16 },
     ],
     transportLegs: [
-      { id: "NAK-001", date: "2026-10-20", vehicle: "34 DMO 01", route: "Ankara → Kirikkale → Ankara", km: 200, litersPer100: 8, observationId: "ENJ-004" },
+      { id: "NAK-001", date: "2026-10-20", vehicle: "34 DMO 01", route: "Ankara → Kırıkkale → Ankara", km: 200, litersPer100: 8, observationId: "ENJ-004" },
     ],
     audit: [],
   };

@@ -34,15 +34,15 @@ export function SustainabilityPage() {
     { header: "Status", cell: (i) => (!i.ok ? <Badge tone="warn">Not calculable</Badge> : <StatusBadge status={i.estimated ? "Estimated" : "Measured"} />) },
   ];
   const observationColumns: Column<EnergyObservation>[] = [
-    { header: "No.", cell: (o) => o.id, mono: true },
+    { header: "No", cell: (o) => o.id, mono: true },
     { header: "Period", cell: (o) => o.period, mono: true, sort: (o) => o.period },
     { header: "Source", cell: (o) => <span className="font-medium">{o.source}</span> },
     { header: "Quantity", align: "right", mono: true, cell: (o) => (o.qty === null ? "Unknown" : `${qty(o.qty)} ${o.unit}`) },
     { header: "Allocated", align: "right", mono: true, cell: (o) => (o.qty === null ? "—" : qty(allocatedQty(db, o.id))), optional: true },
     { header: "Basis", cell: (o) => o.basis, optional: true },
-    { header: "Status", cell: (o) => (o.replacedBy ? <Badge>Replaces {o.replacedBy}</Badge> : <StatusBadge status={o.status} />) },
+    { header: "Status", cell: (o) => (o.replacedBy ? <Badge>Replaced by {o.replacedBy}</Badge> : <StatusBadge status={o.status} />) },
     {
-      header: "Operation",
+      header: "Actions",
       align: "right",
       cell: (o) =>
         writable && !o.replacedBy ? (
@@ -54,14 +54,14 @@ export function SustainabilityPage() {
     },
   ];
   const allocationColumns: Column<EnergyAllocation>[] = [
-    { header: "No.", cell: (a) => a.id, mono: true },
+    { header: "No", cell: (a) => a.id, mono: true },
     { header: "Energy record", cell: (a) => a.observationId, mono: true },
     { header: "Target type", cell: (a) => a.targetType },
     { header: "Target", cell: (a) => a.target, mono: true },
     { header: "Quantity", align: "right", mono: true, cell: (a) => `${qty(a.qty)} ${db.observations.find((o) => o.id === a.observationId)?.unit ?? ""}` },
   ];
   const transportColumns: Column<TransportLeg>[] = [
-    { header: "No.", cell: (t) => t.id, mono: true },
+    { header: "No", cell: (t) => t.id, mono: true },
     { header: "Date", cell: (t) => date(t.date), mono: true },
     { header: "Vehicle", cell: (t) => <span className="font-medium">{t.vehicle}</span> },
     { header: "Route", cell: (t) => t.route, optional: true },
@@ -80,7 +80,7 @@ export function SustainabilityPage() {
     <>
       <PageHeader
         title="Sustainability"
-        description="Missing data is never treated as zero. Electricity and fuel are not added together without a documented factor."
+        description="Missing data is never counted as zero. Electricity and fuel are not summed without a documented conversion factor."
         actions={
           writable && (
             <>
@@ -117,13 +117,13 @@ export function SustainabilityPage() {
         open={dialog === "electricity"}
         onClose={() => setDialog(null)}
         title="Electricity record"
-        description="Without a meter reading or estimate, the record is stored as Unknown."
+        description="If neither a meter reading nor an estimate is entered, the record is stored as Unknown."
         fields={[
           { name: "source", label: "Source", required: true },
           { name: "period", label: "Period", type: "month", required: true, full: true },
-          { name: "meterStart", label: "Opening meter", type: "number", min: 0 },
-          { name: "meterEnd", label: "Closing meter", type: "number", min: 0 },
-          { name: "estimate", label: "Estimated kWh", type: "number", min: 0, full: true, hint: "Meter values are ignored if present." },
+          { name: "meterStart", label: "Meter start", type: "number", min: 0 },
+          { name: "meterEnd", label: "Meter end", type: "number", min: 0 },
+          { name: "estimate", label: "Estimated kWh", type: "number", min: 0, full: true, hint: "Ignored when meter readings are given." },
         ]}
         initial={{ period: today().slice(0, 7) }}
         success="Electricity record added."
@@ -165,7 +165,7 @@ export function SustainabilityPage() {
         open={!!replacing}
         onClose={() => setReplacing(null)}
         title={`Actual measurement · ${replacing?.id ?? ""}`}
-        description="The old record stays in history; only the new measurement counts in active totals."
+        description="The old record stays in history; only the new measurement counts towards active totals."
         fields={[{ name: "qty", label: `Measured quantity (${replacing?.unit ?? ""})`, type: "number", min: 0, required: true, full: true }]}
         success="Measurement saved."
         onSubmit={(v) => replacing && replaceEstimate(replacing.id, Number(v.qty))}

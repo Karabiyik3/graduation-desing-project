@@ -10,7 +10,7 @@ import { onHand } from "@/data/selectors";
 import { saveProduct, savePartner, saveWarehouse, useDb } from "@/data/store";
 import type { Partner, Product, ProductType, Warehouse } from "@/data/types";
 import { useActor } from "@/hooks/use-auth";
-import { money, qty } from "@/lib/format";
+import { money, plural, qty } from "@/lib/format";
 
 const ACTIVE_OPTIONS = [
   { value: "true", label: "Active" },
@@ -31,8 +31,8 @@ export function CatalogPage() {
     { header: "Product", cell: (p) => <span className="font-medium">{p.name}</span>, sort: (p) => p.name },
     { header: "Type", cell: (p) => <Badge>{p.type}</Badge>, sort: (p) => p.type, optional: true },
     { header: "Stock", align: "right", mono: true, cell: (p) => `${qty(onHand(db, p.id))} ${p.unit}`, sort: (p) => onHand(db, p.id) },
-    { header: "Threshold", align: "right", mono: true, cell: (p) => qty(p.reorderLevel), optional: true },
-    { header: "Sales price", align: "right", mono: true, cell: (p) => (p.salePrice ? money(p.salePrice) : "—"), optional: true },
+    { header: "Reorder level", align: "right", mono: true, cell: (p) => qty(p.reorderLevel), optional: true },
+    { header: "Sale price", align: "right", mono: true, cell: (p) => (p.salePrice ? money(p.salePrice) : "—"), optional: true },
     { header: "Status", cell: (p) => <StatusBadge status={p.active ? "Active" : "Inactive"} /> },
   ];
   const warehouseColumns: Column<Warehouse>[] = [
@@ -47,10 +47,10 @@ export function CatalogPage() {
   const productFields: Field[] = [
     { name: "id", label: "Product code", required: true, disabled: !isNewProduct },
     { name: "name", label: "Product name", required: true },
-    { name: "type", label: "Type", type: "select", options: options(["Raw material", "Finished good", "Merchandise"]) },
+    { name: "type", label: "Type", type: "select", options: options(["Raw Material", "Finished Good", "Trading Good"]) },
     { name: "unit", label: "Unit", type: "select", options: options(["pcs", "pack", "m", "kg", "L"]) },
     { name: "reorderLevel", label: "Reorder level", type: "number", min: 0, required: true },
-    { name: "salePrice", label: "Sales price (₺)", type: "number", min: 0, required: true },
+    { name: "salePrice", label: "Sale price (₺)", type: "number", min: 0, required: true },
     { name: "active", label: "Status", type: "select", options: ACTIVE_OPTIONS, full: true },
   ];
   const isNewWarehouse = warehouse === "new";
@@ -60,7 +60,7 @@ export function CatalogPage() {
     <>
       <PageHeader
         title="Products & Warehouses"
-        description="Master data behind every stock movement."
+        description="Master data that stock movements are based on."
         actions={
           writable && (
             <Button onClick={() => (tab === "products" ? setProduct("new") : setWarehouse("new"))}>
@@ -131,11 +131,11 @@ export function PartnersPage() {
   const current = editing && editing !== "new" ? editing : null;
   const columns: Column<Partner>[] = [
     { header: "Code", cell: (p) => p.id, mono: true, sort: (p) => p.id },
-    { header: "Legal name", cell: (p) => <span className="font-medium">{p.name}</span>, sort: (p) => p.name },
+    { header: "Name", cell: (p) => <span className="font-medium">{p.name}</span>, sort: (p) => p.name },
     { header: "Type", cell: (p) => <Badge tone={p.kind === "Customer" ? "info" : "neutral"}>{p.kind}</Badge> },
-    { header: "Tax no.", cell: (p) => p.taxNo, mono: true, optional: true },
+    { header: "Tax no", cell: (p) => p.taxNo, mono: true, optional: true },
     { header: "City", cell: (p) => p.city, optional: true },
-    { header: "Payment term", align: "right", mono: true, cell: (p) => `${p.termDays} ${p.termDays === 1 ? "day" : "days"}`, optional: true },
+    { header: "Terms", align: "right", mono: true, cell: (p) => plural(p.termDays, "day"), optional: true },
     { header: "Status", cell: (p) => <StatusBadge status={p.active ? "Active" : "Inactive"} /> },
   ];
   return (
@@ -168,11 +168,11 @@ export function PartnersPage() {
         onClose={() => setEditing(null)}
         title={current ? "Edit partner" : "New partner"}
         fields={[
-          { name: "name", label: "Legal name", required: true },
+          { name: "name", label: "Name", required: true },
           { name: "kind", label: "Type", type: "select", options: options(["Customer", "Supplier"]), disabled: !!current },
-          { name: "taxNo", label: "Tax no.", type: "number", required: true, full: false },
+          { name: "taxNo", label: "Tax no", type: "number", required: true, full: false },
           { name: "city", label: "City", required: true },
-          { name: "termDays", label: "Payment term (days)", type: "number", min: 0, required: true },
+          { name: "termDays", label: "Payment terms (days)", type: "number", min: 0, required: true },
           { name: "active", label: "Status", type: "select", options: ACTIVE_OPTIONS },
         ]}
         initial={current ? { ...current, termDays: String(current.termDays), active: String(current.active) } : { termDays: "30", active: "true" }}

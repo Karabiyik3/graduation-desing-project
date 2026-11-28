@@ -7,7 +7,7 @@
       "command": "dotnet",
       "args": [
         "build",
-        "backend/YusufErp.slnx",
+        "backend/Erp.slnx",
         "--nologo",
         "-flp:LogFile=${workspaceFolder}/.local/backend-build.log;Verbosity=minimal"
       ],
@@ -29,7 +29,7 @@
       "command": "dotnet",
       "args": [
         "test",
-        "backend/YusufErp.slnx",
+        "backend/Erp.slnx",
         "--nologo",
         "--logger",
         "trx;LogFileName=backend.trx",
@@ -140,13 +140,13 @@
       "args": [
         "run",
         "--project",
-        "${workspaceFolder}/backend/src/YusufErp.Api",
+        "${workspaceFolder}/backend/src/Erp.Api",
         "--no-launch-profile",
         "--",
         "--migrate"
       ],
       "options": {
-        "cwd": "${workspaceFolder}/backend/src/YusufErp.Api",
+        "cwd": "${workspaceFolder}/backend/src/Erp.Api",
         "env": {
           "ASPNETCORE_ENVIRONMENT": "Development"
         }
@@ -163,13 +163,13 @@
       "args": [
         "run",
         "--project",
-        "${workspaceFolder}/backend/src/YusufErp.Api",
+        "${workspaceFolder}/backend/src/Erp.Api",
         "--no-launch-profile",
         "--",
         "--seed-demo"
       ],
       "options": {
-        "cwd": "${workspaceFolder}/backend/src/YusufErp.Api",
+        "cwd": "${workspaceFolder}/backend/src/Erp.Api",
         "env": {
           "ASPNETCORE_ENVIRONMENT": "Development"
         }
@@ -186,13 +186,13 @@
       "args": [
         "run",
         "--project",
-        "${workspaceFolder}/backend/src/YusufErp.Api",
+        "${workspaceFolder}/backend/src/Erp.Api",
         "--no-launch-profile",
         "--",
         "--integrity"
       ],
       "options": {
-        "cwd": "${workspaceFolder}/backend/src/YusufErp.Api",
+        "cwd": "${workspaceFolder}/backend/src/Erp.Api",
         "env": {
           "ASPNETCORE_ENVIRONMENT": "Development"
         }
@@ -233,7 +233,7 @@
       "command": "dotnet",
       "args": [
         "test",
-        "backend/YusufErp.slnx",
+        "backend/Erp.slnx",
         "--nologo",
         "--filter",
         "Category=PostgreSQL",
@@ -245,7 +245,7 @@
       "options": {
         "cwd": "${workspaceFolder}",
         "env": {
-          "YUSUF_ERP_POSTGRES_TESTS": "1"
+          "ERP_POSTGRES_TESTS": "1"
         }
       },
       "problemMatcher": "$msCompile",
@@ -299,14 +299,14 @@
       "args": [
         "run",
         "--project",
-        "${workspaceFolder}/backend/src/YusufErp.Api",
+        "${workspaceFolder}/backend/src/Erp.Api",
         "--no-build",
         "--no-launch-profile",
         "--",
         "--smoke-auth"
       ],
       "options": {
-        "cwd": "${workspaceFolder}/backend/src/YusufErp.Api",
+        "cwd": "${workspaceFolder}/backend/src/Erp.Api",
         "env": {
           "ASPNETCORE_ENVIRONMENT": "Development"
         }

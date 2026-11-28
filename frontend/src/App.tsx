@@ -1,5 +1,5 @@
-import { lazy, Suspense, type ReactElement } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import type { ReactElement } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AppLayout } from "@/components/layout/app-layout";
 import type { Permission } from "@/data/permissions";
 import { DATA_MODE, useAuth } from "@/hooks/use-auth";
@@ -11,12 +11,11 @@ import { DashboardPage } from "@/pages/dashboard";
 import { AccountingPage, InvoiceDetailPage, InvoicesPage, PaymentsPage } from "@/pages/finance";
 import { HrPage, MyLeavePage } from "@/pages/hr";
 import { InventoryPage } from "@/pages/inventory";
-import { LoginPage } from "@/pages/login";
+import { LiveModePage, LoginPage } from "@/pages/login";
 import { ForbiddenPage, NotFoundPage } from "@/pages/not-found";
 import { ProductionDetailPage, ProductionPage } from "@/pages/production";
+import { JobPostingPage, RecruitmentPage } from "@/pages/recruitment";
 import { SustainabilityPage } from "@/pages/sustainability";
-
-const LiveEntry = lazy(() => import("@/live/workspace").then(module => ({ default: module.LiveEntry })));
 
 function Guard({ permission, children }: { permission: Permission; children: ReactElement }) {
   const { can } = useAuth();
@@ -24,11 +23,20 @@ function Guard({ permission, children }: { permission: Permission; children: Rea
 }
 
 function Protected() {
-  const { actor, loading } = useAuth();
+  const { actor, liveEmail, loading } = useAuth();
+  const location = useLocation();
   if (loading) {
-    return <div className="flex h-full items-center justify-center text-muted-foreground">Loading…</div>;
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground" role="status">
+        <span className="size-6 animate-spin rounded-full border-2 border-border border-t-primary" aria-hidden />
+        <span className="text-[13px]">Loading your workspace…</span>
+      </div>
+    );
   }
-  return actor ? <AppLayout /> : <Navigate to="/login" replace />;
+  if (actor) return <AppLayout />;
+  if (DATA_MODE === "live" && liveEmail) return <LiveModePage />;
+  // Links from e-mails open the record after sign-in.
+  return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
 }
 
 const guarded: [string, Permission, ReactElement][] = [
@@ -46,18 +54,14 @@ const guarded: [string, Permission, ReactElement][] = [
   ["production", "production.read", <ProductionPage />],
   ["production/:id", "production.read", <ProductionDetailPage />],
   ["hr", "hr.read", <HrPage />],
+  ["recruitment", "recruit.manage", <RecruitmentPage />],
+  ["recruitment/:id", "recruit.manage", <JobPostingPage />],
   ["sustainability", "energy.read", <SustainabilityPage />],
   ["admin/users", "users.manage", <UsersPage />],
   ["admin/audit", "audit.read", <AuditPage />],
 ];
 
 export function App() {
-  if (DATA_MODE === "live") return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/*" element={<Suspense fallback={<p className="p-6">Loading…</p>}><LiveEntry /></Suspense>} />
-    </Routes>
-  );
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />

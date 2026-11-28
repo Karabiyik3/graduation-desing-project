@@ -25,7 +25,7 @@ case "${1:-}" in
         docker exec -i "$container_name" pg_restore -U supabase_admin --dbname="$target_database" --single-transaction --no-acl < "$backup_file"
         dotnet_cmd=dotnet
         if ! command -v "$dotnet_cmd" >/dev/null 2>&1; then dotnet_cmd=/usr/local/share/dotnet/dotnet; fi
-        ASPNETCORE_ENVIRONMENT=Development "$dotnet_cmd" run --project backend/src/YusufErp.Api --no-launch-profile -- --integrity --restore-target "$target_database"
+        ASPNETCORE_ENVIRONMENT=Development "$dotnet_cmd" run --project backend/src/Erp.Api --no-launch-profile -- --integrity --restore-target "$target_database"
         printf 'restore_ready:%s\n' "$target_database" > .local/backups/state.txt
         printf 'Yedek ayri %s veritabaninda acildi ve tutarliligi denetlendi. Inceleme icin korundu.\n' "$target_database"
         ;;

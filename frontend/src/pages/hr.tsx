@@ -1,16 +1,19 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { FormDialog } from "@/components/ui/dialogs";
 import { Input, Select } from "@/components/ui/input";
-import { Badge, PageHeader, Stat, StatGrid, StatusBadge, Tabs, useTab } from "@/components/ui/kit";
+import { Badge, PageHeader, Stat, StatGrid, StatusBadge, Tabs, attempt, useTab } from "@/components/ui/kit";
+import { live, type PayrollDraftDto } from "@/data/live";
 import { PAYROLL_DEMO, employeeName, leaveBalance, payrollDraft } from "@/data/selectors";
 import { addTimeEntry, decideLeave, requestOwnLeave, saveEmployee, today, useDb } from "@/data/store";
 import type { Employee, LeaveRequest, TimeEntry } from "@/data/types";
 import { useActor } from "@/hooks/use-auth";
-import { date, money, qty } from "@/lib/format";
+import { LIVE } from "@/lib/mode";
+import { AddToCalendar } from "@/lib/integrations";
+import { date, money, plural, qty } from "@/lib/format";
 
 const LEAVE_TYPES = ["Annual", "Personal", "Sick"].map((value) => ({ value, label: value }));
 
@@ -24,21 +27,26 @@ export function MyLeavePage() {
   if (!employee) return null;
   const balance = leaveBalance(db, employee);
   const columns: Column<LeaveRequest>[] = [
-    { header: "No.", cell: (l) => l.id, mono: true },
+    { header: "No", cell: (l) => l.id, mono: true },
     { header: "Type", cell: (l) => l.type },
     { header: "Period", cell: leavePeriod, mono: true, sort: (l) => l.start },
-    { header: "Day", align: "right", mono: true, cell: (l) => l.days },
+    { header: "Days", align: "right", mono: true, cell: (l) => l.days },
     { header: "Status", cell: (l) => <StatusBadge status={l.status} /> },
     { header: "Decision note", cell: (l) => l.decisionNote || "—", optional: true },
+    {
+      header: "Calendar",
+      align: "right",
+      cell: (l) => (l.status === "Rejected" ? null : <AddToCalendar label="Add" event={{ title: `${l.type} leave${l.status === "Pending" ? " (pending)" : ""}`, details: `Leave request ${l.id} · ${l.days} working days`, start: l.start, end: l.end, allDay: true }} />),
+    },
   ];
   return (
     <>
-      <PageHeader title="My Leave" description="Requests are recorded on your own employee record." actions={<Button onClick={() => setCreating(true)}><Plus />Leave request</Button>} />
+      <PageHeader title="My Leave" description="Your requests are recorded against your own employee record." actions={<Button onClick={() => setCreating(true)}><Plus />Request leave</Button>} />
       <StatGrid>
-        <Stat label="Annual allowance" value={`${balance.entitlement} ${balance.entitlement === 1 ? "day" : "days"}`} />
-        <Stat label="Used" value={`${balance.used} ${balance.used === 1 ? "day" : "days"}`} />
-        <Stat label="Pending approval" value={`${balance.pending} ${balance.pending === 1 ? "day" : "days"}`} />
-        <Stat label="Remaining" value={`${balance.remaining} ${balance.remaining === 1 ? "day" : "days"}`} hint="Calculated from approved leave" />
+        <Stat label="Annual entitlement" value={plural(balance.entitlement, "day")} />
+        <Stat label="Used" value={plural(balance.used, "day")} />
+        <Stat label="Awaiting approval" value={plural(balance.pending, "day")} />
+        <Stat label="Remaining" value={plural(balance.remaining, "day")} hint="Calculated from approved usage" />
       </StatGrid>
       <Card>
         <CardHeader title="My requests" />
@@ -48,7 +56,7 @@ export function MyLeavePage() {
         open={creating}
         onClose={() => setCreating(false)}
         title="Leave request"
-        description={`${employee.name} — created on their behalf.`}
+        description={`Created for ${employee.name}.`}
         fields={[
           { name: "type", label: "Leave type", type: "select", options: LEAVE_TYPES, full: true },
           { name: "start", label: "Start", type: "date", required: true },
@@ -56,7 +64,7 @@ export function MyLeavePage() {
           { name: "note", label: "Note", type: "textarea" },
         ]}
         initial={{ start: today(), end: today() }}
-        submitLabel="Create request"
+        submitLabel="Submit request"
         success="Your leave request was created."
         onSubmit={(v) => requestOwnLeave({ type: v.type as LeaveRequest["type"], start: v.start, end: v.end, note: v.note.trim() })}
       />
@@ -71,7 +79,7 @@ export function HrPage() {
   const [employee, setEmployee] = useState<Employee | "new" | null>(null);
   const [decision, setDecision] = useState<{ leave: LeaveRequest; value: "Approved" | "Rejected" } | null>(null);
   const [addingTime, setAddingTime] = useState(false);
-  const [period, setPeriod] = useState("2026-10");
+  const [period, setPeriod] = useState(() => (LIVE ? today().slice(0, 7) : "2026-10"));
   const [timeEmployee, setTimeEmployee] = useState("");
   const salary = can("hr.salary");
   const writable = can("hr.write");
@@ -79,24 +87,24 @@ export function HrPage() {
   const pending = db.leaves.filter((l) => l.status === "Pending").length;
 
   const employeeColumns: Column<Employee>[] = [
-    { header: "Employee ID", cell: (e) => e.id, mono: true, sort: (e) => e.id },
+    { header: "Staff no", cell: (e) => e.id, mono: true, sort: (e) => e.id },
     { header: "Full name", cell: (e) => <span className="font-medium">{e.name}</span>, sort: (e) => e.name },
     { header: "Department", cell: (e) => e.department, sort: (e) => e.department },
-    { header: "Legal name", cell: (e) => e.title, optional: true },
-    { header: "Hired", cell: (e) => date(e.hireDate), mono: true, optional: true },
-    { header: "Remaining leave", align: "right", mono: true, cell: (e) => `${leaveBalance(db, e).remaining} ${leaveBalance(db, e).remaining === 1 ? "day" : "days"}` },
-    ...(salary ? [{ header: "Gross pay", align: "right", mono: true, cell: (e) => money(e.salary), sort: (e) => e.salary } satisfies Column<Employee>] : []),
+    { header: "Title", cell: (e) => e.title, optional: true },
+    { header: "Hire date", cell: (e) => date(e.hireDate), mono: true, optional: true },
+    { header: "Leave left", align: "right", mono: true, cell: (e) => plural(leaveBalance(db, e).remaining, "day") },
+    ...(salary ? [{ header: "Gross salary", align: "right", mono: true, cell: (e) => money(e.salary), sort: (e) => e.salary } satisfies Column<Employee>] : []),
     { header: "Status", cell: (e) => <StatusBadge status={e.active ? "Active" : "Inactive"} /> },
   ];
   const leaveColumns: Column<LeaveRequest>[] = [
-    { header: "No.", cell: (l) => l.id, mono: true },
+    { header: "No", cell: (l) => l.id, mono: true },
     { header: "Employee", cell: (l) => <span className="font-medium">{employeeName(db, l.employeeId)}</span>, sort: (l) => employeeName(db, l.employeeId) },
     { header: "Type", cell: (l) => l.type, optional: true },
     { header: "Period", cell: leavePeriod, mono: true, sort: (l) => l.start },
-    { header: "Day", align: "right", mono: true, cell: (l) => l.days },
+    { header: "Days", align: "right", mono: true, cell: (l) => l.days },
     { header: "Status", cell: (l) => <StatusBadge status={l.status} /> },
     {
-      header: "Operation",
+      header: "Actions",
       align: "right",
       cell: (l) =>
         l.status === "Pending" && can("leave.decide") ? (
@@ -120,8 +128,8 @@ export function HrPage() {
     .sort((a, b) => b.date.localeCompare(a.date) || a.employeeId.localeCompare(b.employeeId));
   const payrollColumns: Column<Employee>[] = [
     { header: "Employee", cell: (e) => <span className="font-medium">{e.name}</span> },
-    { header: "Gross pay", align: "right", mono: true, cell: (e) => money(e.salary), optional: true },
-    { header: "Overtime", align: "right", mono: true, cell: (e) => { const d = payrollDraft(db, e, period); return d.ok ? money(d.overtimePay) : "—"; }, optional: true },
+    { header: "Gross salary", align: "right", mono: true, cell: (e) => money(e.salary), optional: true },
+    { header: "Overtime pay", align: "right", mono: true, cell: (e) => { const d = payrollDraft(db, e, period); return d.ok ? money(d.overtimePay) : "—"; }, optional: true },
     { header: "Total gross", align: "right", mono: true, cell: (e) => { const d = payrollDraft(db, e, period); return d.ok ? money(d.gross) : "—"; } },
     { header: "Demo deduction", align: "right", mono: true, cell: (e) => { const d = payrollDraft(db, e, period); return d.ok ? money(d.deduction) : "—"; }, optional: true },
     { header: "Demo net", align: "right", mono: true, cell: (e) => { const d = payrollDraft(db, e, period); return d.ok ? money(d.net) : "—"; } },
@@ -132,11 +140,11 @@ export function HrPage() {
     <>
       <PageHeader
         title="Human Resources"
-        description="Employees, leave, time and demo payroll drafts."
+        description="Staff, leave, working time and a sample payroll draft."
         actions={
           <>
             {tab === "employees" && writable && <Button onClick={() => setEmployee("new")}><Plus />New employee</Button>}
-            {tab === "time" && writable && <Button onClick={() => setAddingTime(true)}><Plus />Work entry</Button>}
+            {tab === "time" && writable && <Button onClick={() => setAddingTime(true)}><Plus />Time entry</Button>}
           </>
         }
       />
@@ -144,23 +152,25 @@ export function HrPage() {
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: "employees", label: "Employee", count: db.employees.length },
+          { id: "employees", label: "Staff", count: db.employees.length },
           { id: "leave", label: "Leave requests", count: pending },
-          { id: "time", label: "Work and overtime" },
+          { id: "time", label: "Time & overtime" },
           ...(salary ? [{ id: "payroll", label: "Payroll draft" }] : []),
         ]}
       />
       {tab === "payroll" && salary && (
         <p className="mb-3 rounded-md bg-warn-soft px-3 py-2 text-xs text-warn">
-          Demo calculation, not an official payroll. Overtime ×{PAYROLL_DEMO.overtimeMultiplier}, monthly {PAYROLL_DEMO.monthlyHours} hours and a {PAYROLL_DEMO.deductionRate * 100} % flat demo deduction.
+          {LIVE
+            ? <>Sample calculation by the ERP server, not an official payroll. Overtime comes from reviewed time entries; the demo deduction is a flat {PAYROLL_DEMO.deductionRate * 100}% of base salary. Every weekday needs reviewed time or approved leave.</>
+            : <>Sample calculation, not an official payroll. Uses overtime ×{PAYROLL_DEMO.overtimeMultiplier}, {PAYROLL_DEMO.monthlyHours} hours per month and a flat {PAYROLL_DEMO.deductionRate * 100}% demo deduction.</>}
         </p>
       )}
       <Card>
-        {tab === "employees" && <DataTable caption="Employee" columns={employeeColumns} rows={db.employees} rowKey={(e) => e.id} search={(e) => `${e.id} ${e.name} ${e.department}`} searchPlaceholder="Search name, ID or department" onRowClick={writable ? setEmployee : undefined} />}
+        {tab === "employees" && <DataTable caption="Staff" columns={employeeColumns} rows={db.employees} rowKey={(e) => e.id} search={(e) => `${e.id} ${e.name} ${e.department}`} searchPlaceholder="Search name, staff no or department" onRowClick={writable ? setEmployee : undefined} />}
         {tab === "leave" && <DataTable caption="Leave requests" columns={leaveColumns} rows={db.leaves} rowKey={(l) => l.id} />}
         {tab === "time" && (
           <DataTable
-            caption="Work entries"
+            caption="Time entries"
             columns={timeColumns}
             rows={timeRows}
             rowKey={(t) => t.id}
@@ -172,7 +182,8 @@ export function HrPage() {
             }
           />
         )}
-        {tab === "payroll" && salary && (
+        {tab === "payroll" && salary && LIVE && <LivePayroll employees={db.employees.filter((e) => e.active)} period={period} setPeriod={setPeriod} />}
+        {tab === "payroll" && salary && !LIVE && (
           <DataTable
             caption="Payroll draft"
             columns={payrollColumns}
@@ -190,10 +201,10 @@ export function HrPage() {
         fields={[
           { name: "name", label: "Full name", required: true },
           { name: "department", label: "Department", required: true },
-          { name: "title", label: "Legal name", required: true },
+          { name: "title", label: "Title", required: true },
           { name: "hireDate", label: "Hire date", type: "date", required: true },
           { name: "leaveEntitlement", label: "Annual leave (days)", type: "number", min: 0, required: true },
-          { name: "salary", label: "Gross pay (₺)", type: "number", min: 0, required: true },
+          { name: "salary", label: "Gross salary (₺)", type: "number", min: 0, required: true },
           { name: "active", label: "Status", type: "select", options: [{ value: "true", label: "Active" }, { value: "false", label: "Inactive" }] },
         ]}
         initial={current ? { ...current, salary: String(current.salary), leaveEntitlement: String(current.leaveEntitlement), active: String(current.active) } : { leaveEntitlement: "14", active: "true", hireDate: today() }}
@@ -204,8 +215,8 @@ export function HrPage() {
         open={!!decision}
         onClose={() => setDecision(null)}
         title={decision?.value === "Rejected" ? "Reject leave" : "Approve leave"}
-        description={decision ? `${employeeName(db, decision.leave.employeeId)} · ${decision.leave.days} days` : undefined}
-        fields={[{ name: "note", label: decision?.value === "Rejected" ? "Rejection reason" : "Note (optional)", type: "textarea", required: decision?.value === "Rejected" }]}
+        description={decision ? `${employeeName(db, decision.leave.employeeId)} · ${plural(decision.leave.days, "day")}` : undefined}
+        fields={[{ name: "note", label: decision?.value === "Rejected" ? "Reason for rejection" : "Note (optional)", type: "textarea", required: decision?.value === "Rejected" }]}
         submitLabel={decision?.value === "Rejected" ? "Reject" : "Approve"}
         danger={decision?.value === "Rejected"}
         success="Decision saved."
@@ -214,17 +225,55 @@ export function HrPage() {
       <FormDialog
         open={addingTime}
         onClose={() => setAddingTime(false)}
-        title="Work entry"
+        title="Time entry"
         fields={[
           { name: "employeeId", label: "Employee", type: "select", full: true, options: db.employees.map((e) => ({ value: e.id, label: e.name })) },
           { name: "date", label: "Date", type: "date", required: true, full: true },
-          { name: "hours", label: "Working hours", type: "number", min: 0, required: true },
+          { name: "hours", label: "Hours worked", type: "number", min: 0, required: true },
           { name: "overtime", label: "Overtime", type: "number", min: 0, required: true },
         ]}
         initial={{ date: today(), hours: "8", overtime: "0" }}
-        success="Work entry added."
+        success="Time entry added."
         onSubmit={(v) => addTimeEntry(v.employeeId, v.date, Number(v.hours), Number(v.overtime))}
       />
     </>
+  );
+}
+
+/** Live mode: drafts are calculated and stored by the ERP server; each calculation adds a revision. */
+function LivePayroll({ employees, period, setPeriod }: { employees: Employee[]; period: string; setPeriod: (value: string) => void }) {
+  const [drafts, setDrafts] = useState<Map<string, PayrollDraftDto | null>>(new Map());
+  const ids = employees.map((e) => e.id).join(",");
+  const load = useCallback(() => {
+    live.payrollDrafts(ids ? ids.split(",") : [], period).then(setDrafts, () => setDrafts(new Map()));
+  }, [ids, period]);
+  useEffect(load, [load]);
+  const draft = (e: Employee) => drafts.get(e.id) ?? null;
+  const columns: Column<Employee>[] = [
+    { header: "Employee", cell: (e) => <span className="font-medium">{e.name}</span> },
+    { header: "Base", align: "right", mono: true, cell: (e) => money(draft(e)?.base ?? e.salary), optional: true },
+    { header: "Overtime pay", align: "right", mono: true, cell: (e) => (draft(e) ? money(draft(e)!.overtime) : "—"), optional: true },
+    { header: "Gross", align: "right", mono: true, cell: (e) => (draft(e) ? money(draft(e)!.gross) : "—") },
+    { header: "Demo deduction", align: "right", mono: true, cell: (e) => (draft(e) ? money(draft(e)!.demoDeductions) : "—"), optional: true },
+    { header: "Demo net", align: "right", mono: true, cell: (e) => (draft(e) ? money(draft(e)!.net) : "—") },
+    { header: "Revision", cell: (e) => (draft(e) ? <Badge>Draft r{draft(e)!.revision}</Badge> : <Badge tone="neutral">Not calculated</Badge>) },
+    {
+      header: "Actions",
+      align: "right",
+      cell: (e) => (
+        <Button size="sm" variant="outline" onClick={() => attempt(() => live.calculatePayroll(e.id, period, e.salary, PAYROLL_DEMO.deductionRate).then(load), "Payroll draft calculated.")}>
+          {draft(e) ? "Recalculate" : "Calculate"}
+        </Button>
+      ),
+    },
+  ];
+  return (
+    <DataTable
+      caption="Payroll draft"
+      columns={columns}
+      rows={employees}
+      rowKey={(e) => e.id}
+      toolbar={<Input aria-label="Period" type="month" className="w-40" value={period} onChange={(e) => setPeriod(e.target.value)} />}
+    />
   );
 }

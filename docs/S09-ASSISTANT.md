@@ -1,10 +1,10 @@
 # S09 AI Asistan (Cem)
 
-Asistan, kullanıcının **yalnızca yetkili olduğu** şirket belgelerinden ve ERP kayıtlarından, kaynak göstererek yanıt verir. Kod `backend/src/YusufErp.Api/Knowledge/` klasöründe, ekran `frontend/src/live/assistant.tsx` dosyasındadır. Şema `Persistence/Migrations/20261126090000_KnowledgeSchema.cs` ile kurulur.
+Asistan, kullanıcının **yalnızca yetkili olduğu** şirket belgelerinden ve ERP kayıtlarından, kaynak göstererek yanıt verir. Kod `backend/src/Erp.Api/Knowledge/` klasöründe, ekran `frontend/src/live/assistant.tsx` dosyasındadır. Şema `Persistence/Migrations/20261126090000_KnowledgeSchema.cs` ile kurulur.
 
 ## Kurulum (bir kez)
 
-1. **Model anahtarı.** Git dışındaki `backend/src/YusufErp.Api/appsettings.Local.json` dosyasına şu bölümü ekle. Var olan `Erp`/`Auth` bölümlerini silme.
+1. **Model anahtarı.** Git dışındaki `backend/src/Erp.Api/appsettings.Local.json` dosyasına şu bölümü ekle. Var olan `Erp`/`Auth` bölümlerini silme.
 
    ```json
    "Knowledge": {

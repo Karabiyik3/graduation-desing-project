@@ -24,12 +24,13 @@ export type Permission =
   | "hr.write"
   | "hr.salary"
   | "leave.decide"
+  | "recruit.manage"
   | "energy.read"
   | "energy.write";
 
 export const ROLE_LABELS: Record<Role, string> = {
-  admin: "Administrator",
-  manager: "Manager",
+  admin: "System Administrator",
+  manager: "General Manager",
   sales: "Sales Officer",
   purchasing: "Purchasing Officer",
   warehouse: "Warehouse Officer",
@@ -71,7 +72,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   ],
   finance: ["partners.read", "sales.read", "purchase.read", "finance.read", "finance.write", "stock.read"],
   production: ["catalog.read", "production.read", "production.write", "stock.read", "energy.read", "energy.write"],
-  hr: ["hr.read", "hr.write", "hr.salary", "leave.decide"],
+  hr: ["hr.read", "hr.write", "hr.salary", "leave.decide", "recruit.manage"],
   employee: [],
 };
 

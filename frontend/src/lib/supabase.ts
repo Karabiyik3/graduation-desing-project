@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 let client: Promise<SupabaseClient> | null = null;
 
-/** İstemci yalnızca live modunda, ilk ihtiyaçta yüklenir. */
+/** The client is loaded lazily, only in live mode. */
 export function getSupabase(): Promise<SupabaseClient> {
   client ??= (async () => {
     const key = import.meta.env.VITE_SUPABASE_ANON_KEY;

@@ -12,7 +12,7 @@ import warnings
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCAL = ROOT / '.local'
-API = ROOT / 'backend/src/YusufErp.Api'
+API = ROOT / 'backend/src/Erp.Api'
 PROJECT = 'ntvpstjcdibnvocmetns'
 HOST = 'aws-1-ap-southeast-1.pooler.supabase.com'
 ISSUER = f'https://{PROJECT}.supabase.co/auth/v1'
@@ -91,7 +91,7 @@ if __name__ == '__main__':
         if sys.argv[1:] == ['setup']:
             setup()
         elif sys.argv[1:] == ['verify']:
-            subprocess.run([dotnet(), 'bin/Debug/net10.0/YusufErp.Api.dll', '--smoke-shared'],
+            subprocess.run([dotnet(), 'bin/Debug/net10.0/Erp.Api.dll', '--smoke-shared'],
                            cwd=API, env=environment(), check=True)
         else:
             sys.exit('Kullanım: shared_test.py setup | verify')

@@ -16,7 +16,7 @@ case "${1:-}" in
     start)
         mkdir -p .local
         printf 'starting\n' > .local/supabase-state.txt
-        network=yusuf-erp-local
+        network=erp-local
         if docker network inspect "$network" >/dev/null 2>&1; then
             binding=$(docker network inspect --format '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}' "$network")
             if [ "$binding" != '127.0.0.1' ]; then

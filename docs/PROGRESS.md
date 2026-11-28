@@ -1,10 +1,22 @@
 # Yusuf çalışma durumu
 
+## 27 Kasım 2026 — AI öneri/onay yazmaları ve İngilizce istemci
+
+`CreatePurchaseDraft` ve `RequestOwnLeave` artık `503` döndürmüyor. AI önerisi `erp.ai_proposals` tablosuna yazılır (ek, yıkıcı olmayan `AiProposals` migration'ı). Öneri sahibi ayrıca onayladığında tek transaction'da normal Commerce/HR servisine delege edilir. Ayrıntı: [S09 bağlantı sözleşmesi](AI-INTEGRATION.md). Web istemcisinin bütün metinleri İngilizceye çevrildi; AI Asistan sayfası canlı modda öneri onay/ret listesini gösterir.
+
+**78/78 backend testi geçti** (birim 56, PostgreSQL 22). Migration yerel çalışma veritabanına uygulanmadan önce `.local/backups/` altına yedek alındı; `erp_runtime` yeni tabloda INSERT/UPDATE yetkisine sahip, DELETE yetkisi yok. Gerçek Supabase hesaplarıyla canlı API'de satın alma önerisi → sahip dışı onay `404` → sahip onayı → **Draft** sipariş ve izin önerisi → ret akışı denendi. Bu deneme çalışma veritabanına `AI-SMOKE-SUP` tedarikçisi, bir `AI-PO-` taslak siparişi ve öneri kayıtları ekledi. Sohbet/model sağlayıcısı bağlı değildir.
+
 ## 25 Kasım 2026 — Yerel siteden PostgreSQL’e
 
 VS Code üzerinden çalışan canlı sitede dört ayrı Supabase hesabı kullanıldı. Purchasing Officer `WEB-TEST-2511-SAT` siparişini gönderdi, Manager onayladı, Warehouse Officer 10 adet mal kabulü yaptı. Sayfa yeniden yüklendiğinde stok 10 adetti. Bağımsız PostgreSQL sorguları ürünün 250 stok değerini ve siparişin mal kabulü, stok hareketi ve yevmiye fişi bağlantılarını doğruladı. Accountant mal kabulünden 250 tutarında fatura kaydedip ödemesini girdi. Fatura listesi yeniden yüklendiğinde kalan bakiye 0 oldu. Aynı stoktan 11 adet çıkış denemesi sitede HTTP 409 olarak göründü. PostgreSQL miktarı 10 olarak korudu. Bu sentetik kayıtlar yerel çalışma veritabanında görülebilir.
 
 Dokuz rolün izin verilen menüleri tarayıcıda açıldı. Manager ile muhasebe sayfasına doğrudan gidildiğinde erişim reddedildi. Canlı ve demo istemci derlemeleri, 49 uygulama testi ve ayrı PostgreSQL veritabanları kullanan 19 entegrasyon testi geçti. Canlı formların yanı sıra bütün ERP uçları yerel Swagger üzerinden incelenebilir. [VS Code başlangıcı ve test adımları](../README.md#siteyi-vs-codedan-açma)
+
+## 19 Kasım 2026 — Canlı web istemcisi için okuma alanları
+
+Web istemcisinin `live` modu için geriye dönük uyumlu okuma alanları eklendi: kullanıcı rolleri, sipariş/fatura/üretim kayıt tarihleri, stok hareket türü ve kapsam yetkisine göre süzülen enerji kaynağı listesi. Migration gerekmedi; mevcut `CreatedAt` ve hareket türü kolonları kullanıldı. Enerji listesi ve ayrıntısı aynı görünürlük kuralını (`CanReadEnergySource`) paylaşır.
+
+**76/76 backend testi geçti** (birim 56, PostgreSQL entegrasyonu 20). Yeni testler enerji görünürlük kuralını ve yeni okuma alanlarını gerçek PostgreSQL üzerinde denetler. Yerel API'ye dokuz sentetik hesapla istemcinin gönderdiği biçimde okuma ve yazma istekleri gönderildi; istemcinin veri yükleyicisi dokuz rolde hatasız çalıştı. Testler yerel çalışma veritabanına sentetik smoke kayıtları ekledi (`SMK-`, `SAT-`, `URT-` önekli).
 
 ## 18 Kasım 2026 — Arda’nın istemcisiyle bağlantı
 
@@ -54,8 +66,8 @@ PostgreSQL testleri satış/satın alma → stok/finans → fatura/ödeme, trans
 
 ## Kullanım ve kalan bağımlılıklar
 
-1. VS Code'da `YusufErp.code-workspace` dosyasını aç; Docker Desktop açık olsun. Bu bilgisayarda ilk kurulum tamamlandı.
-2. **Run and Debug > Yusuf ERP - Backend > F5** ile başlat. Swagger: `http://127.0.0.1:5080/swagger`.
+1. VS Code'da `Erp.code-workspace` dosyasını aç; Docker Desktop açık olsun. Bu bilgisayarda ilk kurulum tamamlandı.
+2. **Run and Debug > ERP - Backend > F5** ile başlat. Swagger: `http://127.0.0.1:5080/swagger`.
 3. `.local/demo-accounts.json` içindeki sentetik hesapla Swagger'da giriş yap; `accessToken` ile **Authorize** kullan. Adımlar ve görevler [README](../README.md), iş kuralları [backend kullanımı](BACKEND-WORKFLOWS.md) içindedir.
 
 Normal F5 açılışı migration/seed uygulamaz. Beklenen iş kuralı hatalarının HTTP yanıtını durdurmaması için debug profilinde `justMyCode: false` kullanılır; izin/hata denetimleri korunur. Varsayılan build görevi yeniden **Backend: derle** olarak ayarlandı.
