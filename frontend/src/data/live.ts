@@ -120,6 +120,10 @@ function guidOf(kind: string, key: string) {
   if (!guid) throw new LiveError(`Record not found: ${key}`);
   return guid;
 }
+/** API id for a readable code, or null when the record is not loaded (AI insight panels). */
+export const apiIdOf = (kind: string, key: string) => guidByKey.get(`${kind}:${key}`) ?? null;
+/** Raw ERP capability codes from /me; the server still re-checks every call. */
+export const apiCapabilities = () => new Set(me?.permissions ?? []);
 const versionOf = (guid: string) => versions.get(guid) ?? 1;
 const short = (guid: string) => guid.slice(0, 8).toUpperCase();
 const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : "");

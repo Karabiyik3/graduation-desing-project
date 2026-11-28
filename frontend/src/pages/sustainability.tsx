@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
+import { NarrativePanel } from "@/components/insights";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, CardHeader } from "@/components/ui/card";
+import { apiCapabilities } from "@/data/live";
+import { LIVE } from "@/lib/mode";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { FormDialog } from "@/components/ui/dialogs";
 import { Badge, PageHeader, Stat, StatGrid, StatusBadge, Tabs, useTab } from "@/components/ui/kit";
@@ -96,6 +99,13 @@ export function SustainabilityPage() {
         <Stat label="Estimated fuel" value={`${qty(sum("Fuel", "Estimated"))} L`} hint={`Measured ${qty(sum("Fuel", "Measured"))} L`} />
         <Stat label="Unknown records" value={unknown} hint={unknown ? "Not included in totals" : undefined} tone={unknown ? "warn" : undefined} />
       </StatGrid>
+      {/* Company-wide explanation needs energy.read; scoped roles keep the table views only. */}
+      {LIVE && apiCapabilities().has("energy.read") && (
+        <Card className="mb-4">
+          <CardHeader title="AI sustainability explainer" description="Explains the last 30 days of indicators from their source records. Unknown data stays unknown." />
+          <div className="p-4"><NarrativePanel topic="sustainability" label="Explain indicators" /></div>
+        </Card>
+      )}
       <Tabs
         value={tab}
         onChange={setTab}

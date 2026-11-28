@@ -203,6 +203,46 @@
       }
     },
     {
+      "label": "Veritabani: CV saklama suresini uygula",
+      "detail": "B20c: Recruitment:RetentionDays (varsayilan 180) gunden eski, karari verilmis basvurularin CV metni, dosyasi ve iletisim bilgisi anonimlestirilir.",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "run",
+        "--project",
+        "${workspaceFolder}/backend/src/Erp.Api",
+        "--no-launch-profile",
+        "--",
+        "--anonymize-cvs"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}/backend/src/Erp.Api",
+        "env": {
+          "ASPNETCORE_ENVIRONMENT": "Development"
+        }
+      },
+      "problemMatcher": "$msCompile",
+      "osx": {
+        "command": "/usr/local/share/dotnet/dotnet"
+      }
+    },
+    {
+      "label": "Demo: ornek is hareketlerini yaz",
+      "detail": "Site calisirken normal API uzerinden sentetik tedarikci, siparis, uretim, fatura, enerji ve ise alim kayitlari yazar; ikinci calistirmada bir sey yazmaz.",
+      "type": "process",
+      "command": "python3",
+      "args": [
+        "scripts/demo-activity.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "windows": {
+        "command": "python"
+      }
+    },
+    {
       "label": "Yerel: Docker Desktop kur",
       "type": "process",
       "command": "bash",

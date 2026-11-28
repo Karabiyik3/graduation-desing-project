@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Plus, Printer, Trash2 } from "lucide-react";
+import { CashFlowCard } from "@/components/insights";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -31,6 +32,7 @@ export function InvoicesPage() {
   return (
     <>
       <PageHeader title="Invoices" description="Demo invoices are issued from deliveries and goods receipts. No real e-invoices are sent." />
+      <div className="mb-4"><CashFlowCard /></div>
       <Tabs value={tab} onChange={setTab} tabs={[{ id: "sales", label: "Sales" }, { id: "purchase", label: "Purchases" }]} />
       <Card>
         <DataTable caption="Invoices" columns={columns} rows={rows} rowKey={(i) => i.id} onRowClick={(i) => navigate(`/invoices/${i.id}`)} search={(i) => `${i.id} ${partnerName(db, i.partnerId)}`} searchPlaceholder="Search no. or partner" emptyTitle="No invoices of this type" />

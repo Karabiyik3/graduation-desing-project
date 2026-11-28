@@ -10,8 +10,34 @@ using Erp.Contracts.Erp;
 namespace Erp.Api.Platform;
 
 public sealed class ErpTools(ActorAccess access, ReportService reports, ProductionService production, HumanResourcesService hr, CommerceService commerce,
-    CommandExecutor executor, ErpDbContext db, TimeProvider time) : IErpTools
+    CommandExecutor executor, ErpDbContext db, TimeProvider time, InsightService insights) : IErpTools
 {
+    public async Task<ToolResult<StockForecastDto>> GetStockForecastAsync(int windowDays, CancellationToken ct)
+    {
+        await access.RequireAsync(ct, Capabilities.StockRead);
+        var forecast = await insights.StockForecastAsync(windowDays, ct);
+        return new(forecast, forecast.AsOfUtc, forecast.Method, [$"stock-movements:last-{windowDays}-days", "stock-balances"]);
+    }
+    public async Task<ToolResult<CashFlowDto>> GetCashFlowForecastAsync(CancellationToken ct)
+    {
+        await access.RequireAsync(ct, Capabilities.FinanceRead, Capabilities.FinanceSummary);
+        var forecast = await insights.CashFlowAsync(ct);
+        return new(forecast, forecast.AsOfUtc, forecast.Method, ["invoices:open", "allocations", "journal-lines:cash-accounts"]);
+    }
+    public async Task<ToolResult<AnomalyDto[]>> GetAnomaliesAsync(Guid? sourceId, CancellationToken ct)
+    {
+        var actor = await access.RequireAsync(ct, InsightService.AnyAnomalyReader);
+        // Each rule family is filtered again by the actor's own capabilities inside the service.
+        var found = await insights.AnomaliesAsync(actor, sourceId, ct);
+        return new(found, time.GetUtcNow(), "Rule-based checks: purchase price vs median, same partner/kind/total invoices, production scrap and material overuse.",
+            [.. found.Select(x => $"{x.SourceType}:{x.SourceId:D}").Distinct().Take(20)]);
+    }
+    public async Task<ToolResult<AuditEventDto[]>> GetAuditEventsAsync(AuditQuery query, CancellationToken ct)
+    {
+        await access.RequireAsync(ct, Capabilities.Audit);
+        return new(await insights.AuditAsync(query, ct), time.GetUtcNow(), "Audit trail rows (who, what, when, outcome); payloads and metadata are not returned.", ["audit-events"]);
+    }
+
     public async Task<ToolResult<PageDto<StockDto>>> GetAvailabilityAsync(Guid? productId, Guid? warehouseId, int page, int pageSize, CancellationToken ct)
     {
         await access.RequireAsync(ct, Capabilities.StockRead);

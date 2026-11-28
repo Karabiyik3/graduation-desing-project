@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Check, Plus, Printer, Trash2 } from "lucide-react";
+import { NarrativePanel } from "@/components/insights";
+import { AttachmentsCard } from "@/components/documents";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -10,6 +12,8 @@ import { DefinitionList, EmptyState, ErrorNote, PageHeader, StatusBadge, attempt
 import { Label } from "@/components/ui/label";
 import { invoiceOpen, onHand, orderTotal, partnerName, productName, warehouseName } from "@/data/selectors";
 import { confirmQuote, createOrder, decidePurchase, fulfilOrder, postInvoice, returnOrder, submitPurchase, useDb } from "@/data/store";
+import { apiIdOf } from "@/data/live";
+import { LIVE } from "@/lib/mode";
 import type { Db, Order, OrderKind, OrderLine } from "@/data/types";
 import { cn } from "@/lib/utils";
 import { useActor } from "@/hooks/use-auth";
@@ -397,6 +401,15 @@ export function OrderDetailPage({ kind }: { kind: OrderKind }) {
 
       <OrderProgress db={db} order={order} />
       <div className="space-y-4">
+        {LIVE && kind === "purchase" && apiIdOf("order", order.id) && (
+          <Card>
+            <CardHeader title="AI approval summary" description="What is ordered, price history, anomaly checks and stock cover. The decision stays with the approver." />
+            <div className="p-4"><NarrativePanel topic="purchase-order" orderId={apiIdOf("order", order.id)} label="Summarise this order" /></div>
+          </Card>
+        )}
+        {LIVE && kind === "purchase" && apiIdOf("order", order.id) && (
+          <AttachmentsCard ownerType="PurchaseOrder" ownerId={apiIdOf("order", order.id)!} canUpload={can("purchase.write") || can("purchase.receive")} />
+        )}
         <Card>
           <DefinitionList
             items={[

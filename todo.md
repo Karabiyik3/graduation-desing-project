@@ -6,7 +6,7 @@ Bu liste `graduation-desing-project/AGENTS.md` kapsamına göre yalnızca Yusuf�
 
 - [x] **B00 — Başlangıç:** AGENTS.md’de kayıtlı backend iskeleti, ortak API ilkeleri ve yerel çalıştırma hazırlığı. Belirtilen doğrulama: derleme, 16/16 test, VS Code F5.
 - [x] **B01–B08, B10:** Tamamlandı. Doğrulama `docs/PROGRESS.md` kaydına dayanır (19 Kasım 2026: 76/76 backend testi — birim 56, PostgreSQL 20; gerçek Auth ile dokuz sentetik hesap; yedek/geri yükleme).
-- [x] **B09:** Dashboard, audit, `IErpTools` okuma adaptörleri ve `ai_proposals` üzerinden sahip onaylı `CreatePurchaseDraft`/`RequestOwnLeave` yazmaları tamamlandı (27 Kasım 2026). Sohbet/model sağlayıcısı bağlı değil.
+- [x] **B09:** Dashboard, audit, `IErpTools` okuma adaptörleri ve `ai_proposals` üzerinden sahip onaylı `CreatePurchaseDraft`/`RequestOwnLeave` yazmaları tamamlandı (27 Kasım 2026). 28 Kasım 2026: S09 asistanı Gemini ile bağlı ve bu iki öneriyi kendi araçlarıyla hazırlar (B14).
 - Yeniden doğrulama (27 Kasım 2026): `~/.dotnet` altındaki .NET 10.0.300 ile 56/56 birim + 22/22 PostgreSQL testi geçti (AI öneri testleri dahil); API `/health/ready` = ready; dokuz sentetik hesap gerçek Supabase girişiyle `/api/v1/me` ve rol listelerini hatasız okudu.
 
 ## B01 — Veritabanı altyapısı ve temel tanımlar
@@ -146,32 +146,40 @@ Kaynak: [Atlas ERP — Geliştirme ve AI Yol Haritası Raporu](https://claude.ai
 - [ ] Fatura ve sipariş için PDF çıktısı: ayrıntı sayfasında "Print / PDF" (tarayıcı yazdırma; menü, başlık ve düğmeler yazdırmada gizli).
 
 ### B14 — Model sağlayıcısı ve sohbet
-- [ ] Backend'de model sağlayıcısı bağlantısı; API anahtarı yalnızca sunucuda.
-- [ ] Sohbetin beş okuma aracını ve iki öneri aracını sabit tipli araç çağrısıyla kullanması.
-- [ ] Asistan sayfasında sohbet, kaynak bağlantıları ve öneri onayı.
+
+> 28 Kasım 2026: Gemini bağlı (yoğunlukta tek tur için yedek model, araç çalıştıktan sonra yedeğe geçilmez). Araçların hepsi gerçek Gemini ile canlı API'de, asistan sayfası Playwright ile dokuz rolün ilgili senaryolarında tarayıcıda denendi. 110/110 backend testi.
+- [x] Backend'de model sağlayıcısı bağlantısı; API anahtarı yalnızca sunucuda (`appsettings.Local.json` / `GEMINI_API_KEY`).
+- [x] Sohbetin beş okuma aracını ve iki öneri aracını sabit tipli araç çağrısıyla kullanması (ek olarak tahmin, anomali ve denetim araçları; yalnızca o turda sunulan araç çalışır).
+- [x] Asistan sayfasında sohbet, kaynak bağlantıları ve öneri onayı.
 
 ## Faz 2 — AI özellikleri
 
 Çıkış ölçütü: PDF'ten onaylı taslak demosu.
 
 ### B15 — Belge ve AI yazma yardımcıları
-- [ ] Belge eki (fatura PDF, irsaliye) için Supabase Storage.
-- [ ] Belgeden satın alma taslağı / fatura önerisi; onay ekranında kaynak belge yanında.
-- [ ] Doğal dille işlem: metinden satın alma veya izin önerisi.
+
+> 28 Kasım 2026: `AiDocumentsRecruitment` migration'ı (ek tablo + kolon, yıkıcı değil; önce `.local/backups/` yedeği). Sentetik PDF faturadan öneri → onay → siparişte kaynak belge gerçek Gemini ve tarayıcıda denendi.
+- [x] Belge eki (fatura PDF, irsaliye): kullanıcı kararıyla Supabase Storage yerine PostgreSQL'de, değişmez `document_attachments` tablosunda (PDF/DOCX/TXT, en fazla 2 MB, sahibine göre okuma yetkisi).
+- [x] Belgeden satın alma taslağı önerisi; öneri panelinde ve onaylanınca siparişin "Documents" kartında kaynak belge. **Fatura önerisi yapılmadı:** AGENTS.md üçüncü bir AI yazma eylemine izin vermiyor; karar gerekir.
+- [x] Doğal dille işlem: metinden satın alma veya izin önerisi (asistanın `propose_purchase_draft` / `propose_own_leave` araçları).
 
 ### B16 — Tahmin
-- [ ] Stok tükenme tahmini (deterministik hesap, AI açıklaması, sipariş önerisi).
-- [ ] 30/60/90 gün nakit akışı tahmini (yalnızca finans yetkisi).
+
+> 28 Kasım 2026: deterministik hesaplar `/api/v1/insights/*`; AI yalnızca açıklar. Canlı demo verisi `scripts/demo-activity.py` ile.
+- [x] Stok tükenme tahmini (son 30 gün çıkışı, gün cinsinden stok, tükenme tarihi, önerilen miktar; AI açıklaması; satırdan sahip onaylı satın alma önerisi).
+- [x] 30/60/90 gün nakit akışı tahmini (yalnızca `finance.detail` / `finance.summary`).
 
 ## Faz 3 — Genişleme (zaman kalırsa)
 
 Çıkış ölçütü: sunum öncesi tam test.
 
 ### B17 — AI içgörü
-- [ ] Anomali uyarısı: olağandışı fiyat, tekrar eden fatura, beklenmeyen fire.
-- [ ] Satın alma onay özeti ve pano anlatıcısı.
-- [ ] Sürdürülebilirlik açıklayıcısı (kaynak kayıtlı, bilinmeyen veri sıfır sayılmaz).
-- [ ] Prosedür asistanı (RAG) ve denetim soru-cevap.
+
+> 28 Kasım 2026: anlatıcı yalnızca kullanıcının görebildiği verileri `[F1]` etiketleriyle alır, araç çağırmaz, kayıt değiştirmez. Eşikler `Insights` ayar bölümünde (demo varsayılanları; AI başarı ölçütü değil).
+- [x] Anomali uyarısı: olağandışı fiyat (medyandan ≥%30), tekrar eden fatura (aynı iş ortağı/tür/tutar, 14 gün), beklenmeyen fire (ret veya malzeme aşımı ≥%5).
+- [x] Satın alma onay özeti ve pano anlatıcısı.
+- [x] Sürdürülebilirlik açıklayıcısı (kaynak kayıtlı, bilinmeyen veri sıfır sayılmaz; şirket geneli `energy.read` ister).
+- [x] Prosedür asistanı (RAG) ve denetim soru-cevap (asistanın `get_audit_events` aracı, yalnızca `audit.read`).
 
 ### B18 — İşlev genişletme
 - [ ] Cari hesap ekstresi ve müşteri kredi limiti.
@@ -212,10 +220,12 @@ Kaynak: [Atlas ERP — Geliştirme ve AI Yol Haritası Raporu](https://claude.ai
 - [x] Birim ve PostgreSQL testleri (katlama, eş anlamlı, "Java" ≠ "JavaScript", sıfır eşleşme, yetkisiz erişim, eski sürümle karar).
 
 ### B20c — AI katmanı (B14 sonrası)
-- [ ] Anlamsal eşleşme ayrı "AI önerisi" sütunu olarak; kural puanını değiştirmez.
-- [ ] İlan metninden anahtar kelime önerisi (`ai_proposals` ile İK onayı).
-- [ ] Aday–ilan karşılaştırma özeti (kaynak cümlelerle).
-- [ ] Saklama süresi sonunda CV metni ve dosyasının anonimleştirilmesi.
+
+> 28 Kasım 2026: CV metni barındırılan modele yalnızca `Knowledge:Recruitment:AllowHostedModel=true` ile gider (varsayılan kapalı; yerel demoda sentetik CV'ler için açık) veya Ollama kullanılır. Gerçek Gemini ve tarayıcıda denendi; PostgreSQL testleri koruma tetikleyicisinin daraltıldığını da doğrular.
+- [x] Anlamsal eşleşme ayrı "AI similarity" sütunu olarak (değişmez `application_ai_scores` geçmişi); kural puanını değiştirmez.
+- [x] İlan metninden anahtar kelime önerisi; korunan özellikler elenir. **`ai_proposals` kullanılmadı** (AGENTS.md üçüncü AI yazma eylemine izin vermiyor): öneriler kaydedilmez, İK seçtiklerini normal ilan güncellemesiyle ekler.
+- [x] Aday–ilan karşılaştırma özeti (numaralı CV cümlelerine `[S1]` kaynakla; puan veya işe alım tavsiyesi vermez).
+- [x] Saklama süresi sonunda CV metni, dosyası ve iletişim bilgisinin anonimleştirilmesi: `--anonymize-cvs` bakım görevi (`Recruitment:RetentionDays`, varsayılan 180), yalnızca migration hesabıyla; `application_files` tetikleyicisi yalnızca anonimleştirilmiş başvurunun dosya baytlarının silinmesine izin verir.
 
 ## B21 — Entegrasyonlar: e-posta, takvim, Google, webhook, kur
 

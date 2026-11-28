@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Erp.Contracts.Erp;
 
 namespace Erp.Api.Knowledge;
 
@@ -26,6 +27,9 @@ public static class KnowledgeModule
             : ActivatorUtilities.CreateInstance<GeminiGateway>(sp));
         services.AddScoped<DocumentService>();
         services.AddScoped<AssistantService>();
+        services.AddScoped<InsightNarrator>();
+        services.AddScoped<DocumentProposalService>();
+        services.AddScoped<RecruitmentAiService>();
         services.AddHostedService<IngestionWorker>();
         return services;
     }
@@ -56,6 +60,16 @@ public static class KnowledgeModule
         api.MapGet("/assistant/sources/{id:guid}", (Guid id, AssistantService assistant, CancellationToken ct) => assistant.ReadSourceAsync(id, ct))
             .WithName("ReadSource").WithSummary("AI07 - open a cited document passage (re-authorized on every read).").ProducesProblem(404);
         api.MapGet("/assistant/status", StatusAsync).WithName("AssistantStatus");
+
+        // B20c recruitment AI (HR Officer). Never changes the rule score, never decides.
+        api.MapPost("/job-postings/{id:guid}/ai-match", (Guid id, RecruitmentAiService ai, CancellationToken ct) => ai.MatchAsync(id, ct))
+            .WithName("AiMatchApplications").WithSummary("Compute CV-posting semantic similarity as a separate AI column.").ProducesProblem(403).ProducesProblem(503);
+        api.MapGet("/job-postings/{id:guid}/ai-match", (Guid id, RecruitmentAiService ai, CancellationToken ct) => ai.LatestAsync(id, ct))
+            .WithName("AiMatchResults");
+        api.MapPost("/job-postings/{id:guid}/keyword-suggestions", (Guid id, RecruitmentAiService ai, CancellationToken ct) => ai.SuggestKeywordsAsync(id, ct))
+            .WithName("SuggestKeywords").WithSummary("Suggest screening keywords from the posting text; nothing is saved until HR edits the posting.").ProducesProblem(502).ProducesProblem(503);
+        api.MapPost("/applications/{id:guid}/ai-summary", (Guid id, CandidateSummaryInput input, RecruitmentAiService ai, CancellationToken ct) => ai.SummarizeAsync(id, input, ct))
+            .WithName("SummarizeCandidate").WithSummary("Candidate vs posting summary citing numbered CV sentences.").ProducesProblem(403).ProducesProblem(409).ProducesProblem(503);
     }
 
     private static async Task<AssistantStatus> StatusAsync(IModelGateway model, IOptions<KnowledgeOptions> options, CancellationToken ct)

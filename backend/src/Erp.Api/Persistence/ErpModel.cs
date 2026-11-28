@@ -289,6 +289,18 @@ public static class ErpModel
         screeningResult.ToTable(t => t.HasCheckConstraint("ck_screening_results_values", "(score IS NULL OR score BETWEEN 0 AND 100) AND band IN ('Strong','Medium','Weak','Unscored')"));
         screeningResult.HasOne<JobApplication>().WithMany().HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Restrict);
         screeningResult.HasIndex(x => new { x.ApplicationId, x.ComputedAt });
+        var aiScore = model.Entity<ApplicationAiScore>();
+        aiScore.HasBaseType((Type?)null);
+        aiScore.ToTable("application_ai_scores");
+        aiScore.ToTable(t => t.HasCheckConstraint("ck_application_ai_scores_values", "similarity BETWEEN 0 AND 100"));
+        aiScore.HasOne<JobApplication>().WithMany().HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Restrict);
+        aiScore.HasIndex(x => new { x.ApplicationId, x.ComputedAt });
+        var attachment = model.Entity<DocumentAttachment>();
+        attachment.HasBaseType((Type?)null);
+        attachment.ToTable("document_attachments");
+        attachment.ToTable(t => t.HasCheckConstraint("ck_document_attachments_values",
+            "owner_type IN ('PurchaseOrder','Invoice','AiProposal') AND extraction_status IN ('Extracted','Unreadable') AND file_size > 0"));
+        attachment.HasIndex(x => new { x.OwnerType, x.OwnerId });
         var applicationFile = model.Entity<ApplicationFile>();
         applicationFile.HasBaseType((Type?)null);
         applicationFile.ToTable("application_files");
@@ -325,7 +337,7 @@ public static class ErpModel
                 {
                     if (JsonFields.Contains(property.Name)) property.SetColumnType("jsonb");
                     // Exact text keeps the proposal fingerprint verifiable; jsonb would normalise key order and spacing.
-                    else if (property.Name is "Payload" or "Description" or "CvText" or "Body" or "Attachment") property.SetColumnType("text");
+                    else if (property.Name is "Payload" or "Description" or "CvText" or "ExtractedText" or "Body" or "Attachment") property.SetColumnType("text");
                     else property.SetMaxLength(property.Name is "PayloadHash" ? 64 : property.Name is "Reason" or "Source" or "Note" or "DecisionNote" or "Link" or "MeetingUrl" or "LastError" or "Subject" or "InterviewLocation" ? 500 : 160);
                 }
             }
@@ -341,7 +353,7 @@ public static class ErpModel
         model.Entity<EnergyObservation>().HasIndex(x => new { x.Carrier, x.StartAt, x.EndAt });
     }
 
-    public static readonly HashSet<Type> Immutable = [ typeof(Recipe), typeof(RecipeComponent), typeof(EnergyObservation), typeof(TransportLeg), typeof(StockMovement), typeof(StockLine), typeof(Journal), typeof(JournalLine), typeof(Delivery), typeof(DeliveryLine), typeof(Receipt), typeof(ReceiptLine), typeof(OrderReturn), typeof(OrderReturnLine), typeof(PurchaseDecision), typeof(LeaveDecision), typeof(InvoiceLine), typeof(Payment), typeof(Allocation), typeof(ProductionConsumption), typeof(PayrollDraft), typeof(TransportShare), typeof(EnergyFactor), typeof(EnergyAllocation), typeof(CommandRequest), typeof(AuditEvent), typeof(ApplicationFile), typeof(ScreeningResult) ];
+    public static readonly HashSet<Type> Immutable = [ typeof(ApplicationAiScore), typeof(DocumentAttachment), typeof(Recipe), typeof(RecipeComponent), typeof(EnergyObservation), typeof(TransportLeg), typeof(StockMovement), typeof(StockLine), typeof(Journal), typeof(JournalLine), typeof(Delivery), typeof(DeliveryLine), typeof(Receipt), typeof(ReceiptLine), typeof(OrderReturn), typeof(OrderReturnLine), typeof(PurchaseDecision), typeof(LeaveDecision), typeof(InvoiceLine), typeof(Payment), typeof(Allocation), typeof(ProductionConsumption), typeof(PayrollDraft), typeof(TransportShare), typeof(EnergyFactor), typeof(EnergyAllocation), typeof(CommandRequest), typeof(AuditEvent), typeof(ApplicationFile), typeof(ScreeningResult) ];
     private static readonly HashSet<string> JsonFields = ["Contact", "Keywords", "Details", "SourceMetadata", "SourceSnapshot", "ResultReference", "RedactedMetadata"];
     private static readonly HashSet<string> MoneyFields = ["Net", "Tax", "Total", "Amount", "Debit", "Credit", "SignedValue", "InventoryValue", "TotalCost", "SalePrice", "DemoBaseSalary", "OvertimeRate", "Base", "Overtime", "DemoDeductions", "Gross", "LeaveAllowance", "WorkingDays", "Hours"];
     private static string Snake(string value) => System.Text.RegularExpressions.Regex.Replace(value, "([a-z0-9])([A-Z])", "$1_$2").ToLowerInvariant();

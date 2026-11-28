@@ -5,7 +5,7 @@ namespace Erp.Api.Knowledge;
 public sealed record CodeName(Guid Id, string Code, string Name);
 
 /// <summary>
-/// Read-only code/name lookups so the model can speak in product and warehouse codes instead of ids.
+/// Read-only code/name lookups so the model can speak in product, warehouse and supplier codes instead of ids.
 /// Only master-data labels are read here; every business figure comes from IErpTools, which
 /// re-checks the actor's current permissions.
 /// </summary>
@@ -17,12 +17,16 @@ public sealed class ErpLookup(KnowledgeDatabase database)
     public Task<CodeName?> WarehouseAsync(string code, CancellationToken ct) =>
         FindAsync("SELECT id, code, name FROM erp.warehouses WHERE lower(code) = lower(@code) AND active", code, ct);
 
+    public Task<CodeName?> SupplierAsync(string code, CancellationToken ct) =>
+        FindAsync("SELECT id, code, name FROM erp.business_partners WHERE lower(code) = lower(@code) AND active AND kind = 'Supplier'", code, ct);
+
     public async Task<string[]> CodesAsync(string table, CancellationToken ct)
     {
         var sql = table switch
         {
             "products" => "SELECT code FROM erp.products WHERE active ORDER BY code LIMIT 25",
             "warehouses" => "SELECT code FROM erp.warehouses WHERE active ORDER BY code LIMIT 25",
+            "suppliers" => "SELECT code FROM erp.business_partners WHERE active AND kind = 'Supplier' ORDER BY code LIMIT 25",
             _ => throw new ArgumentOutOfRangeException(nameof(table)),
         };
         await using var conn = await database.Source.OpenConnectionAsync(ct);

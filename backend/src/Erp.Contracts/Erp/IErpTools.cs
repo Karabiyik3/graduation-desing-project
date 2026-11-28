@@ -15,6 +15,10 @@ public interface IErpTools
     Task<ToolResult<FinanceSummary>> GetFinancialSummaryAsync(CancellationToken ct);
     Task<ToolResult<LeaveContext>> GetOwnLeaveContextAsync(int year, CancellationToken ct);
     Task<ToolResult<IndicatorDto[]>> GetEnergyIndicatorsAsync(EnergyScope scope, CancellationToken ct);
+    Task<ToolResult<StockForecastDto>> GetStockForecastAsync(int windowDays, CancellationToken ct);
+    Task<ToolResult<CashFlowDto>> GetCashFlowForecastAsync(CancellationToken ct);
+    Task<ToolResult<AnomalyDto[]>> GetAnomaliesAsync(Guid? sourceId, CancellationToken ct);
+    Task<ToolResult<AuditEventDto[]>> GetAuditEventsAsync(AuditQuery query, CancellationToken ct);
     /// <summary>Stores a pending proposal for the current actor. It has no business effect until the owner confirms it.</summary>
     Task<ProposalDto> ProposePurchaseDraftAsync(Command<PurchaseDraftProposalInput> command, CancellationToken ct);
     Task<ProposalDto> ProposeOwnLeaveAsync(Command<LeaveInput> command, CancellationToken ct);

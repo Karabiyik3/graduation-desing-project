@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
+import { StockForecastCard } from "@/components/insights";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -70,6 +71,7 @@ export function InventoryPage() {
         <Stat label="Products below reorder level" value={lowStock(db).length} tone={lowStock(db).length ? "warn" : undefined} hint="All warehouses" />
         <Stat label="Movements" value={movements.length} />
       </StatGrid>
+      <div className="mb-4"><StockForecastCard /></div>
       <Tabs
         value={tab}
         onChange={setTab}

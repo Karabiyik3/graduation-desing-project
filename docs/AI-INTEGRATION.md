@@ -1,6 +1,6 @@
 # S09 ile backend bağlantısı
 
-Yusuf'un sınırı `IErpTools` arayüzü ve normal ERP iş servisleridir. Bu repoda sohbet, belge işleme, RAG, embedding, model bağlantısı veya S09 tablosu bulunmaz.
+Yusuf'un sınırı `IErpTools` arayüzü ve normal ERP iş servisleridir. Cem'in S09 kodu (sohbet, RAG, model bağlantısı, `knowledge` şeması) birleştirmeyle `backend/src/Erp.Api/Knowledge/` altına girdi ve ERP verisine yalnızca bu arayüzden ulaşır; ayrıntı [S09-ASSISTANT.md](S09-ASSISTANT.md).
 
 ## Hazır okuma adaptörleri
 
@@ -11,6 +11,12 @@ Yusuf'un sınırı `IErpTools` arayüzü ve normal ERP iş servisleridir. Bu rep
 - Finans özeti: yalnızca yetkili toplam ve adetler; İK/ücret veya ayrıntılı muhasebe dökümü verilmez.
 - Kişisel izin: çalışan kimliği sunucudaki güncel kullanıcı eşleştirmesinden alınır.
 - Enerji: yetkili kapsam, ayrı taşıyıcı/birim grupları, hesap yöntemi ve bilinmeyen veri gerekçeleri.
+- Stok tükenme tahmini (B16): `inventory.read`; son pencere çıkışı, gün cinsinden stok, tükenme tarihi, önerilen miktar ve son onaylı alım tedarikçisi/fiyatı.
+- Nakit akışı tahmini (B16): `finance.detail` veya `finance.summary`; açık faturalar ve kasa/banka bakiyesiyle 30/60/90 gün.
+- Anomaliler (B17): fiyat, mükerrer fatura ve fire kuralları; her kural ailesi çağıranın kendi yetkisine göre süzülür.
+- Denetim kaydı (B17): `audit.read`; kim/ne/ne zaman/sonuç, payload ve metadata dönmez.
+
+Bu hesaplar deterministiktir (`InsightService`); AI yalnızca sonucu açıklar.
 
 ## Yazma akışı: öneri ve sahip onayı
 
@@ -32,4 +38,4 @@ Onay tek bir serializable transaction'da çalışır ve model/kullanıcı cevab�
 3. Normal `CommerceService.SaveAsync` (sonuç **Draft**; ayrıca onaya gönderme ve yetkili karar gerekir) veya `HumanResourcesService.RequestOwnAsync` (sonuç **Pending**; İK kararı gerekir) aynı transaction'da çağrılır.
 4. Öneri `Executed` + `result_id`, `command_requests` idempotency kaydı ve başarı audit'i birlikte commit edilir. Aynı onayın tekrarı ek iş etkisi üretmeden aynı sonucu döndürür.
 
-İstemci/model `confirmed=true`, actor, rol veya sahiplik gönderemez. Model SQL, tablo veya metot adı veremez; yalnızca bu sabit tipli uçlar vardır. Sohbet/model sağlayıcısı bağlı değildir; web istemcisinin AI Asistan sayfası canlı modda öneri listesini ve onay/ret düğmelerini gösterir.
+İstemci/model `confirmed=true`, actor, rol veya sahiplik gönderemez. Model SQL, tablo veya metot adı veremez; yalnızca bu sabit tipli uçlar vardır. S09 asistanı aynı `ProposePurchaseDraftAsync` / `ProposeOwnLeaveAsync` metotlarını `propose_purchase_draft` ve `propose_own_leave` araçlarıyla çağırır; yalnızca bekleyen öneri oluşturur, onaylayamaz ([S09-ASSISTANT.md](S09-ASSISTANT.md)). Web istemcisinin AI Asistan sayfası canlı modda öneri listesini ve onay/ret düğmelerini gösterir.

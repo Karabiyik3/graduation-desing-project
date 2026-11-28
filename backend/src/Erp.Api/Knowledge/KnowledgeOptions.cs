@@ -15,6 +15,7 @@ public sealed class KnowledgeOptions
     public OllamaOptions Ollama { get; set; } = new();
     public RetrievalOptions Retrieval { get; set; } = new();
     public WorkerOptions Worker { get; set; } = new();
+    public RecruitmentAiOptions Recruitment { get; set; } = new();
     public long MaxUploadBytes { get; set; } = 2 * 1024 * 1024;
 
     public bool UsesOllama => string.Equals(Provider, "Ollama", StringComparison.OrdinalIgnoreCase);
@@ -25,6 +26,10 @@ public sealed class GeminiOptions
     /// <summary>Falls back to the GEMINI_API_KEY environment variable.</summary>
     public string ApiKey { get; set; } = "";
     public string GenerationModel { get; set; } = "gemini-3.5-flash";
+    /// <summary>Used for a whole turn when the primary model is overloaded or times out before any tool ran; empty disables it.</summary>
+    public string FallbackGenerationModel { get; set; } = "gemini-3.5-flash-lite";
+    /// <summary>How long the first primary call may take before the fallback model is tried.</summary>
+    public int PrimaryAttemptSeconds { get; set; } = 20;
     public string EmbeddingModel { get; set; } = "gemini-embedding-001";
     public int TimeoutSeconds { get; set; } = 40;
 }
@@ -50,6 +55,15 @@ public sealed class RetrievalOptions
     public double MaxDistance { get; set; } = 0.65;
     public int MaxToolRounds { get; set; } = 4;
     public int HistoryMessages { get; set; } = 6;
+}
+
+/// <summary>
+/// CV text is personal data. With a hosted provider the CV AI features stay off unless this is set explicitly
+/// (synthetic demo data only); the local Ollama provider keeps CV text on the machine.
+/// </summary>
+public sealed class RecruitmentAiOptions
+{
+    public bool AllowHostedModel { get; set; }
 }
 
 public sealed class WorkerOptions

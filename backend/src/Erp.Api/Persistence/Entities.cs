@@ -440,6 +440,8 @@ public sealed class JobApplication : Entity
     public DateTimeOffset? InterviewEnd { get; set; }
     public string? InterviewLocation { get; set; }
     public string? MeetingUrl { get; set; }
+    /// <summary>B20c: set when the retention job removed the CV text, file and contact details.</summary>
+    public DateTimeOffset? AnonymizedAt { get; set; }
 }
 
 public sealed class ScreeningResult : Entity
@@ -452,6 +454,30 @@ public sealed class ScreeningResult : Entity
     public string Recommendation { get; set; } = "";
     public string Details { get; set; } = "{}";
     public DateTimeOffset ComputedAt { get; set; }
+}
+
+/// <summary>B20c: immutable AI similarity between a CV and a posting version; separate from the rule score.</summary>
+public sealed class ApplicationAiScore : Entity
+{
+    public Guid ApplicationId { get; set; }
+    public long PostingVersion { get; set; }
+    public string ModelId { get; set; } = "";
+    public decimal Similarity { get; set; }
+    public DateTimeOffset ComputedAt { get; set; }
+}
+
+/// <summary>B15: immutable file attached to a purchase order, invoice or AI proposal; bytes stay in PostgreSQL.</summary>
+public sealed class DocumentAttachment : Entity
+{
+    public string OwnerType { get; set; } = "";
+    public Guid OwnerId { get; set; }
+    public string FileName { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    public int FileSize { get; set; }
+    public string FileHash { get; set; } = "";
+    public string ExtractedText { get; set; } = "";
+    public string ExtractionStatus { get; set; } = "";
+    public byte[] Content { get; set; } = [];
 }
 
 public sealed class ApplicationFile : Entity

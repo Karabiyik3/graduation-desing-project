@@ -12,7 +12,7 @@ namespace Erp.Api.Persistence;
 
 public static class DatabaseMaintenance
 {
-    private static readonly HashSet<string> Modes = ["--migrate", "--seed-demo", "--integrity", "--smoke-auth", "--setup-shared", "--smoke-shared"];
+    private static readonly HashSet<string> Modes = ["--migrate", "--seed-demo", "--integrity", "--smoke-auth", "--setup-shared", "--smoke-shared", "--anonymize-cvs"];
     public static string[] ConfigurationArgs(string[] args)
     {
         var filtered = new List<string>();
@@ -85,6 +85,14 @@ public static class DatabaseMaintenance
                 stage = "seed_auth";
                 await SeedDemoUsersAsync(app, admin, root, shared: false);
                 Console.WriteLine("Sentetik demo kayitlari hazirlandi. Giris bilgileri yalnizca Git disindaki .local/demo-accounts.json dosyasindadir.");
+            }
+            else if (mode == "--anonymize-cvs")
+            {
+                // B20c retention job; needs the migration account because the runtime account cannot change CV files.
+                stage = "cv_retention";
+                var days = app.Configuration.GetValue(Modules.CvRetention.ConfigKey, Modules.CvRetention.DefaultDays);
+                var count = await Modules.CvRetention.AnonymizeAsync(admin, days, DateTimeOffset.UtcNow, CancellationToken.None);
+                Console.WriteLine($"CV saklama suresi ({days} gun) uygulandi: {count} basvuru anonimlestirildi.");
             }
             else if (mode == "--smoke-auth")
             {

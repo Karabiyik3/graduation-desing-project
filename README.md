@@ -52,7 +52,7 @@ Her yeni yazma işleminde yeni `requestId` UUID'si kullan. Ağ hatası nedeniyle
 
 `/health/live` API sürecini, `/health/ready` şemayı, sınırlı uygulama hesabını ve yerel Auth erişimini kontrol eder. Eksik bağımlılıkta readiness `503` döner. 18 Kasım’da 68 backend testi geçti. Yerel web istemcisinin API bağlantısı Manager ve Accountant hesaplarıyla doğrulandı.
 
-Normal ERP işlemleri hazırdır. Cem'in S09 öneri/onay sözleşmesini bekleyen iki AI yazması kapalıdır; ayrıntılar çalışma durumu belgesindedir.
+Normal ERP işlemleri hazırdır. AI asistanı, stok/nakit tahminleri, anomali uyarıları, belgeden satın alma önerisi ve işe alım AI özellikleri için Gemini anahtarı gerekir; kurulum ve demo senaryoları [S09 asistan belgesindedir](docs/S09-ASSISTANT.md). Site çalışırken **Terminal → Run Task… → Demo: ornek is hareketlerini yaz** görevi tahmin ve anomali ekranları için sentetik geçmiş oluşturur.
 
 ## VS Code görevleri
 

@@ -230,6 +230,61 @@ namespace Erp.Api.Persistence.Migrations
                     b.ToTable("app_users", "erp");
                 });
 
+            modelBuilder.Entity("Erp.Api.Persistence.ApplicationAiScore", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("application_id");
+
+                    b.Property<DateTimeOffset>("ComputedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("computed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("ModelId")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("model_id");
+
+                    b.Property<long>("PostingVersion")
+                        .HasColumnType("bigint")
+                        .HasColumnName("posting_version");
+
+                    b.Property<decimal>("Similarity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("similarity");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("ApplicationId", "ComputedAt");
+
+                    b.ToTable("application_ai_scores", "erp", t =>
+                        {
+                            t.HasCheckConstraint("ck_application_ai_scores_values", "similarity BETWEEN 0 AND 100");
+                        });
+                });
+
             modelBuilder.Entity("Erp.Api.Persistence.ApplicationFile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -474,6 +529,86 @@ namespace Erp.Api.Persistence.Migrations
                     b.ToTable("delivery_lines", "erp", t =>
                         {
                             t.HasCheckConstraint("ck_delivery_lines_values", "quantity > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Erp.Api.Persistence.DocumentAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("ExtractedText")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("extracted_text");
+
+                    b.Property<string>("ExtractionStatus")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("extraction_status");
+
+                    b.Property<string>("FileHash")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("file_hash");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("file_name");
+
+                    b.Property<int>("FileSize")
+                        .HasColumnType("integer")
+                        .HasColumnName("file_size");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
+                    b.Property<string>("OwnerType")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("owner_type");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("OwnerType", "OwnerId");
+
+                    b.ToTable("document_attachments", "erp", t =>
+                        {
+                            t.HasCheckConstraint("ck_document_attachments_values", "owner_type IN ('PurchaseOrder','Invoice','AiProposal') AND extraction_status IN ('Extracted','Unreadable') AND file_size > 0");
                         });
                 });
 
@@ -945,6 +1080,10 @@ namespace Erp.Api.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AnonymizedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("anonymized_at");
 
                     b.Property<string>("Band")
                         .HasMaxLength(160)
@@ -3079,6 +3218,20 @@ namespace Erp.Api.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("Erp.Api.Persistence.ApplicationAiScore", b =>
+                {
+                    b.HasOne("Erp.Api.Persistence.JobApplication", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Erp.Api.Persistence.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Erp.Api.Persistence.ApplicationFile", b =>
                 {
                     b.HasOne("Erp.Api.Persistence.JobApplication", null)
@@ -3165,6 +3318,14 @@ namespace Erp.Api.Persistence.Migrations
                         .HasForeignKey("OrderLineId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Erp.Api.Persistence.DocumentAttachment", b =>
+                {
+                    b.HasOne("Erp.Api.Persistence.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Erp.Api.Persistence.Employee", b =>

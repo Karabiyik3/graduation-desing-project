@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { useIntegrations } from "@/lib/integrations";
 import { LIVE } from "@/lib/mode";
 import { Boxes, CalendarDays, ChevronRight, Factory, Landmark, ShoppingBag, Truck, Users, Wallet } from "lucide-react";
+import { AnomalyCard, BriefingCard, CashFlowCard } from "@/components/insights";
 import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState, PageHeader, Stat, StatGrid, StatusBadge } from "@/components/ui/kit";
 import { invoiceOpen, invoiceStatus, leaveBalance, lowStock, orderTotal, stockValue } from "@/data/selectors";
@@ -119,6 +120,14 @@ export function DashboardPage() {
         {can("hr.read") && <Stat icon={Users} to="/hr?tab=leave" label="Pending leave" value={pendingLeaves} hint={plural(pendingLeaves, "request")} tone={pendingLeaves ? "warn" : undefined} />}
         {leave && <Stat icon={CalendarDays} to="/my-leave" label="Annual leave remaining" value={plural(leave.remaining, "day")} hint={leave.pending ? `${plural(leave.pending, "day")} awaiting approval` : "Nothing pending"} />}
       </StatGrid>
+
+      {LIVE && (
+        <div className="mb-4 grid items-start gap-4 lg:grid-cols-2">
+          <BriefingCard />
+          <AnomalyCard />
+          <CashFlowCard />
+        </div>
+      )}
 
       <div className={cardCount > 1 ? "grid gap-4 lg:grid-cols-2" : "grid gap-4"}>
         <Card>

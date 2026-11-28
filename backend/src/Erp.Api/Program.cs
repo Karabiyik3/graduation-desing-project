@@ -46,6 +46,9 @@ builder.Services.AddScoped<ProductionService>();
 builder.Services.AddScoped<HumanResourcesService>();
 builder.Services.AddScoped<SustainabilityService>();
 builder.Services.AddScoped<ReportService>();
+builder.Services.Configure<InsightOptions>(builder.Configuration.GetSection(InsightOptions.SectionName));
+builder.Services.AddScoped<InsightService>();
+builder.Services.AddScoped<AttachmentService>();
 builder.Services.AddScoped<RecruitmentService>();
 builder.Services.Configure<IntegrationOptions>(builder.Configuration.GetSection(IntegrationOptions.SectionName));
 builder.Services.AddScoped<Notifier>();
@@ -109,6 +112,8 @@ if (app.Environment.IsDevelopment())
 app.MapPlatformEndpoints();
 app.MapErpEndpoints();
 app.MapKnowledgeEndpoints();
+app.MapInsightEndpoints();
+app.MapAttachmentEndpoints();
 
 app.Run();
 

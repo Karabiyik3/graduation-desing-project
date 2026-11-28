@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { ApiError, api, apiBlob } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 import { LIVE } from "@/lib/mode";
+import { CandidateAiSummary, KeywordSuggestions, SimilarityCell, useAiMatch } from "@/components/recruitment-ai";
 
 interface KeywordRule { keyword: string; synonyms: string[]; weight: number; required: boolean }
 interface Posting { id: string; title: string; description: string; status: "Draft" | "Open" | "Closed"; minScore: number; keywords: KeywordRule[]; version: number; createdAt: string; applications: number }
@@ -351,6 +352,7 @@ function ApplicationModal({ application, onClose, onDecided }: { application: Ap
           {screening.missing.length > 0 && <p className="text-xs text-bad">✗ Missing: {screening.missing.join(", ")}</p>}
         </div>
       )}
+      <CandidateAiSummary applicationId={application.id} readable={application.extractionStatus === "Extracted"} />
       <InterviewSummary application={application} title={`Interview: ${application.candidateName}`} />
       {application.decisionNote && <p className="mb-3 text-xs text-muted-foreground">Decision note: {application.decisionNote}</p>}
       {scheduling && <InterviewDialog application={application} onClose={() => setScheduling(false)} onDone={() => { onDecided(); onClose(); }} />}
@@ -416,6 +418,7 @@ export function JobPostingPage() {
   const [filter, setFilter] = useState("");
   const [bulkRejecting, setBulkRejecting] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const ai = useAiMatch(LIVE ? id : undefined);
 
   const load = useCallback(() => {
     Promise.all([api.get<Posting>(`/v1/job-postings/${id}`), api.get<{ items: Application[] }>(`/v1/job-postings/${id}/applications?pageSize=100`)]).then(
@@ -447,6 +450,7 @@ export function JobPostingPage() {
     { header: "Text", cell: (a) => (a.extractionStatus === "Extracted" ? <Badge tone="ok">Extracted</Badge> : <Badge tone="warn">Unreadable</Badge>), text: (a) => a.extractionStatus },
     { header: "Score", align: "right", mono: true, cell: (a) => (a.score === null ? "—" : a.score), sort: (a) => a.score ?? -1 },
     { header: "Match", cell: (a) => (a.band ? <StatusBadge status={a.band} /> : "—"), text: (a) => a.band ?? "", sort: (a) => a.score ?? -1 },
+    { header: "AI similarity", align: "right", cell: (a) => <SimilarityCell match={ai.scores.get(a.id)} />, text: (a) => ai.scores.get(a.id)?.similarity ?? "", sort: (a) => ai.scores.get(a.id)?.similarity ?? -1 },
     {
       header: "Recommendation",
       cell: (a) => (a.recommendation ? <Badge tone={RECOMMENDATION[a.recommendation].tone}>{RECOMMENDATION[a.recommendation].label}</Badge> : "—"),
@@ -466,6 +470,9 @@ export function JobPostingPage() {
         actions={
           <>
             <Button variant="outline" onClick={() => setEditing(true)}><Pencil />Edit</Button>
+            <Button variant="outline" disabled={ai.busy || applications.length === 0} title="Separate AI similarity column; the rule score does not change" onClick={() => void ai.run()}>
+              {ai.busy ? "Matching…" : "AI match"}
+            </Button>
             <Button variant="outline" disabled={applications.length === 0} onClick={() => attempt(() => command(`/v1/job-postings/${posting.id}/screen`, { expectedVersion: posting.version }).then(load), "All CVs rescreened.")}>Rescreen all</Button>
             <Button disabled={posting.status !== "Open"} title={posting.status !== "Open" ? "Open the posting to add CVs" : undefined} onClick={() => picker.current?.click()}><FileUp />Upload CVs</Button>
             <input
@@ -512,6 +519,7 @@ export function JobPostingPage() {
               </li>
             ))}
           </ul>
+          <KeywordSuggestions posting={posting} onApplied={() => { load(); ai.reload(); }} />
         </Card>
         <Card>
           <DataTable

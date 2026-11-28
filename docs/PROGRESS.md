@@ -1,5 +1,11 @@
 # Yusuf çalışma durumu
 
+## 28 Kasım 2026 — Birleştirme, canlı AI ve yol haritası B14–B17, B20c
+
+`arda/frontend` dalı birleştirildi (YusufErp → Erp; S09 `Knowledge` kodu yeni projeye taşındı). Cem'in onayıyla S09 tarafında: asistan iki öneri aracını kullanır, sohbet ekranı Arda'nın asistan sayfasına uyarlandı, Gemini bağlandı (yoğunlukta araç çalışmadan önceyse yedek model). Yeni işler: B15 belge ekleri (PostgreSQL) ve belgeden satın alma önerisi; B16 stok/nakit tahmini; B17 anomali uyarıları, pano anlatıcısı, onay özeti, sürdürülebilirlik açıklayıcısı, denetim soru-cevabı; B20c AI benzerliği sütunu, anahtar kelime önerisi, aday özeti ve `--anonymize-cvs` saklama görevi. Ek, yıkıcı olmayan `AiDocumentsRecruitment` migration'ı yerel çalışma veritabanına `.local/backups/` yedeğinden sonra uygulandı; tutarlılık kontrolü geçti.
+
+**110/110 backend testi geçti** (Windows'ta `ERP_POSTGRES_TESTS=1`, PostgreSQL testleri dahil, hiç atlanan yok). Gerçek Gemini ile canlı API'de bütün asistan araçları, anlatıcı konuları, sentetik PDF faturadan öneri ve işe alım AI'ı denendi. Playwright ile tarayıcıda 11 senaryo geçti: Manager pano/onay özeti/asistan/sürdürülebilirlik, Purchasing Officer sohbetten ve tahminden öneri + belgeden öneri + siparişte kaynak belge, Warehouse Officer yetki sınırı, Accountant nakit akışı, Administrator bilgi bankası, HR Officer işe alım AI'ı. Çalışma veritabanına `scripts/demo-activity.py` ile sentetik demo geçmişi ve deneme önerileri/taslak siparişleri yazıldı. B15 fatura önerisi ve `ai_proposals` ile anahtar kelime önerisi AGENTS.md'nin iki AI yazma eylemi sınırı nedeniyle yapılmadı.
+
 ## 27 Kasım 2026 — AI öneri/onay yazmaları ve İngilizce istemci
 
 `CreatePurchaseDraft` ve `RequestOwnLeave` artık `503` döndürmüyor. AI önerisi `erp.ai_proposals` tablosuna yazılır (ek, yıkıcı olmayan `AiProposals` migration'ı). Öneri sahibi ayrıca onayladığında tek transaction'da normal Commerce/HR servisine delege edilir. Ayrıntı: [S09 bağlantı sözleşmesi](AI-INTEGRATION.md). Web istemcisinin bütün metinleri İngilizceye çevrildi; AI Asistan sayfası canlı modda öneri onay/ret listesini gösterir.
@@ -48,7 +54,7 @@ Uygulama, derleme, testler, Supabase CLI, migration, seed ve yedek işlemleri ya
 | B09 ortak sınır | Rol dashboard'ları, yetkili audit ve `IErpTools` beş tipli okuma adaptörü hazır; iki AI yazması kapalı |
 | B10 yerel hazırlık | Gerçek PostgreSQL akış/çakışma/rollback kontrolleri, gerçek Auth, tutarlılık, yedek ve ayrı kopyada geri yükleme |
 
-Normal API üzerinden satın alma taslağı ve kişisel izin talebi çalışır. **AI üzerinden `CreatePurchaseDraft` ve `RequestOwnLeave`, `503 ai_confirmation_contract_pending` döndürür.** Öneri sahibi/onayı/süresi/kaynak sürümü doğrulaması ve aynı transaction'a katılım Cem ile birlikte bağlanmadan bu metotlar açılmaz. Ayrıntı: [S09 bağlantı sözleşmesi](AI-INTEGRATION.md).
+Normal API üzerinden satın alma taslağı ve kişisel izin talebi çalışır. AI üzerinden `CreatePurchaseDraft` ve `RequestOwnLeave` 27 Kasım'dan beri `erp.ai_proposals` önerisi ve sahibinin ayrı onayıyla tek transaction'da normal servise delege edilir; S09 asistanı 28 Kasım'dan beri bu önerileri kendi araçlarıyla hazırlar. Ayrıntı: [S09 bağlantı sözleşmesi](AI-INTEGRATION.md).
 
 ## Gerçek doğrulama sonuçları
 

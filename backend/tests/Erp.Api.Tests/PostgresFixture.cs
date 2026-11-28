@@ -45,10 +45,11 @@ public sealed class PostgresFixture : IAsyncDisposable
     public IServiceProvider Services => application!.Services;
 
     private Dictionary<string, string?> extraConfig = [];
+    private Action<IServiceCollection>? extraServices;
 
-    public static async Task<PostgresFixture> CreateAsync(Dictionary<string, string?>? config = null)
+    public static async Task<PostgresFixture> CreateAsync(Dictionary<string, string?>? config = null, Action<IServiceCollection>? services = null)
     {
-        var fixture = new PostgresFixture { extraConfig = config ?? [] };
+        var fixture = new PostgresFixture { extraConfig = config ?? [], extraServices = services };
         try { await fixture.InitializeAsync(); return fixture; }
         catch { await fixture.DisposeAsync(); throw; }
     }
@@ -102,7 +103,11 @@ public sealed class PostgresFixture : IAsyncDisposable
                 ["Integrations:RunWorker"] = "false", ["Integrations:Smtp:Host"] = "", ["Integrations:ChatWebhookUrl"] = "",
                 ["Integrations:Google:ClientId"] = "", ["Integrations:Google:RefreshToken"] = "",
             }).AddInMemoryCollection(extraConfig))
-            .ConfigureServices(services => services.AddSingleton<Erp.Api.Modules.IMailSender>(Mail)));
+            .ConfigureServices(services =>
+            {
+                services.AddSingleton<Erp.Api.Modules.IMailSender>(Mail);
+                extraServices?.Invoke(services);
+            }));
     }
 
     public Guid Subject(string role) => subjects[role];

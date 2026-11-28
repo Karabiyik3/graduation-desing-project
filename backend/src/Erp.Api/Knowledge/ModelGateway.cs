@@ -39,8 +39,16 @@ public interface IModelGateway
 
 internal static partial class ModelHttp
 {
-    public static DomainException Unavailable(string reason) =>
-        new(503, "ai_model_unavailable", "The AI assistant is temporarily unavailable (" + reason + "). Normal ERP functions are not affected.");
+    public static DomainException Unavailable(string reason, bool transient = false)
+    {
+        var error = new DomainException(503, "ai_model_unavailable", "The AI assistant is temporarily unavailable (" + reason + "). Normal ERP functions are not affected.");
+        if (transient) error.Data[TransientKey] = true;
+        return error;
+    }
+
+    /// <summary>Overload, rate limit, timeout or a provider 5xx: worth one retry on a fallback model.</summary>
+    public const string TransientKey = "ai_transient";
+    public static bool IsTransient(Exception error) => error.Data.Contains(TransientKey);
 
     public static async Task<JsonNode> PostAsync(HttpClient http, Uri uri, JsonNode body, string provider,
         Action<HttpRequestMessage>? authorize, CancellationToken ct)
@@ -58,7 +66,7 @@ internal static partial class ModelHttp
         }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw Unavailable(provider + " timeout");
+            throw Unavailable(provider + " timeout", transient: true);
         }
         catch (HttpRequestException)
         {
@@ -75,9 +83,10 @@ internal static partial class ModelHttp
                     429 => "rate limited",
                     401 or 403 => "API key rejected",
                     404 => "model not found; check the model name or pull it",
+                    503 => "model overloaded",
                     _ => "HTTP " + status,
                 };
-                throw Unavailable(provider + " " + reason);
+                throw Unavailable(provider + " " + reason, transient: status is 429 or >= 500);
             }
             var text = await response.Content.ReadAsStringAsync(ct);
             return JsonNode.Parse(text) ?? throw Unavailable(provider + " empty response");
@@ -121,7 +130,11 @@ public sealed class GeminiGateway(IHttpClientFactory clients, IOptions<Knowledge
     private static readonly Uri BaseUri = new("https://generativelanguage.googleapis.com/v1beta/");
     private readonly GeminiOptions _opt = options.Value.Gemini;
 
-    public string GenerationModelId => _opt.GenerationModel;
+    private string? _usedModel;
+    private bool _toolsRan;
+
+    /// <summary>The model that produced the last answer (the fallback when the primary was overloaded).</summary>
+    public string GenerationModelId => _usedModel ?? _opt.GenerationModel;
     public string EmbeddingModelId => _opt.EmbeddingModel;
 
     private string ApiKey => !string.IsNullOrWhiteSpace(_opt.ApiKey) ? _opt.ApiKey
@@ -157,6 +170,25 @@ public sealed class GeminiGateway(IHttpClientFactory clients, IOptions<Knowledge
     public async Task<string> RunAsync(string systemInstruction, IReadOnlyList<ChatTurn> history, string userMessage,
         IReadOnlyList<ToolSpec> tools, Func<ToolCall, CancellationToken, Task<JsonNode>> executeTool, int maxToolRounds, CancellationToken ct)
     {
+        var primary = _opt.GenerationModel;
+        var fallback = _opt.FallbackGenerationModel;
+        if (string.IsNullOrWhiteSpace(fallback) || string.Equals(fallback, primary, StringComparison.OrdinalIgnoreCase))
+            return await RunWithAsync(primary, null, systemInstruction, history, userMessage, tools, executeTool, maxToolRounds, ct);
+        try
+        {
+            return await RunWithAsync(primary, TimeSpan.FromSeconds(Math.Max(5, _opt.PrimaryAttemptSeconds)), systemInstruction, history, userMessage, tools, executeTool, maxToolRounds, ct);
+        }
+        // Retry only before any tool ran, so a proposal or other side effect can never be produced twice.
+        catch (Exception error) when (!_toolsRan && !ct.IsCancellationRequested && (ModelHttp.IsTransient(error) || error is OperationCanceledException))
+        {
+            return await RunWithAsync(fallback, null, systemInstruction, history, userMessage, tools, executeTool, maxToolRounds, ct);
+        }
+    }
+
+    private async Task<string> RunWithAsync(string modelName, TimeSpan? firstCallLimit, string systemInstruction, IReadOnlyList<ChatTurn> history, string userMessage,
+        IReadOnlyList<ToolSpec> tools, Func<ToolCall, CancellationToken, Task<JsonNode>> executeTool, int maxToolRounds, CancellationToken ct)
+    {
+        _usedModel = modelName;
         var contents = new JsonArray();
         foreach (var turn in history) contents.Add(Turn(turn.Role == "assistant" ? "model" : "user", turn.Text));
         contents.Add(Turn("user", userMessage));
@@ -179,7 +211,14 @@ public sealed class GeminiGateway(IHttpClientFactory clients, IOptions<Knowledge
                 body["toolConfig"] = new JsonObject { ["functionCallingConfig"] = new JsonObject { ["mode"] = allowTools ? "AUTO" : "NONE" } };
             }
 
-            var response = await PostAsync($"models/{_opt.GenerationModel}:generateContent", body, ct);
+            JsonNode response;
+            if (round == 0 && firstCallLimit is { } limit)
+            {
+                using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                attempt.CancelAfter(limit);
+                response = await PostAsync($"models/{modelName}:generateContent", body, attempt.Token);
+            }
+            else response = await PostAsync($"models/{modelName}:generateContent", body, ct);
             if (response["candidates"]?[0]?["content"] is not JsonObject content)
                 throw ModelHttp.Unavailable("Gemini returned no answer");
             var parts = content["parts"] as JsonArray ?? [];
@@ -193,6 +232,7 @@ public sealed class GeminiGateway(IHttpClientFactory clients, IOptions<Knowledge
             foreach (var call in calls)
             {
                 var name = call["name"]?.GetValue<string>() ?? "";
+                _toolsRan = true;
                 var result = await executeTool(new ToolCall(name, ModelHttp.ToElement(call["args"])), ct);
                 responses.Add(new JsonObject
                 {
