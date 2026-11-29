@@ -172,4 +172,8 @@
     animation: none !important;
     transition: none !important;
   }
+  /* Loading indicators carry information ("still working"), so they keep turning, just slower. */
+  .animate-spin {
+    animation: spin 1.6s linear infinite !important;
+  }
 }
