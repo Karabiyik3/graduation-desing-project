@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { Bell, ChevronRight, ChevronsUpDown, DatabaseZap, FlaskConical, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-react";
+import { Bell, Bot, ChevronRight, ChevronsUpDown, DatabaseZap, FlaskConical, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-react";
+import { PageAssistantChat } from "@/pages/assistant";
+import { assistantPage } from "@/lib/assistant-page";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { useTasks } from "@/hooks/use-tasks";
 import { Button } from "@/components/ui/button";
+import { apiCapabilities } from "@/data/live";
 import { ROLE_LABELS } from "@/data/permissions";
 import { PERSONAS } from "@/data/seed";
 import type { Role } from "@/data/types";
@@ -152,6 +155,28 @@ export function AppLayout() {
   const [drawer, setDrawer] = useState(false);
   const { theme, toggle } = useTheme();
   const location = useLocation();
+  const { actor, can, liveEmail } = useAuth();
+  const page = assistantPage(location.pathname, location.search, can);
+  const pageKey = JSON.stringify([liveEmail, actor?.role, actor?.employeeId, [...apiCapabilities()].sort(), page?.context]);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [visitedPage, setVisitedPage] = useState("");
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const hasPage = page !== null;
+  const showingAssistant = assistantOpen && hasPage;
+
+  useEffect(() => {
+    if (!hasPage) setAssistantOpen(false);
+    if (showingAssistant) {
+      setVisitedPage(pageKey);
+      closeRef.current?.focus();
+    }
+  }, [hasPage, pageKey, showingAssistant]);
+
+  function closeAssistant() {
+    setAssistantOpen(false);
+    toggleRef.current?.focus();
+  }
 
   useEffect(() => {
     document.getElementById("main")?.scrollTo(0, 0);
@@ -236,6 +261,12 @@ export function AppLayout() {
             <Button variant="ghost" size="icon" className="md:hidden" aria-label="Search" onClick={() => setSearching(true)}>
               <Search />
             </Button>
+            {page && (
+              <Button ref={toggleRef} size="sm" variant="outline" aria-label="Ask about this page" aria-expanded={showingAssistant}
+                aria-controls="page-assistant" title="Ask about this page" onClick={() => setAssistantOpen(!showingAssistant)}>
+                <Bot /><span className="hidden sm:inline">Ask AI</span>
+              </Button>
+            )}
             <Notifications />
             <Button variant="ghost" size="icon" aria-label={theme === "dark" ? "Light theme" : "Dark theme"} onClick={toggle}>
               {theme === "dark" ? <Sun /> : <Moon />}
@@ -243,11 +274,25 @@ export function AppLayout() {
             <RoleSwitcher />
           </div>
         </header>
-        <main id="main" className="flex-1 overflow-y-auto print:overflow-visible">
-          <div key={location.pathname} className="animate-page-in mx-auto max-w-[1280px] px-4 py-5 sm:px-6">
-            <Outlet />
-          </div>
-        </main>
+        <div className="flex min-h-0 flex-1 print:block">
+          <main id="main" className={cn("min-w-0 flex-1 overflow-y-auto print:block print:overflow-visible", showingAssistant && "hidden md:block")}>
+            <div key={location.pathname} className="animate-page-in mx-auto max-w-[1280px] px-4 py-5 sm:px-6">
+              <Outlet />
+            </div>
+          </main>
+          {page && (
+            <aside id="page-assistant" aria-label="Page assistant" onKeyDown={e => { if (e.key === "Escape") closeAssistant(); }}
+              className={cn("min-h-0 w-full min-w-0 shrink-0 flex-col border-l bg-card md:w-[min(40%,26rem)] print:hidden", showingAssistant ? "flex" : "hidden")}>
+              <div className="flex items-center justify-between border-b px-4 py-2">
+                <h2 className="text-sm font-semibold">Page assistant</h2>
+                <Button ref={closeRef} size="icon" variant="ghost" aria-label="Close page assistant" onClick={closeAssistant}><X /></Button>
+              </div>
+              {(showingAssistant || visitedPage === pageKey) && (LIVE
+                ? <PageAssistantChat key={pageKey} page={page} />
+                : <p className="p-4 text-sm text-muted-foreground">Connect the workspace to the ERP API to ask about {page.label}.</p>)}
+            </aside>
+          )}
+        </div>
         <CommandPalette open={searching} onOpenChange={setSearching} />
       </div>
     </div>

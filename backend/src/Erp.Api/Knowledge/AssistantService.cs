@@ -6,11 +6,12 @@ using Microsoft.Extensions.Options;
 using Erp.Api.Domain;
 using Erp.Api.Identity;
 using Erp.Api.Modules;
+using Erp.Api.Platform;
 using Erp.Contracts.Erp;
 
 namespace Erp.Api.Knowledge;
 
-public sealed record AskInput(string Question, Guid? SessionId);
+public sealed record AskInput(string Question, Guid? SessionId, AssistantPageContext? PageContext = null);
 public sealed record CitationDto(Guid SourceReferenceId, string Label, string Kind, string Title, string Detail, string? Excerpt, DateTimeOffset? QueriedAtUtc);
 public sealed record ToolTraceDto(string Tool, string? Label, bool Succeeded, string? Code);
 public sealed record AnswerDto(Guid SessionId, Guid MessageId, string Answer, bool Grounded, IReadOnlyList<CitationDto> Citations,
@@ -28,6 +29,7 @@ public sealed partial class AssistantService(
     KnowledgeStore store,
     ErpLookup lookup,
     ActorAccess access,
+    AssistantPageReader pages,
     IModelGateway model,
     IErpTools erp,
     IOptions<KnowledgeOptions> options,
@@ -51,6 +53,7 @@ public sealed partial class AssistantService(
     private int _calls;
     private int _proposals;
     private HashSet<string> _offered = [];
+    private AssistantPageContext? _page;
     private ActorDto _actor = null!;
 
     public async Task<AnswerDto> AskAsync(AskInput input, CancellationToken ct)
@@ -59,6 +62,8 @@ public sealed partial class AssistantService(
         Rules.Require(question.Length > 0, "empty_question", "Enter a question.");
         Rules.Require(question.Length <= MaxQuestionLength, "question_too_long", $"Questions are limited to {MaxQuestionLength} characters.");
 
+        _page = input.PageContext;
+        _page?.Validate();
         _actor = await access.ResolveAsync(ct);
         var sessionId = await store.EnsureSessionAsync(input.SessionId, _actor.Id, ct);
         IReadOnlyList<ChatTurn> history = input.SessionId is null ? [] : await store.RecentTurnsAsync(sessionId, _opt.HistoryMessages, ct);
@@ -106,6 +111,8 @@ public sealed partial class AssistantService(
             new("search_documents", "Search the company policy and procedure documents this user may read. Use it for rules, approvals, procedures and policies.",
                 Schema(("query", "string", "What to look for, in the language of the documents (English).", true))),
         };
+        if (_page is not null)
+            tools.Add(new("read_current_page", "Read the current ERP page or selected record using the signed-in user's permissions. It takes no arguments. Lists may be sampled; use the returned total.", Schema()));
         if (Can(Capabilities.StockRead))
             tools.Add(new("get_stock", "Current on-hand stock per product and warehouse. Omit both codes to list all stock.",
                 Schema(("product_code", "string", "Product code, e.g. DEMO-RAW.", false), ("warehouse_code", "string", "Warehouse code, e.g. DEMO-A.", false))));
@@ -170,6 +177,8 @@ public sealed partial class AssistantService(
             return call.Name switch
             {
                 "search_documents" => await SearchDocumentsAsync(Text(call.Arguments, "query") ?? "", ct),
+                "read_current_page" => Record(call.Name, $"ERP page · {_page!.Page}", await pages.ReadAsync(_page, ct),
+                    data => new JsonObject { ["page_data"] = Node(data) }),
                 "get_stock" => await StockAsync(call.Arguments, ct),
                 "get_material_requirements" => await MaterialsAsync(call.Arguments, ct),
                 "get_financial_summary" => Record(call.Name, "Financial summary", await erp.GetFinancialSummaryAsync(ct), s => new JsonObject
@@ -416,10 +425,12 @@ public sealed partial class AssistantService(
     private string SystemPrompt(IReadOnlyList<ToolSpec> tools)
     {
         var date = time.GetUtcNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var pageHint = _page is null ? "" : $"The user is on the ERP page {_page.Page}, tab {_page.Tab ?? "(none)"}, record {_page.RecordId?.ToString() ?? "(list)"}. For questions about this page or this record, call read_current_page. Navigation identifies the subject only. Cite the returned evidence and distinguish samples from totals.";
         return $"""
             You are the AI assistant of an ERP prototype built for an academic project. All data is synthetic.
             Today is {date}. The user is "{_actor.DisplayName}" with roles: {string.Join(", ", _actor.Roles)}.
             Available tools: {string.Join(", ", tools.Select(t => t.Name))}.
+            {pageHint}
 
             Rules:
             1. Look facts up with the tools. Answer ONLY from tool results. Never invent numbers, names, dates or rules.

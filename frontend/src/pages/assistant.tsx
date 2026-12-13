@@ -13,6 +13,8 @@ import { api, ApiError } from "@/lib/api";
 import { date, dateTime, money, qty } from "@/lib/format";
 import { LIVE } from "@/lib/mode";
 import { getSupabase } from "@/lib/supabase";
+import type { AssistantPage } from "@/lib/assistant-page";
+import { Link } from "react-router-dom";
 import type { ProblemDetails } from "@/types";
 
 const READ_TOOLS = ["Company documents you may access", "Stock levels and stock-out forecast", "Material requirements", "Permitted finance summary and cash flow forecast",
@@ -134,6 +136,7 @@ type Turn = { id: number; question: string; answer?: Answer; error?: Error };
 
 const ERP_ROLES = ["Administrator", "Manager", "Sales Officer", "Purchasing Officer", "Warehouse Officer", "Accountant", "Production Planner", "HR Officer", "Employee"];
 const TOOL_NAMES: Record<string, string> = {
+  read_current_page: "Current ERP page",
   search_documents: "Document search",
   get_stock: "Stock levels",
   get_material_requirements: "Material requirements",
@@ -257,7 +260,7 @@ function AnswerCard({ answer }: { answer: Answer }) {
   );
 }
 
-function Chat({ ready, suggestions, onProposal }: { ready: boolean; suggestions: string[]; onProposal: () => void }) {
+function Chat({ ready, suggestions, onProposal, page }: { ready: boolean; suggestions: string[]; onProposal: () => void; page?: AssistantPage }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
@@ -267,13 +270,13 @@ function Chat({ ready, suggestions, onProposal }: { ready: boolean; suggestions:
 
   const ask = async (text: string) => {
     const q = text.trim();
-    if (!q || busy) return;
+    if (!q || !ready || busy) return;
     const id = ++counter.current;
     setTurns((t) => [...t, { id, question: q }]);
     setQuestion("");
     setBusy(true);
     try {
-      const answer = await api.post<Answer>("/v1/assistant/questions", { question: q, sessionId: session.current });
+      const answer = await api.post<Answer>("/v1/assistant/questions", { question: q, sessionId: session.current, pageContext: page?.context });
       session.current = answer.sessionId;
       setTurns((t) => t.map((x) => (x.id === id ? { ...x, answer } : x)));
       if (answer.tools.some((tool) => tool.succeeded && PROPOSAL_TOOLS.has(tool.tool))) onProposal();
@@ -296,21 +299,21 @@ function Chat({ ready, suggestions, onProposal }: { ready: boolean; suggestions:
   };
 
   return (
-    <Card className="flex min-h-[420px] flex-col">
+    <Card className={page ? "flex min-h-0 flex-1 flex-col border-0" : "flex min-h-[420px] flex-col"}>
       <CardHeader
-        title={<span className="flex items-center gap-1.5"><Bot className="size-4" aria-hidden />Assistant</span>}
-        description="Answers only from documents and records you may access, with citations. It can prepare proposals but never records anything itself."
+        title={<span className="flex items-center gap-1.5"><Bot className="size-4" aria-hidden />{page?.label ?? "Assistant"}</span>}
+        description={page ? undefined : "Answers only from documents and records you may access, with citations. It can prepare proposals but never records anything itself."}
         action={
           <Button variant="ghost" size="sm" disabled={busy || turns.length === 0} onClick={() => { session.current = null; setTurns([]); }}>
             <RotateCcw />New chat
           </Button>
         }
       />
-      <div className="max-h-[560px] flex-1 space-y-4 overflow-y-auto p-4">
+      <div className={page ? "min-h-0 flex-1 space-y-4 overflow-y-auto p-3" : "max-h-[560px] flex-1 space-y-4 overflow-y-auto p-4"}>
         {turns.length === 0 && (
           <div className="space-y-3 py-6 text-center">
             <Bot className="mx-auto size-6 text-muted-foreground" aria-hidden />
-            <p className="text-sm font-medium">What would you like to know?</p>
+            <p className="text-sm font-medium">{page ? "What would you like to know about this page?" : "What would you like to know?"}</p>
             <div className="mx-auto flex max-w-xl flex-wrap justify-center gap-2">
               {suggestions.map((s) => (
                 <button key={s} type="button" disabled={!ready} onClick={() => void ask(s)}
@@ -485,14 +488,35 @@ function suggestionsFor(can: (p: "stock.read" | "purchase.write" | "finance.read
   return list.slice(0, 4);
 }
 
-function LiveAssistant() {
-  const { actor, can } = useAuth();
+function useModelStatus() {
   const [status, setStatus] = useState<ModelStatus | null>(null);
   const [statusError, setStatusError] = useState<Error | null>(null);
-  const [proposalTick, setProposalTick] = useState(0);
   useEffect(() => {
-    api.get<ModelStatus>("/v1/assistant/status").then(setStatus, (e: Error) => setStatusError(e));
+    let active = true;
+    api.get<ModelStatus>("/v1/assistant/status").then(s => { if (active) setStatus(s); }, e => { if (active) setStatusError(e); });
+    return () => { active = false; };
   }, []);
+  return { status, statusError };
+}
+
+export function PageAssistantChat({ page }: { page: AssistantPage }) {
+  const { status, statusError } = useModelStatus();
+  const [proposal, setProposal] = useState(false);
+  return (
+    <>
+      {statusError && <Problem error={statusError} />}
+      {status && !status.ready && <ErrorNote>{status.detail}</ErrorNote>}
+      {!status && !statusError && <p className="p-3 text-xs text-muted-foreground" role="status">Connecting to assistant…</p>}
+      <Chat ready={status?.ready ?? false} page={page} suggestions={page.suggestions} onProposal={() => setProposal(true)} />
+      {proposal && <Link className="border-t px-4 py-3 text-sm font-medium text-primary hover:underline" to="/assistant">Review my proposals →</Link>}
+    </>
+  );
+}
+
+function LiveAssistant() {
+  const { actor, can } = useAuth();
+  const { status, statusError } = useModelStatus();
+  const [proposalTick, setProposalTick] = useState(0);
   const ready = status?.ready ?? false;
 
   return (

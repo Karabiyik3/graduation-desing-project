@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Erp.Api.Knowledge;
 using Erp.Api.Persistence;
+using Erp.Api.Platform;
 using Erp.Contracts.Erp;
 
 namespace Erp.Api.Tests;
@@ -93,10 +94,56 @@ public sealed class PostgresAssistantProposalTests
         Assert.False(await f.Admin.Set<LeaveRequest>().AnyAsync());
     }
 
-    private static async Task<AnswerDto> AskAsync(PostgresFixture f, string role, string question)
+    [PostgresFact]
+    public async Task Page_tool_reads_selected_order_and_enforces_actor_and_order_kind()
+    {
+        var model = new ScriptedModel(("read_current_page", "{}"));
+        await using var f = await PostgresFixture.CreateAsync(services: s => s.AddScoped<IModelGateway>(_ => model));
+        var supplier = await f.SendAsync<PartnerInput, EntityResult>("Purchasing Officer", "/api/v1/partners", new(null, null, "Supplier", "PAGE-SUP", "Page supplier", "demo"));
+        var order = await f.SendAsync<OrderInput, OrderDto>("Purchasing Officer", "/api/v1/orders",
+            new(null, null, "PAGE-PO", "Purchase", supplier.Id, [new(f.Raw, 2, 5, 0)], f.A));
+        var page = new AssistantPageContext("purchasing", RecordId: order.Id);
+        var answer = await AskAsync(f, "Purchasing Officer", "What is the status of this order?", page);
+        Assert.True(answer.Grounded);
+        Assert.Equal("PAGE-PO", model.Results.Last()["page_data"]!["number"]!.GetValue<string>());
+        Assert.Equal("Draft", model.Results.Last()["page_data"]!["status"]!.GetValue<string>());
+        Assert.Equal("erp", Assert.Single(answer.Citations).Kind);
+        var warehouse = await AskAsync(f, "Warehouse Officer", "Show this order.", page);
+        Assert.True(warehouse.Grounded);
+        Assert.Null(model.Results.Last()["page_data"]!["total"]);
+        var wrongKind = await AskAsync(f, "Sales Officer", "Show this order.", page with { Page = "sales" });
+        Assert.Equal("not_found", Assert.Single(wrongKind.Tools).Code);
+        var denied = await AskAsync(f, "Employee", "Show this order.", page);
+        Assert.Equal("permission_denied", Assert.Single(denied.Tools).Code);
+        Assert.Null(model.Results.Last()["page_data"]);
+    }
+
+    [PostgresFact]
+    public async Task Every_list_page_and_tab_has_an_authorized_read()
+    {
+        await using var f = await PostgresFixture.CreateAsync();
+        (string Role, string Page, string?[] Tabs)[] pages = [
+            ("Manager", "dashboard", [null]), ("Employee", "my-leave", [null]),
+            ("Sales Officer", "sales", [null]), ("Purchasing Officer", "purchasing", [null]), ("Sales Officer", "partners", [null]),
+            ("Warehouse Officer", "inventory", ["balances", "movements"]), ("Administrator", "catalog", ["products", "warehouses"]),
+            ("Accountant", "invoices", ["sales", "purchase"]), ("Accountant", "payments", [null]), ("Accountant", "accounting", ["journal", "trial"]),
+            ("Production Planner", "production", ["orders", "boms", "report"]), ("HR Officer", "hr", ["employees", "leave", "time", "payroll"]),
+            ("HR Officer", "recruitment", [null]), ("Warehouse Officer", "sustainability", ["indicators", "observations", "allocations", "transport"]),
+            ("Administrator", "admin/users", [null]), ("Administrator", "admin/audit", ["audit", "messages"]),
+        ];
+        foreach (var (role, page, tabs) in pages)
+        {
+            await using var scope = f.Scope(role);
+            var reader = scope.ServiceProvider.GetRequiredService<AssistantPageReader>();
+            foreach (var tab in tabs)
+                Assert.NotNull((await reader.ReadAsync(new(page, tab), default)).Data);
+        }
+    }
+
+    private static async Task<AnswerDto> AskAsync(PostgresFixture f, string role, string question, AssistantPageContext? page = null)
     {
         await using var scope = f.Scope(role);
-        return await scope.ServiceProvider.GetRequiredService<AssistantService>().AskAsync(new(question, null), default);
+        return await scope.ServiceProvider.GetRequiredService<AssistantService>().AskAsync(new(question, null, page), default);
     }
 
     /// <summary>Runs a fixed list of tool calls and cites the last tool label it received.</summary>

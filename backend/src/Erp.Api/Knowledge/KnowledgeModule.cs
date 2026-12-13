@@ -26,6 +26,7 @@ public static class KnowledgeModule
             ? ActivatorUtilities.CreateInstance<OllamaGateway>(sp)
             : ActivatorUtilities.CreateInstance<GeminiGateway>(sp));
         services.AddScoped<DocumentService>();
+        services.AddScoped<Erp.Api.Platform.AssistantPageReader>();
         services.AddScoped<AssistantService>();
         services.AddScoped<InsightNarrator>();
         services.AddScoped<DocumentProposalService>();
