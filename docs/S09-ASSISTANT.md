@@ -29,7 +29,7 @@ Aynı model bağlantısı B15–B17 ve B20c özelliklerini de çalıştırır: b
 
 ## Gemini + yerel yedek (`LocalFallback`)
 
-`"Provider": "Gemini"` ile birlikte `"LocalFallback": true` verilirse Gemini cevap veremediğinde (bağlantı yok, kota/token bitti, yoğunluk, zaman aşımı, anahtar reddi) aynı tur `Ollama.GenerationModel` ile cevaplanır. Bir araç çalıştıktan sonra tur tekrarlanmaz. Belge araması Gemini embedding'ine bağlı kalır; Gemini kesikken "kullanılamıyor" bilgisi döner, ERP araçları çalışır. API açılırken yerel model belleğe yüklenir. Durum ucu her iki modeli de gösterir. Sunum makinesi kurulumu: [MAC-DEMO-SETUP.md](MAC-DEMO-SETUP.md).
+`"Provider": "Gemini"` ile birlikte `"LocalFallback": true` verilirse Gemini cevap veremediğinde (bağlantı yok, kota/token bitti, yoğunluk, zaman aşımı, anahtar reddi) aynı tur `Ollama.GenerationModel` ile cevaplanır. Bir araç çalıştıktan sonra tur tekrarlanmaz. Belge araması Gemini embedding'ine bağlı kalır; Gemini kesikken "kullanılamıyor" bilgisi döner, ERP araçları çalışır. API açılırken yerel model belleğe yüklenir. Durum ucu her iki modeli de `models` listesinde gösterir; sohbetteki model seçici bu listeyi kullanır (varsayılan `gemini`, `local` yalnızca yerel model hazırsa seçilebilir; `POST /api/v1/assistant/questions` gövdesinde `"model"`). Sunum makinesi kurulumu: [MAC-DEMO-SETUP.md](MAC-DEMO-SETUP.md).
 
 ## Açık kaynak model (Ollama)
 

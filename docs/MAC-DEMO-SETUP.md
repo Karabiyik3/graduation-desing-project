@@ -58,6 +58,8 @@ ollama pull qwen3:8b
 
 API açılırken yerel model belleğe yüklenir ve 20 dakikada bir tazelenir; ilk yerel cevap yükleme beklemez.
 
+Sohbet kutusunun altındaki **model seçici** varsayılan olarak **Gemini**'dir (Gemini cevap veremezse yerel modele düşer). **Local · qwen3:8b** seçilirse cevaplar doğrudan bu makinedeki modelden gelir. Model değiştirmek yeni sohbet başlatır; seçim tarayıcıda hatırlanır. Sunumda Gemini'de bırakın; yerel modeli göstermek için bir soruda Local'a geçip sonra Gemini'ye dönün.
+
 ## 5. Doğrulama
 
 | Kontrol | Beklenen |

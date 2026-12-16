@@ -17,6 +17,8 @@ public sealed class LocalFallbackGateway(IModelGateway primary, IModelGateway lo
     public IModelGateway Local => local;
     /// <summary>True when the last turn was answered by the local model.</summary>
     public bool UsedLocal { get; private set; }
+    /// <summary>The user picked the local model for this request (the gateway is scoped per request).</summary>
+    public bool PreferLocal { get; set; }
 
     public string GenerationModelId => _used ?? primary.GenerationModelId;
     public string EmbeddingModelId => primary.EmbeddingModelId;
@@ -27,6 +29,13 @@ public sealed class LocalFallbackGateway(IModelGateway primary, IModelGateway lo
     public async Task<string> RunAsync(string systemInstruction, IReadOnlyList<ChatTurn> history, string userMessage,
         IReadOnlyList<ToolSpec> tools, Func<ToolCall, CancellationToken, Task<JsonNode>> executeTool, int maxToolRounds, CancellationToken ct)
     {
+        if (PreferLocal)
+        {
+            var chosen = await local.RunAsync(systemInstruction, history, userMessage, tools, executeTool, maxToolRounds, ct);
+            (_used, UsedLocal) = (local.GenerationModelId, true);
+            return chosen;
+        }
+
         var toolsRan = false;
         Task<JsonNode> Tracked(ToolCall call, CancellationToken token)
         {

@@ -54,6 +54,16 @@ public sealed class LocalFallbackTests
         Assert.Equal((false, 0), (healthy.UsedLocal, local.Calls));
     }
 
+    [Fact]
+    public async Task Picking_the_local_model_never_calls_Gemini()
+    {
+        var gemini = new FakeModel("gemini answer");
+        var local = new FakeModel("local answer");
+        var gateway = new LocalFallbackGateway(gemini, local, NullLogger<LocalFallbackGateway>.Instance) { PreferLocal = true };
+        Assert.Equal("local answer", await gateway.RunAsync("s", [], "q", [], (_, _) => throw new InvalidOperationException(), 0, default));
+        Assert.Equal((0, 1, "ollama/test"), (gemini.Calls, local.Calls, gateway.GenerationModelId));
+    }
+
     private static GeminiGateway Gemini(HttpMessageHandler handler) => new(new Factory(handler), Options.Create(new KnowledgeOptions
     {
         Gemini = new GeminiOptions { ApiKey = "synthetic-test-key", GenerationModel = "primary-model", FallbackGenerationModel = "" },
