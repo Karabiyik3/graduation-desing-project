@@ -1,12 +1,15 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { ChevronsUpDown, FlaskConical, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X } from "lucide-react";
+import { Bell, ChevronRight, ChevronsUpDown, DatabaseZap, FlaskConical, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-react";
+import { CommandPalette } from "@/components/layout/command-palette";
+import { useTasks } from "@/hooks/use-tasks";
 import { Button } from "@/components/ui/button";
 import { ROLE_LABELS } from "@/data/permissions";
 import { PERSONAS } from "@/data/seed";
 import type { Role } from "@/data/types";
 import { useActor, useAuth } from "@/hooks/use-auth";
+import { LIVE } from "@/lib/mode";
 import { NAV_GROUPS } from "@/lib/nav";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -21,11 +24,12 @@ function Logo({ compact }: { compact?: boolean }) {
   );
 }
 
-function SidebarContent({ collapsed, onNavigate, groups }: { collapsed: boolean; onNavigate?: () => void; groups: typeof NAV_GROUPS }) {
+function SidebarContent({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
+  const { can } = useActor();
   return (
     <nav aria-label="Main menu" className="flex-1 overflow-y-auto px-2 py-3">
-      {groups.map((group) => {
-        const items = group.items;
+      {NAV_GROUPS.map((group) => {
+        const items = group.items.filter((item) => !item.permission || can(item.permission));
         if (items.length === 0) return null;
         return (
           <div key={group.label} className="mb-4">
@@ -79,8 +83,8 @@ function RoleSwitcher() {
       </Dropdown.Trigger>
       <Dropdown.Portal>
         <Dropdown.Content align="end" sideOffset={6} className="z-50 w-60 rounded-md border bg-card p-1 shadow-lg">
-          <Dropdown.Label className="px-2 py-1 text-[11px] text-muted-foreground">Switch demo role</Dropdown.Label>
-          {(Object.keys(PERSONAS) as Role[]).map((role) => (
+          {!LIVE && <Dropdown.Label className="px-2 py-1 text-[11px] text-muted-foreground">Switch demo role</Dropdown.Label>}
+          {(LIVE ? [] : (Object.keys(PERSONAS) as Role[])).map((role) => (
             <Dropdown.Item
               key={role}
               className={itemClass}
@@ -104,9 +108,46 @@ function RoleSwitcher() {
   );
 }
 
-export function AppLayout({ live, children }: { live?: { groups: typeof NAV_GROUPS; name: string; roles: string[] }; children?: ReactNode }) {
-  const { can, signOut } = useAuth();
-  const groups = live?.groups ?? NAV_GROUPS.map(group => ({ ...group, items: group.items.filter(item => !item.permission || can(item.permission)) }));
+function Notifications() {
+  const tasks = useTasks();
+  return (
+    <Dropdown.Root>
+      <Dropdown.Trigger asChild>
+        <Button variant="ghost" size="icon" className="relative" aria-label={tasks.length ? `${tasks.length} pending items` : "No pending items"}>
+          <Bell />
+          {tasks.length > 0 && (
+            <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-bad px-1 text-[10px] leading-4 font-semibold text-white">
+              {tasks.length > 9 ? "9+" : tasks.length}
+            </span>
+          )}
+        </Button>
+      </Dropdown.Trigger>
+      <Dropdown.Portal>
+        <Dropdown.Content align="end" sideOffset={6} className="z-50 w-80 overflow-hidden rounded-md border bg-card shadow-lg">
+          <p className="border-b px-3 py-2 text-xs font-medium">Waiting for you</p>
+          {tasks.length === 0 ? (
+            <p className="px-3 py-6 text-center text-[13px] text-muted-foreground">You're all caught up.</p>
+          ) : (
+            <div className="max-h-80 overflow-y-auto p-1">
+              {tasks.map((task) => (
+                <Dropdown.Item key={task.label} asChild>
+                  <Link to={task.to} className="flex items-center gap-2 rounded px-2 py-2 text-[13px] outline-none data-[highlighted]:bg-muted">
+                    <span className="min-w-0 flex-1 truncate">{task.label}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{task.detail}</span>
+                    <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                  </Link>
+                </Dropdown.Item>
+              ))}
+            </div>
+          )}
+        </Dropdown.Content>
+      </Dropdown.Portal>
+    </Dropdown.Root>
+  );
+}
+
+export function AppLayout() {
+  const [searching, setSearching] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const { theme, toggle } = useTheme();
@@ -116,13 +157,24 @@ export function AppLayout({ live, children }: { live?: { groups: typeof NAV_GROU
     document.getElementById("main")?.scrollTo(0, 0);
   }, [location.pathname]);
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearching((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
-    <div className="flex h-full overflow-hidden">
-      <aside className={cn("hidden shrink-0 flex-col bg-side text-side-ink lg:flex", collapsed ? "w-14" : "w-56")}>
+    <div className="flex h-full overflow-hidden print:block print:h-auto print:overflow-visible">
+      <aside className={cn("hidden shrink-0 flex-col bg-side text-side-ink lg:flex print:hidden", collapsed ? "w-14" : "w-56")}>
         <div className={cn("flex h-13 items-center border-b border-side-line text-white", collapsed ? "justify-center" : "px-4")}>
           <Logo compact={collapsed} />
         </div>
-        <SidebarContent groups={groups} collapsed={collapsed} />
+        <SidebarContent collapsed={collapsed} />
         <button
           type="button"
           aria-label={collapsed ? "Expand menu" : "Collapse menu"}
@@ -143,39 +195,60 @@ export function AppLayout({ live, children }: { live?: { groups: typeof NAV_GROU
                 <X className="size-4" />
               </button>
             </div>
-            <SidebarContent groups={groups} collapsed={false} onNavigate={() => setDrawer(false)} />
+            <SidebarContent collapsed={false} onNavigate={() => setDrawer(false)} />
           </aside>
         </div>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-13 shrink-0 items-center gap-2 border-b bg-card px-3 sm:px-5">
+        <header className="flex h-13 shrink-0 items-center gap-2 border-b bg-card px-3 sm:px-5 print:hidden">
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}>
             <Menu />
           </Button>
-          {live ? <span className="text-sm text-muted-foreground">Local ERP</span> : <span
-            className="inline-flex items-center gap-1.5 rounded bg-warn-soft px-2 py-1 text-xs font-medium text-warn"
-            title="Records are kept in browser memory and reset when the page reloads. No backend is connected."
+          {LIVE ? (
+            <span
+              className="inline-flex items-center gap-1.5 rounded bg-ok-soft px-2 py-1 text-xs font-medium text-ok"
+              title="Records are read and written through the ERP API. Permissions and business rules are enforced by the backend."
+            >
+              <DatabaseZap className="size-3.5" aria-hidden />
+              Live data
+            </span>
+          ) : (
+            <span
+              className="inline-flex items-center gap-1.5 rounded bg-warn-soft px-2 py-1 text-xs font-medium text-warn"
+              title="Records are kept in browser memory and reset when the page reloads. No backend is connected."
+            >
+              <FlaskConical className="size-3.5" aria-hidden />
+              Demo data
+              <span className="hidden font-normal md:inline">· resets on page reload</span>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setSearching(true)}
+            className="ml-2 hidden h-8 w-64 items-center gap-2 rounded-md border bg-muted/50 px-2.5 text-[13px] text-muted-foreground hover:border-input md:flex"
           >
-            <FlaskConical className="size-3.5" aria-hidden />
-            Demo data
-            <span className="hidden font-normal md:inline">· resets when the page reloads</span>
-          </span>}
+            <Search className="size-3.5" aria-hidden />
+            Search…
+            <kbd className="ml-auto rounded border px-1 text-[10px]">⌘K</kbd>
+          </button>
           <div className="ml-auto flex items-center gap-1">
+            <Button variant="ghost" size="icon" className="md:hidden" aria-label="Search" onClick={() => setSearching(true)}>
+              <Search />
+            </Button>
+            <Notifications />
             <Button variant="ghost" size="icon" aria-label={theme === "dark" ? "Light theme" : "Dark theme"} onClick={toggle}>
               {theme === "dark" ? <Sun /> : <Moon />}
             </Button>
-            {live ? <>
-              <span className="text-right text-xs">{live.name}<br />{live.roles.join(" · ")}</span>
-              <Button variant="ghost" aria-label="Sign out" onClick={() => void signOut()}><LogOut /></Button>
-            </> : <RoleSwitcher />}
+            <RoleSwitcher />
           </div>
         </header>
-        <main id="main" className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-[1280px] px-4 py-5 sm:px-6">
-            {children ?? <Outlet />}
+        <main id="main" className="flex-1 overflow-y-auto print:overflow-visible">
+          <div key={location.pathname} className="animate-page-in mx-auto max-w-[1280px] px-4 py-5 sm:px-6">
+            <Outlet />
           </div>
         </main>
+        <CommandPalette open={searching} onOpenChange={setSearching} />
       </div>
     </div>
   );

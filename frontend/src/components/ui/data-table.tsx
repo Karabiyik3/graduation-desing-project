@@ -1,19 +1,72 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { isValidElement, useMemo, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Download, Search, Sheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { EmptyState } from "@/components/ui/kit";
+import { EmptyState, attempt } from "@/components/ui/kit";
+import { api } from "@/lib/api";
+import { useIntegrations } from "@/lib/integrations";
 import { cn } from "@/lib/utils";
 
 export interface Column<T> {
   header: string;
   cell: (row: T) => ReactNode;
-  /** Verilirse sütun başlığı sıralanabilir olur. */
+  /** When set, the column header becomes sortable. */
   sort?: (row: T) => string | number;
   align?: "right";
   mono?: boolean;
-  /** Dar ekranda gizlenir. */
+  /** Hidden on narrow screens. */
   optional?: boolean;
+  /** Plain value for CSV export when the cell renders markup. */
+  text?: (row: T) => string | number;
+}
+
+/** Text of simple cells: strings, numbers, a status badge, or an element whose children are plain text. */
+function plain(node: ReactNode): string | number | undefined {
+  if (typeof node === "string" || typeof node === "number") return node;
+  if (!isValidElement(node)) return undefined;
+  const props = node.props as { status?: unknown; children?: ReactNode };
+  if (typeof props.status === "string") return props.status;
+  if (Array.isArray(props.children)) {
+    const parts = props.children.map(plain).filter((x) => x !== undefined);
+    return parts.length ? parts.join(" ") : undefined;
+  }
+  return plain(props.children);
+}
+
+function cellText<T>(column: Column<T>, row: T): string {
+  return String(column.text?.(row) ?? plain(column.cell(row)) ?? column.sort?.(row) ?? "");
+}
+
+const exportable = <T,>(columns: Column<T>[]) => columns.filter((c) => c.header && c.header !== "Actions" && c.header !== "Calendar");
+
+/** Sends the visible rows to a new Google Sheet owned by the server's Google account and opens it. */
+function exportSheet<T>(name: string, columns: Column<T>[], rows: T[]) {
+  const used = exportable(columns);
+  const tab = window.open("about:blank", "_blank");
+  attempt(
+    () =>
+      api.post<{ url: string }>("/v1/integrations/google-sheets", { title: `${name} · ${new Date().toLocaleDateString("en-GB")}`, rows: [used.map((c) => c.header), ...rows.map((row) => used.map((c) => cellText(c, row)))] })
+        .then(({ url }) => { if (tab) tab.location.href = url; else window.open(url, "_blank", "noopener"); })
+        .catch((error: unknown) => { tab?.close(); throw error; }),
+    "Google Sheet created.",
+  );
+}
+
+function csvValue<T>(column: Column<T>, row: T): string {
+  const text = cellText(column, row);
+  return /[",\n;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** Downloads the filtered, sorted rows (all pages) as UTF-8 CSV that Excel opens directly. */
+function exportCsv<T>(name: string, columns: Column<T>[], rows: T[]) {
+  const used = exportable(columns);
+  const header = used.map((c) => c.header);
+  const body = rows.map((row) => used.map((c) => csvValue(c, row)).join(","));
+  const blob = new Blob(["\uFEFF" + [header.join(","), ...body].join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = Object.assign(document.createElement("a"), { href: url, download: `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv` });
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 export function DataTable<T>({
@@ -39,6 +92,7 @@ export function DataTable<T>({
   emptyTitle?: string;
   caption: string;
 }) {
+  const integrations = useIntegrations();
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<{ index: number; dir: 1 | -1 } | null>(null);
@@ -61,8 +115,8 @@ export function DataTable<T>({
 
   return (
     <div>
-      {(search || toolbar) && (
-        <div className="flex flex-wrap items-center gap-2 border-b p-2.5">
+      {(search || toolbar || rows.length > 0) && (
+        <div className={cn("flex flex-wrap items-center gap-2 border-b print:hidden", search || toolbar ? "p-2.5" : "px-2.5 py-1")}>
           {search && (
             <div className="relative w-full sm:w-64">
               <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" aria-hidden />
@@ -79,6 +133,20 @@ export function DataTable<T>({
             </div>
           )}
           {toolbar}
+          {visible.length > 0 && (
+            <div className="ml-auto flex gap-1">
+              {integrations?.google && (
+                <Button variant="ghost" size="sm" onClick={() => exportSheet(caption, columns, visible)}>
+                  <Sheet />
+                  Google Sheets
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" onClick={() => exportCsv(caption, columns, visible)}>
+                <Download />
+                Export CSV
+              </Button>
+            </div>
+          )}
         </div>
       )}
 

@@ -1,4 +1,4 @@
-# Claude Code — Yusuf ERP Backend
+# Claude Code — ERP Backend
 
 ## Görev
 

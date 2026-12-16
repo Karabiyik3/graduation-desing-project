@@ -2,7 +2,7 @@
 
 ## Amaç ve kaynaklar
 
-Bu plan, Mockups PDF’deki ekran akışlarını ve `graduation-desing-project/AGENTS.md` içindeki sorumluluk sınırlarını birlikte izler. Mockup, tıklanabilir statik prototip ve sentetik örnek veridir; gerçek uygulama veya API davranışının tamamlandığını göstermez.
+Bu plan, Mockups PDF’deki ekran akışlarını birlikte izler. Mockup, tıklanabilir statik prototip ve sentetik örnek veridir; gerçek uygulama veya API davranışının tamamlandığını göstermez.
 
 Bu belgede frontend ekranları ürün akışını ve Yusuf’un backend gereksinimlerini tarif eder. Frontend’in uygulanması Arda’nın kapsamıdır; Yusuf’un işi yalnızca backend/veritabanı, ortak sözleşmeler ve açıkça belirtilen entegrasyon sınırıdır. S09 Knowledge and AI uygulaması Cem’in kapsamıdır.
 

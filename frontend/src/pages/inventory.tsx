@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
+import { StockForecastCard } from "@/components/insights";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -41,10 +42,10 @@ export function InventoryPage() {
     { header: "Available", align: "right", mono: true, cell: (b) => qty(available(b)), sort: available },
     { header: "Avg. cost", align: "right", mono: true, cell: (b) => money(b.avgCost), optional: true },
     { header: "Value", align: "right", mono: true, cell: (b) => money(b.qty * b.avgCost), sort: (b) => b.qty * b.avgCost },
-    { header: "Warning", cell: (b) => (belowThreshold(b) ? <Badge tone="warn">Below threshold</Badge> : null) },
+    { header: "Alert", cell: (b) => (belowThreshold(b) ? <Badge tone="warn">Below reorder level</Badge> : null) },
   ];
   const movementColumns: Column<Movement>[] = [
-    { header: "No.", cell: (m) => m.id, mono: true },
+    { header: "No", cell: (m) => m.id, mono: true },
     { header: "Date", cell: (m) => date(m.date), mono: true, sort: (m) => m.date },
     { header: "Type", cell: (m) => <Badge tone={m.type.includes("In") ? "ok" : "neutral"}>{m.type}</Badge>, sort: (m) => m.type },
     { header: "Product", cell: (m) => productName(db, m.productId), sort: (m) => productName(db, m.productId) },
@@ -60,16 +61,17 @@ export function InventoryPage() {
   return (
     <>
       <PageHeader
-        title="Stock Status"
+        title="Stock Levels"
         description="Available quantity is on-hand stock minus open sales orders."
         actions={can("stock.move") && <Button onClick={() => setMoving(true)}><ArrowLeftRight />Stock movement</Button>}
       />
       <StatGrid>
         <Stat label="Total stock value" value={money(stockValue(db, warehouseId || undefined))} />
-        <Stat label="Stocked item" value={balances.length} />
-        <Stat label="Products below threshold" value={lowStock(db).length} tone={lowStock(db).length ? "warn" : undefined} hint="All warehouses" />
+        <Stat label="Stocked items" value={balances.length} />
+        <Stat label="Products below reorder level" value={lowStock(db).length} tone={lowStock(db).length ? "warn" : undefined} hint="All warehouses" />
         <Stat label="Movements" value={movements.length} />
       </StatGrid>
+      <div className="mb-4"><StockForecastCard /></div>
       <Tabs
         value={tab}
         onChange={setTab}
@@ -87,7 +89,7 @@ export function InventoryPage() {
             </Select>
           );
           return tab === "balances" ? (
-            <DataTable caption="Stock balances" columns={balanceColumns} rows={balances} rowKey={key} search={(b) => productName(db, b.productId)} searchPlaceholder="Search products" toolbar={filter} />
+            <DataTable caption="Stock balances" columns={balanceColumns} rows={balances} rowKey={key} search={(b) => productName(db, b.productId)} searchPlaceholder="Search product" toolbar={filter} />
           ) : (
             <DataTable caption="Stock movements" columns={movementColumns} rows={movements} rowKey={(m) => m.id} search={(m) => `${m.id} ${productName(db, m.productId)} ${m.source}`} searchPlaceholder="Search product or source" toolbar={filter} />
           );
@@ -104,8 +106,8 @@ export function InventoryPage() {
           { name: "warehouseId", label: "Warehouse", type: "select", options: warehouseOptions },
           { name: "toWarehouseId", label: "Target warehouse", type: "select", options: warehouseOptions, hint: "Transfers only" },
           { name: "qty", label: "Quantity", type: "number", min: 0, required: true },
-          { name: "unitCost", label: "Unit cost (₺)", type: "number", min: 0, hint: "Stock in only" },
-          { name: "reason", label: "Description", required: true },
+          { name: "unitCost", label: "Unit cost (₺)", type: "number", min: 0, hint: "Stock-in only" },
+          { name: "reason", label: "Reason", required: true },
         ]}
         submitLabel="Save movement"
         success="Stock movement saved."

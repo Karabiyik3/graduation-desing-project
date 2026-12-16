@@ -79,7 +79,7 @@ export interface Field {
 
 export type FormValues = Record<string, string>;
 
-/** Alan listesiyle tanımlanan form penceresi; iş kuralı hatasını pencere içinde gösterir. */
+/** Form dialog defined by a field list; shows business-rule errors inside the dialog. */
 export function FormDialog({
   open,
   onClose,
@@ -114,7 +114,7 @@ export function FormDialog({
     });
     setValues(defaults);
     clearError();
-    // Form yalnızca pencere açıldığında başlangıç değerlerine döner.
+    // The form resets to its initial values only when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 

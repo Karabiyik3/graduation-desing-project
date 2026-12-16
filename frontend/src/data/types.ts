@@ -16,12 +16,14 @@ export interface Actor {
   employeeId: string;
 }
 
-export interface AppUser extends Actor {
+export interface AppUser extends Omit<Actor, "role"> {
   id: string;
+  /** Empty in live mode when the API does not list the user's role. */
+  role: Role | null;
   active: boolean;
 }
 
-export type ProductType = "Raw material" | "Finished good" | "Merchandise";
+export type ProductType = "Raw Material" | "Finished Good" | "Trading Good";
 
 export interface Product {
   id: string;
@@ -72,6 +74,7 @@ export interface Partner {
 
 export type OrderKind = "sales" | "purchase";
 export type OrderStatus =
+  | "Quote"
   | "Draft"
   | "Pending Approval"
   | "Approved"
@@ -108,6 +111,7 @@ export interface Order {
   lines: OrderLine[];
   decisions: { at: string; by: string; decision: "Approved" | "Rejected"; note: string }[];
   fulfilments: Fulfilment[];
+  returns: { id: string; date: string; reason: string; lines: { productId: string; qty: number }[] }[];
 }
 
 export interface InvoiceLine {
@@ -130,7 +134,7 @@ export interface Invoice {
 
 export interface Payment {
   id: string;
-  kind: "Receipt" | "Payment";
+  kind: "Collection" | "Payment";
   partnerId: string;
   date: string;
   amount: number;
@@ -256,10 +260,10 @@ export interface AuditEvent {
   id: string;
   at: string;
   actor: string;
-  role: Role;
+  role: Role | null;
   action: string;
   reference: string;
-  outcome: "Succeeded" | "Rejected";
+  outcome: "Success" | "Rejected";
   detail: string;
   correlationId: string;
 }

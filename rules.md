@@ -1,6 +1,6 @@
 # Görev Takip ve Kapsam Kuralları
 
-Bu kurallar `plan.md` ve `todo.md` için geçerlidir. `graduation-desing-project/AGENTS.md` Yusuf’un backend/veritabanı kapsamını ve teknik sınırları tanımlar. Kullanıcının açık yeni talimatı bu kapsamı güncelleyebilir; aksi halde bu sınırlar korunur.
+Bu kurallar `plan.md` ve `todo.md` için geçerlidir.
 
 ## Görev işaretleme
 
@@ -12,15 +12,6 @@ Bu kurallar `plan.md` ve `todo.md` için geçerlidir. `graduation-desing-project
 - Plan/todo’da kayıtlı B00 `[x]` durumu AGENTS.md’de belirtilen 3 Kasım 2026 doğrulamasına dayanır; yeni çalışma sırasında doğrulama tekrar edilmediyse bunu yapılmış gibi raporlama.
 - Öncelikler: `P0` önceki bağımlılık/MVP gereği, `P1` sonraki kapsam içi iş, `P2` sonraki sürüm/kararı bekleyen iş.
 
-## Yetki ve sahiplik sınırları
-
-- Yusuf’un uygulama kapsamı S02–S08 ve S10 backend/veritabanı işidir; ortak DTO/arayüz sözleşmeleri, backend testleri ve yerel çalıştırma belgeleri dahildir.
-- S01 Web Client ve React/frontend kodu, bileşen, stil, navigasyon veya frontend paketi Yusuf’un kapsamı değildir; frontend sahibi Arda’dır.
-- S09 Knowledge and AI uygulaması, yedi AI servisi ve dokuz AI tablosu Cem’in kapsamıdır. RAG, chunking, embedding, vektör arama, prompt, sohbet koordinasyonu, model sağlayıcı bağlantısı ve AI değerlendirmesi Yusuf’un görevlerine eklenmez.
-- Yusuf S10 içindeki kontrollü ERP araç adaptörlerini geliştirir; AI’dan gelen veriyi güvenilir saymaz. Actor, güncel yetki, kayıt sahipliği, sürüm ve iş kurallarını backend’de doğrular.
-- AI yazma bağlantısı yalnızca sözleşmede belirlenen `CreatePurchaseDraft` ve `RequestOwnLeave` işlemlerini normal ERP servislerine delege eder. Yeni AI yazma işlemi veya onay atlama yolu eklenmez.
-- AI entegrasyonu için gerekli ortak DTO/transaction/güven sözleşmesi yoksa bağımlılığı kaydet; Cem’in uygulamasını yazma.
-- Genel amaçlı ERP, tek şirket ve birden fazla depo sınırında kalır. Yeni modül, mikroservis, kuyruk, entegrasyon veya teknoloji yığını ekleme.
 
 ## Dosya ve ortam sınırları
 

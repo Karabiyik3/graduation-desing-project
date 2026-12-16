@@ -1,10 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Button } from "@/components/ui/button";
 import { FormDialog } from "@/components/ui/dialogs";
 import { Select } from "@/components/ui/input";
-import { PageHeader, StatusBadge, attempt } from "@/components/ui/kit";
+import { Badge, PageHeader, StatusBadge, Tabs, attempt, useTab } from "@/components/ui/kit";
+import { api } from "@/lib/api";
+import { useIntegrations } from "@/lib/integrations";
+import { LIVE } from "@/lib/mode";
 import { ROLE_LABELS } from "@/data/permissions";
 import { updateUser, useDb } from "@/data/store";
 import type { AppUser, AuditEvent, Role } from "@/data/types";
@@ -17,11 +20,11 @@ export function UsersPage() {
   const [editing, setEditing] = useState<AppUser | null>(null);
   const columns: Column<AppUser>[] = [
     { header: "Name", cell: (u) => <span className="font-medium">{u.name}</span>, sort: (u) => u.name },
-    { header: "Email", cell: (u) => u.email, optional: true },
-    { header: "Role", cell: (u) => ROLE_LABELS[u.role], sort: (u) => ROLE_LABELS[u.role] },
+    { header: "Email", cell: (u) => u.email || "—", optional: true },
+    { header: "Role", cell: (u) => (u.role ? ROLE_LABELS[u.role] : "—"), sort: (u) => (u.role ? ROLE_LABELS[u.role] : "") },
     { header: "Status", cell: (u) => <StatusBadge status={u.active ? "Active" : "Inactive"} /> },
     {
-      header: "Operation",
+      header: "Actions",
       align: "right",
       cell: (u) => (
         <div className="flex justify-end gap-1">
@@ -35,7 +38,7 @@ export function UsersPage() {
   ];
   return (
     <>
-      <PageHeader title="Users" description="Users are never deleted; they are deactivated so their history is preserved." />
+      <PageHeader title="Users" description="Users are never deleted; they are deactivated so historical records stay intact." />
       <Card>
         <DataTable caption="Users" columns={columns} rows={db.users} rowKey={(u) => u.id} search={(u) => `${u.name} ${u.email}`} searchPlaceholder="Search name or email" />
       </Card>
@@ -52,7 +55,47 @@ export function UsersPage() {
   );
 }
 
+interface OutboxRow { id: string; channel: string; topic: string; subject: string; recipient: string; status: string; attempts: number; lastError: string | null; createdAt: string; sentAt: string | null }
+
+const REASONS: Record<string, string> = {
+  smtp_not_configured: "E-mail is not configured",
+  no_recipient_address: "No e-mail address for the recipient",
+  webhook_not_configured: "Chat webhook is not configured",
+  google_not_configured: "Google is not configured",
+};
+
+/** Messages the system queued after business events: e-mail, chat webhook, Google Calendar. */
+function MessagesPanel() {
+  const integrations = useIntegrations();
+  const [rows, setRows] = useState<OutboxRow[]>([]);
+  useEffect(() => {
+    api.get<{ items: OutboxRow[] }>("/v1/integrations/messages?pageSize=100").then((p) => setRows(p.items), () => setRows([]));
+  }, []);
+  const columns: Column<OutboxRow>[] = [
+    { header: "Queued", cell: (m) => dateTime(m.createdAt), mono: true, sort: (m) => m.createdAt },
+    { header: "Channel", cell: (m) => m.channel, sort: (m) => m.channel },
+    { header: "Event", cell: (m) => m.topic, sort: (m) => m.topic },
+    { header: "Subject", cell: (m) => <span className="font-medium">{m.subject}</span>, optional: true },
+    { header: "To", cell: (m) => m.recipient, optional: true },
+    { header: "Result", cell: (m) => <div title={m.lastError ?? undefined}><StatusBadge status={m.status === "Sent" ? "Success" : m.status === "Failed" ? "Rejected" : m.status} /></div>, text: (m) => m.status },
+    { header: "Detail", cell: (m) => (m.lastError ? REASONS[m.lastError] ?? m.lastError : m.sentAt ? `Sent ${dateTime(m.sentAt)}` : "—"), optional: true },
+  ];
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap gap-2 text-xs">
+        {[["E-mail", integrations?.email], ["Google", integrations?.google], ["Chat webhook", integrations?.chatWebhook], ["Weekly digest", integrations?.weeklyDigest], ["Exchange rates", integrations?.exchangeRates]].map(([label, on]) => (
+          <Badge key={String(label)} tone={on ? "ok" : "neutral"}>{String(label)}: {on ? "on" : "off"}</Badge>
+        ))}
+      </div>
+      <Card>
+        <DataTable caption="Outgoing messages" columns={columns} rows={rows} rowKey={(m) => m.id} pageSize={15} search={(m) => `${m.topic} ${m.subject}`} searchPlaceholder="Search event or subject" emptyTitle="No messages yet" />
+      </Card>
+    </>
+  );
+}
+
 export function AuditPage() {
+  const [tab, setTab] = useTab("audit");
   const db = useDb();
   const [outcome, setOutcome] = useState("");
   const rows = useMemo(
@@ -62,33 +105,34 @@ export function AuditPage() {
   const columns: Column<AuditEvent>[] = [
     { header: "Time", cell: (e) => dateTime(e.at), mono: true, sort: (e) => e.at },
     { header: "User", cell: (e) => e.actor, sort: (e) => e.actor },
-    { header: "Operation", cell: (e) => e.action },
+    { header: "Action", cell: (e) => e.action },
     { header: "Record", cell: (e) => e.reference, mono: true },
     { header: "Outcome", cell: (e) => <div title={e.detail}><StatusBadge status={e.outcome} /></div> },
-    { header: "Description", cell: (e) => e.detail || "—", optional: true },
+    { header: "Detail", cell: (e) => e.detail || "—", optional: true },
     { header: "Correlation ID", cell: (e) => e.correlationId.slice(0, 8), mono: true, optional: true },
   ];
   return (
     <>
-      <PageHeader title="Activity Log" description="Successful and rejected operations are listed read-only." />
-      <Card>
+      <PageHeader title="Audit Log" description="Successful and rejected actions, listed read-only." />
+      {LIVE && <Tabs value={tab} onChange={setTab} tabs={[{ id: "audit", label: "Audit log" }, { id: "messages", label: "Outgoing messages" }]} />}
+      {LIVE && tab === "messages" ? <MessagesPanel /> : <Card>
         <DataTable
-          caption="Activity log"
+          caption="Audit log"
           columns={columns}
           rows={rows}
           rowKey={(e) => e.id}
           pageSize={15}
           search={(e) => `${e.actor} ${e.action} ${e.reference}`}
-          searchPlaceholder="Search user, operation or record"
+          searchPlaceholder="Search user, action or record"
           toolbar={
             <Select aria-label="Outcome" className="w-40" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
               <option value="">All outcomes</option>
-              <option value="Succeeded">Succeeded</option>
+              <option value="Success">Success</option>
               <option value="Rejected">Rejected</option>
             </Select>
           }
         />
-      </Card>
+      </Card>}
     </>
   );
 }

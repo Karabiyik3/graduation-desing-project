@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { round2, round4 } from "@/lib/format";
+import { LIVE } from "@/lib/mode";
+import { emptyDb, live } from "@/data/live";
 import { can, type Permission } from "@/data/permissions";
 import { createBaseDb, PERSONAS } from "@/data/seed";
 import {
@@ -26,12 +28,12 @@ import type {
 } from "@/data/types";
 
 /**
- * Yalnızca tarayıcı belleğinde çalışan demo veri katmanı. Kurallar arayüzün davranışını
- * göstermek içindir; gerçek yetki, transaction ve idempotency denetimi backend'e aittir.
+ * Demo data layer that runs only in browser memory. The rules exist to demonstrate UI
+ * behaviour; real authorisation, transaction and idempotency checks belong to the backend.
  */
 export class DomainError extends Error {}
 
-let db: Db = createBaseDb();
+let db: Db = LIVE ? emptyDb() : createBaseDb();
 let actor: Actor = PERSONAS.admin;
 let clock: string | null = null;
 const listeners = new Set<() => void>();
@@ -46,6 +48,11 @@ export const useDb = () => useSyncExternalStore(subscribe, () => db);
 export const setActor = (next: Actor) => {
   actor = next;
 };
+/** Publishes the snapshot loaded from the API in live mode. */
+export const replaceDb = (next: Db) => {
+  db = next;
+  notify();
+};
 export const today = () => clock ?? new Date().toLocaleDateString("sv-SE");
 const nowIso = () => (clock ? `${clock}T09:30:00` : new Date().toISOString());
 
@@ -54,7 +61,7 @@ function next(d: Db, prefix: string, pad = 4) {
   return `${prefix}-${String(d.seq[prefix]).padStart(pad, "0")}`;
 }
 
-function auditEntry(action: string, reference: string, outcome: "Succeeded" | "Rejected", detail: string) {
+function auditEntry(action: string, reference: string, outcome: "Success" | "Rejected", detail: string) {
   return {
     id: crypto.randomUUID(),
     at: nowIso(),
@@ -68,15 +75,15 @@ function auditEntry(action: string, reference: string, outcome: "Succeeded" | "R
   };
 }
 
-/** Taslak üzerinde çalışır; hata olursa taslak atılır ve hiçbir parça kesinleşmez. */
+/** Works on a draft copy; on error the draft is discarded and nothing is committed. */
 function command(permission: Permission | null, action: string, fn: (d: Db) => string, reference = "—") {
   try {
     if (permission && !can(actor.role, permission)) {
-      throw new DomainError("You are not allowed to perform this operation.");
+      throw new DomainError("You are not authorised to perform this action.");
     }
     const draft = structuredClone(db);
     const ref = fn(draft);
-    draft.audit.unshift(auditEntry(action, ref, "Succeeded", ""));
+    draft.audit.unshift(auditEntry(action, ref, "Success", ""));
     db = draft;
     notify();
     return ref;
@@ -100,7 +107,7 @@ function positive(value: number, label: string) {
 
 function stockAccount(d: Db, productId: string) {
   const type = find(d.products.find((p) => p.id === productId), "Product").type;
-  return type === "Raw material" ? "150" : type === "Finished good" ? "152" : "153";
+  return type === "Raw Material" ? "150" : type === "Finished Good" ? "152" : "153";
 }
 
 function balanceOf(d: Db, productId: string, warehouseId: string) {
@@ -124,7 +131,7 @@ function stockOut(d: Db, type: MovementType, productId: string, warehouseId: str
   const balance = balanceOf(d, productId, warehouseId);
   if (balance.qty < qty) {
     const name = d.products.find((p) => p.id === productId)?.name ?? productId;
-    throw new DomainError(`${name}: insufficient stock, available ${balance.qty}, requested ${qty}.`);
+    throw new DomainError(`Insufficient stock for ${name}: available ${balance.qty}, requested ${qty}.`);
   }
   balance.qty = round4(balance.qty - qty);
   d.movements.unshift({ id: next(d, "HRK"), date: today(), type, productId, warehouseId, qty, unitCost: balance.avgCost, source });
@@ -144,9 +151,10 @@ function postJournal(d: Db, description: string, source: string, rawLines: Journ
   return id;
 }
 
-/* Tanımlar */
+/* Master data */
 
 export function saveProduct(input: Product, isNew: boolean) {
+  if (LIVE) return live.saveProduct(input, isNew);
   return command("catalog.write", "Save product", (d) => {
     if (isNew && d.products.some((p) => p.id === input.id)) throw new DomainError("This product code is already in use.");
     if (isNew) d.products.push(input);
@@ -156,6 +164,7 @@ export function saveProduct(input: Product, isNew: boolean) {
 }
 
 export function saveWarehouse(input: Warehouse, isNew: boolean) {
+  if (LIVE) return live.saveWarehouse(input, isNew);
   return command("catalog.write", "Save warehouse", (d) => {
     if (isNew && d.warehouses.some((w) => w.id === input.id)) throw new DomainError("This warehouse code is already in use.");
     if (!input.active && d.balances.some((b) => b.warehouseId === input.id && b.qty > 0)) {
@@ -168,6 +177,7 @@ export function saveWarehouse(input: Warehouse, isNew: boolean) {
 }
 
 export function savePartner(input: Omit<Partner, "id"> & { id?: string }) {
+  if (LIVE) return live.savePartner(input, db.partners);
   return command("partners.write", "Save partner", (d) => {
     if (input.id) {
       Object.assign(find(d.partners.find((p) => p.id === input.id), "Partner"), input);
@@ -183,6 +193,7 @@ export function savePartner(input: Omit<Partner, "id"> & { id?: string }) {
 }
 
 export function updateUser(id: string, patch: { role?: Role; active?: boolean }) {
+  if (LIVE) return live.updateUser(id, patch, db.users);
   return command("users.manage", "Update user", (d) => {
     const user = find(d.users.find((u) => u.id === id), "User");
     if (user.email === actor.email) throw new DomainError("You cannot change your own role or status.");
@@ -191,7 +202,7 @@ export function updateUser(id: string, patch: { role?: Role; active?: boolean })
   }, id);
 }
 
-/* Stok */
+/* Stock */
 
 export function applyMovement(input: {
   type: "In" | "Out" | "Transfer";
@@ -202,6 +213,7 @@ export function applyMovement(input: {
   unitCost?: number;
   reason: string;
 }) {
+  if (LIVE) return live.applyMovement(input);
   return command("stock.move", `Stock ${input.type.toLowerCase()}`, (d) => {
     positive(input.qty, "Quantity");
     const account = stockAccount(d, input.productId);
@@ -231,15 +243,18 @@ export function applyMovement(input: {
   }, input.productId);
 }
 
-/* Sipariş ve karşılama */
+/* Orders and fulfilment */
 
 export function createOrder(input: {
   kind: OrderKind;
   partnerId: string;
   warehouseId: string;
   note: string;
+  quote?: boolean;
   lines: { productId: string; qty: number; price: number; vat: number }[];
 }) {
+  if (LIVE) return live.createOrder(input);
+  if (input.quote && input.kind !== "sales") throw new DomainError("Only sales orders can start as a quote.");
   return command(input.kind === "sales" ? "sales.write" : "purchase.write", input.kind === "sales" ? "Create sales order" : "Create purchase draft", (d) => {
     if (input.lines.length === 0) throw new DomainError("Add at least one line.");
     if (new Set(input.lines.map((l) => l.productId)).size !== input.lines.length) {
@@ -253,19 +268,68 @@ export function createOrder(input: {
       }
     }
     const id = next(d, input.kind === "sales" ? "SAT" : "SAS");
+    const { quote, ...fields } = input;
     d.orders.unshift({
-      ...input,
+      ...fields,
       id,
       date: today(),
-      status: input.kind === "sales" ? "Approved" : "Draft",
+      status: input.kind === "sales" ? (quote ? "Quote" : "Approved") : "Draft",
       version: 1,
       createdBy: actor.name,
       lines: input.lines.map((l) => ({ ...l, fulfilled: 0, invoiced: 0 })),
       decisions: [],
       fulfilments: [],
+      returns: [],
     });
     return id;
   });
+}
+
+export function confirmQuote(id: string, expectedVersion: number) {
+  if (LIVE) return live.confirmQuote(id, expectedVersion);
+  return command("sales.write", "Convert quote to order", (d) => {
+    const order = getOrder(d, id);
+    assertVersion(order, expectedVersion);
+    if (order.kind !== "sales" || order.status !== "Quote") throw new DomainError("Only a sales quote can be converted.");
+    order.status = "Approved";
+    order.version += 1;
+    return id;
+  }, id);
+}
+
+/** Returns delivered/received goods that are not invoiced yet; stock and accounting are reversed together. */
+export function returnOrder(id: string, quantities: Record<string, number>, reason: string) {
+  if (LIVE) return live.returnOrder(getOrder(db, id), quantities, reason);
+  return command(null, "Return goods", (d) => {
+    const order = getOrder(d, id);
+    if (!can(actor.role, order.kind === "sales" ? "sales.deliver" : "purchase.receive")) throw new DomainError("You are not authorised to perform this action.");
+    if (!reason.trim()) throw new DomainError("A return reason is required.");
+    const entries = order.lines.filter((l) => (quantities[l.productId] ?? 0) > 0);
+    if (entries.length === 0) throw new DomainError("Enter a quantity on at least one line.");
+    const docId = next(d, order.kind === "sales" ? "SIA" : "AIA");
+    const journal: JournalLine[] = [];
+    for (const line of entries) {
+      const amount = quantities[line.productId];
+      if (amount > line.fulfilled - line.invoiced) throw new DomainError(`${line.productId}: only delivered or received, not yet invoiced quantity can be returned.`);
+      const account = stockAccount(d, line.productId);
+      if (order.kind === "sales") {
+        const shipped = order.fulfilments.flatMap((f) => f.lines).filter((l) => l.productId === line.productId);
+        const qtyOut = shipped.reduce((s, l) => s + l.qty, 0);
+        const unitCost = qtyOut ? round4(shipped.reduce((s, l) => s + l.qty * l.unitCost, 0) / qtyOut) : 0;
+        stockIn(d, "In", line.productId, order.warehouseId, amount, unitCost, docId);
+        journal.push({ account, debit: amount * unitCost, credit: 0 }, { account: "621", debit: 0, credit: amount * unitCost });
+      } else {
+        const cost = stockOut(d, "Out", line.productId, order.warehouseId, amount, docId);
+        journal.push({ account: "329", debit: amount * cost, credit: 0 }, { account, debit: 0, credit: amount * cost });
+      }
+      line.fulfilled = round4(line.fulfilled - amount);
+    }
+    postJournal(d, `Return · ${order.id}`, docId, journal);
+    order.returns.push({ id: docId, date: today(), reason: reason.trim(), lines: entries.map((l) => ({ productId: l.productId, qty: quantities[l.productId] })) });
+    if (order.status === "Completed") order.status = order.lines.some((l) => l.fulfilled > 0) ? "Partial" : "Approved";
+    order.version += 1;
+    return docId;
+  }, id);
 }
 
 function getOrder(d: Db, id: string) {
@@ -274,15 +338,16 @@ function getOrder(d: Db, id: string) {
 
 function assertVersion(order: Order, expected: number) {
   if (order.version !== expected) {
-    throw new DomainError("The record changed after you opened it. Review the current version and try again.");
+    throw new DomainError("The record changed after you opened it. Review the latest version and try again.");
   }
 }
 
 export function submitPurchase(id: string, expectedVersion: number) {
+  if (LIVE) return live.submitPurchase(id, expectedVersion);
   return command("purchase.write", "Submit purchase for approval", (d) => {
     const order = getOrder(d, id);
     assertVersion(order, expectedVersion);
-    if (order.status !== "Draft") throw new DomainError("Only a draft can be submitted.");
+    if (order.status !== "Draft") throw new DomainError("Only drafts can be submitted.");
     order.status = "Pending Approval";
     order.version += 1;
     return id;
@@ -290,11 +355,12 @@ export function submitPurchase(id: string, expectedVersion: number) {
 }
 
 export function decidePurchase(id: string, decision: "Approved" | "Rejected", note: string, expectedVersion: number) {
+  if (LIVE) return live.decidePurchase(id, decision, note, expectedVersion);
   return command("purchase.decide", `Purchase decision: ${decision}`, (d) => {
     const order = getOrder(d, id);
     assertVersion(order, expectedVersion);
     if (order.status !== "Pending Approval") throw new DomainError("This order is not awaiting a decision.");
-    if (decision === "Rejected" && !note.trim()) throw new DomainError("A rejection reason is required.");
+    if (decision === "Rejected" && !note.trim()) throw new DomainError("A reason for rejection is required.");
     order.status = decision;
     order.version += 1;
     order.decisions.push({ at: nowIso(), by: actor.name, decision, note });
@@ -303,13 +369,14 @@ export function decidePurchase(id: string, decision: "Approved" | "Rejected", no
 }
 
 export function fulfilOrder(id: string, quantities: Record<string, number>) {
+  if (LIVE) return live.fulfilOrder(getOrder(db, id), quantities);
   return command(null, "Delivery or goods receipt", (d) => {
     const order = getOrder(d, id);
     if (!can(actor.role, order.kind === "sales" ? "sales.deliver" : "purchase.receive")) {
-      throw new DomainError("You are not allowed to perform this operation.");
+      throw new DomainError("You are not authorised to perform this action.");
     }
     if (order.status !== "Approved" && order.status !== "Partial") {
-      throw new DomainError("The order is not in a valid state for this operation.");
+      throw new DomainError("The order is not in a valid state for this action.");
     }
     const entries = order.lines.filter((l) => (quantities[l.productId] ?? 0) > 0);
     if (entries.length === 0) throw new DomainError("Enter a quantity on at least one line.");
@@ -320,7 +387,7 @@ export function fulfilOrder(id: string, quantities: Record<string, number>) {
     for (const line of entries) {
       const amount = quantities[line.productId];
       if (line.fulfilled + amount > line.qty) {
-        throw new DomainError(`${line.productId}: remaining ${line.qty - line.fulfilled} is the maximum that can be processed.`);
+        throw new DomainError(`${line.productId}: cannot process more than the remaining ${line.qty - line.fulfilled}.`);
       }
       const account = stockAccount(d, line.productId);
       let unitCost = line.price;
@@ -342,9 +409,10 @@ export function fulfilOrder(id: string, quantities: Record<string, number>) {
   }, id);
 }
 
-/* Finans */
+/* Finance */
 
 export function postInvoice(orderId: string) {
+  if (LIVE) return live.postInvoice(getOrder(db, orderId));
   return command("finance.write", "Issue invoice", (d) => {
     const order = getOrder(d, orderId);
     const billable = order.lines.filter((l) => l.fulfilled > l.invoiced);
@@ -399,23 +467,24 @@ function applyAllocations(d: Db, paymentId: string, allocations: { invoiceId: st
     const invoice = find(d.invoices.find((i) => i.id === allocation.invoiceId), "Invoice");
     if (invoice.partnerId !== payment.partnerId) throw new DomainError("The invoice does not belong to this partner.");
     if (allocation.amount > invoiceOpen(d, invoice)) {
-      throw new DomainError(`${invoice.id}: the allocation exceeds the remaining amount.`);
+      throw new DomainError(`Allocation exceeds the outstanding amount of ${invoice.id}.`);
     }
-    if (allocation.amount > paymentUnallocated(payment)) throw new DomainError("The allocation exceeds the remaining payment amount.");
+    if (allocation.amount > paymentUnallocated(payment)) throw new DomainError("Allocation exceeds the unallocated amount of the payment.");
     payment.allocations.push({ invoiceId: invoice.id, amount: round2(allocation.amount) });
   }
 }
 
 export function recordPayment(input: {
-  kind: "Receipt" | "Payment";
+  kind: "Collection" | "Payment";
   partnerId: string;
   amount: number;
   method: "Bank" | "Cash";
   allocations: { invoiceId: string; amount: number }[];
 }) {
+  if (LIVE) return live.recordPayment(input);
   return command("finance.write", input.kind, (d) => {
     positive(input.amount, "Amount");
-    const id = next(d, input.kind === "Receipt" ? "TAH" : "ODE");
+    const id = next(d, input.kind === "Collection" ? "TAH" : "ODE");
     d.payments.unshift({ ...input, id, amount: round2(input.amount), date: today(), allocations: [] });
     applyAllocations(d, id, input.allocations);
     const cash = input.method === "Bank" ? "102" : "100";
@@ -423,7 +492,7 @@ export function recordPayment(input: {
       d,
       `${input.kind} · ${d.partners.find((p) => p.id === input.partnerId)?.name}`,
       id,
-      input.kind === "Receipt"
+      input.kind === "Collection"
         ? [{ account: cash, debit: input.amount, credit: 0 }, { account: "120", debit: 0, credit: input.amount }]
         : [{ account: "320", debit: input.amount, credit: 0 }, { account: cash, debit: 0, credit: input.amount }],
     );
@@ -432,6 +501,7 @@ export function recordPayment(input: {
 }
 
 export function allocatePayment(paymentId: string, allocations: { invoiceId: string; amount: number }[]) {
+  if (LIVE) throw new DomainError("The ERP API allocates payments when they are recorded; allocations cannot be added to an existing payment later.");
   return command("finance.write", "Allocate payment", (d) => {
     applyAllocations(d, paymentId, allocations);
     return paymentId;
@@ -439,14 +509,16 @@ export function allocatePayment(paymentId: string, allocations: { invoiceId: str
 }
 
 export function postManualJournal(description: string, lines: JournalLine[]) {
+  if (LIVE) return live.postManualJournal(description, lines);
   return command("finance.write", "Journal entry", (d) => postJournal(d, description, "Manual", lines));
 }
 
 export function reverseJournal(id: string) {
-  return command("finance.write", "Reversal entry", (d) => {
+  if (LIVE) return live.reverseJournal(id);
+  return command("finance.write", "Reversal", (d) => {
     const journal = find(d.journals.find((j) => j.id === id), "Journal entry");
-    if (journal.reversedBy) throw new DomainError("This journal entry has already been reversed.");
-    if (journal.reversalOf) throw new DomainError("A reversal entry cannot be reversed again.");
+    if (journal.reversedBy) throw new DomainError("This entry has already been reversed.");
+    if (journal.reversalOf) throw new DomainError("A reversal cannot itself be reversed.");
     if (journal.source !== "Manual") throw new DomainError("An entry linked to a source document cannot be reversed here.");
     journal.reversedBy = postJournal(
       d,
@@ -459,9 +531,10 @@ export function reverseJournal(id: string) {
   }, id);
 }
 
-/* Üretim */
+/* Production */
 
 export function saveBom(productId: string, outputQty: number, components: Bom["components"]) {
+  if (LIVE) return live.saveBom(productId, outputQty, components, db.boms);
   return command("production.write", "Save recipe", (d) => {
     positive(outputQty, "Output quantity");
     if (components.length === 0) throw new DomainError("Add at least one component.");
@@ -477,6 +550,7 @@ export function saveBom(productId: string, outputQty: number, components: Bom["c
 }
 
 export function createProductionOrder(bomId: string, quantity: number, warehouseId: string) {
+  if (LIVE) return live.createProductionOrder(bomId, quantity, warehouseId);
   return command("production.write", "Create production order", (d) => {
     positive(quantity, "Quantity");
     const bom = find(d.boms.find((b) => b.id === bomId && b.active), "Active recipe");
@@ -487,12 +561,13 @@ export function createProductionOrder(bomId: string, quantity: number, warehouse
 }
 
 export function completeProduction(id: string, good: number, rejected: number, actuals: Record<string, number>) {
+  if (LIVE) return live.completeProduction(id, good, rejected, actuals);
   return command("production.write", "Complete production", (d) => {
     const order = find(d.productionOrders.find((o) => o.id === id), "Production order");
     if (order.status === "Completed") throw new DomainError("This order is already completed.");
-    positive(good, "Accepted output");
+    positive(good, "Good output");
     if (rejected < 0 || round4(good + rejected) !== order.qty) {
-      throw new DomainError(`Accepted plus scrap must equal the order quantity (${order.qty}).`);
+      throw new DomainError(`Good output plus scrap must equal the order quantity (${order.qty}).`);
     }
     const bom = find(d.boms.find((b) => b.id === order.bomId), "Recipe");
     let materialCost = 0;
@@ -516,9 +591,10 @@ export function completeProduction(id: string, good: number, rejected: number, a
   }, id);
 }
 
-/* İK */
+/* HR */
 
 export function saveEmployee(input: Omit<Employee, "id"> & { id?: string }) {
+  if (LIVE) return live.saveEmployee(input, db.employees);
   return command("hr.write", "Save employee", (d) => {
     if (input.id) {
       Object.assign(find(d.employees.find((e) => e.id === input.id), "Employee"), input);
@@ -531,8 +607,9 @@ export function saveEmployee(input: Omit<Employee, "id"> & { id?: string }) {
   });
 }
 
-/** Çalışan kimliği istemci girdisinden değil, oturumdaki actor'dan alınır. */
+/** The employee ID comes from the signed-in actor, never from client input. */
 export function requestOwnLeave(input: { type: "Annual" | "Personal" | "Sick"; start: string; end: string; note: string }) {
+  if (LIVE) return live.requestOwnLeave(input);
   return command(null, "Leave request", (d) => {
     const employee = find(d.employees.find((e) => e.id === actor.employeeId), "Employee");
     if (input.end < input.start) throw new DomainError("The end date cannot be before the start date.");
@@ -545,7 +622,7 @@ export function requestOwnLeave(input: { type: "Annual" | "Personal" | "Sick"; s
     if (input.type === "Annual") {
       const balance = leaveBalance(d, employee);
       if (days > balance.remaining - balance.pending) {
-        throw new DomainError(`Insufficient available leave: ${balance.remaining - balance.pending} days.`);
+        throw new DomainError(`Insufficient leave balance: ${balance.remaining - balance.pending} days available.`);
       }
     }
     const id = next(d, "IZN");
@@ -555,14 +632,15 @@ export function requestOwnLeave(input: { type: "Annual" | "Personal" | "Sick"; s
 }
 
 export function decideLeave(id: string, decision: "Approved" | "Rejected", note: string) {
+  if (LIVE) return live.decideLeave(id, decision, note);
   return command("leave.decide", `Leave decision: ${decision}`, (d) => {
     const leave = find(d.leaves.find((l) => l.id === id), "Leave request");
     if (leave.status !== "Pending") throw new DomainError("This request has already been decided.");
-    if (leave.employeeId === actor.employeeId) throw new DomainError("You cannot approve your own leave request.");
-    if (decision === "Rejected" && !note.trim()) throw new DomainError("A rejection reason is required.");
+    if (leave.employeeId === actor.employeeId) throw new DomainError("You cannot decide on your own leave request.");
+    if (decision === "Rejected" && !note.trim()) throw new DomainError("A reason for rejection is required.");
     if (decision === "Approved" && leave.type === "Annual") {
       const employee = find(d.employees.find((e) => e.id === leave.employeeId), "Employee");
-      if (leave.days > leaveBalance(d, employee).remaining) throw new DomainError("The employee does not have enough leave.");
+      if (leave.days > leaveBalance(d, employee).remaining) throw new DomainError("The employee does not have enough leave balance.");
     }
     leave.status = decision;
     leave.decidedBy = actor.name;
@@ -572,9 +650,10 @@ export function decideLeave(id: string, decision: "Approved" | "Rejected", note:
 }
 
 export function addTimeEntry(employeeId: string, entryDate: string, hours: number, overtime: number) {
-  return command("hr.write", "Work entry", (d) => {
-    positive(hours, "Working hours");
-    if (hours > 12 || overtime < 0 || overtime > 6) throw new DomainError("Hour values are outside the valid range.");
+  if (LIVE) return live.addTimeEntry(employeeId, entryDate, hours, overtime);
+  return command("hr.write", "Time entry", (d) => {
+    positive(hours, "Hours worked");
+    if (hours > 12 || overtime < 0 || overtime > 6) throw new DomainError("Hour values are out of the valid range.");
     if (d.timeEntries.some((t) => t.employeeId === employeeId && t.date === entryDate)) {
       throw new DomainError("An entry already exists for this date.");
     }
@@ -584,14 +663,15 @@ export function addTimeEntry(employeeId: string, entryDate: string, hours: numbe
   }, employeeId);
 }
 
-/* Enerji */
+/* Energy */
 
 export function recordElectricity(input: { period: string; source: string; meterStart: number | null; meterEnd: number | null; estimate: number | null }) {
+  if (LIVE) return live.recordElectricity(input);
   return command("energy.write", "Electricity record", (d) => {
     const id = next(d, "ENJ", 3);
     const base = { id, period: input.period, source: input.source, kind: "Electricity" as const, unit: "kWh" as const };
     if (input.meterStart !== null && input.meterEnd !== null) {
-      if (input.meterEnd < input.meterStart) throw new DomainError("The closing meter value cannot be lower than the opening value.");
+      if (input.meterEnd < input.meterStart) throw new DomainError("The end meter reading cannot be lower than the start reading.");
       const qty = round4(input.meterEnd - input.meterStart);
       d.observations.unshift({ ...base, status: "Measured", qty, basis: `Meter difference: ${input.meterEnd} − ${input.meterStart}` });
     } else if (input.estimate !== null) {
@@ -605,6 +685,7 @@ export function recordElectricity(input: { period: string; source: string; meter
 }
 
 export function recordTransport(input: { date: string; vehicle: string; route: string; km: number; litersPer100: number }) {
+  if (LIVE) return live.recordTransport(input);
   return command("energy.write", "Transport record", (d) => {
     positive(input.km, "Distance");
     positive(input.litersPer100, "Fuel consumption");
@@ -625,13 +706,14 @@ export function recordTransport(input: { date: string; vehicle: string; route: s
 }
 
 export function allocateEnergy(observationId: string, targetType: "Production" | "Warehouse" | "Shipment", target: string, qty: number) {
+  if (LIVE) return live.allocateEnergy();
   return command("energy.write", "Allocate energy", (d) => {
     positive(qty, "Allocation quantity");
     const observation = find(d.observations.find((o) => o.id === observationId), "Energy record");
     if (observation.replacedBy) throw new DomainError("An estimate that has been replaced cannot be allocated.");
-    if (observation.qty === null) throw new DomainError("A record with an unknown quantity cannot be allocated.");
+    if (observation.qty === null) throw new DomainError("A record with unknown quantity cannot be allocated.");
     if (round4(allocatedQty(d, observationId) + qty) > observation.qty) {
-      throw new DomainError("The allocation exceeds the source quantity.");
+      throw new DomainError("Allocation exceeds the source quantity.");
     }
     const id = next(d, "DAG", 3);
     d.allocations.push({ id, observationId, targetType, target, qty });
@@ -640,13 +722,14 @@ export function allocateEnergy(observationId: string, targetType: "Production" |
 }
 
 export function replaceEstimate(observationId: string, measured: number) {
-  return command("energy.write", "Replace estimate with actual measurement", (d) => {
+  if (LIVE) return live.replaceEstimate(observationId, measured);
+  return command("energy.write", "Replace estimate with measurement", (d) => {
     positive(measured, "Measured quantity");
     const old = find(d.observations.find((o) => o.id === observationId), "Energy record");
-    if (old.status === "Measured" || old.replacedBy) throw new DomainError("Only an active estimated or unknown record can be replaced.");
+    if (old.status === "Measured" || old.replacedBy) throw new DomainError("Only an active estimate or unknown record can be replaced.");
     const id = next(d, "ENJ", 3);
     old.replacedBy = id;
-    d.observations.unshift({ ...old, id, status: "Measured", qty: measured, basis: `${old.id} replaced by measurement`, replaces: old.id, replacedBy: undefined });
+    d.observations.unshift({ ...old, id, status: "Measured", qty: measured, basis: `Measurement replacing ${old.id}`, replaces: old.id, replacedBy: undefined });
     d.allocations.filter((a) => a.observationId === old.id).forEach((a) => {
       a.observationId = id;
     });
@@ -655,7 +738,7 @@ export function replaceEstimate(observationId: string, measured: number) {
   }, observationId);
 }
 
-/* Sentetik geçmiş: gerçek komutlardan geçtiği için stok ve muhasebe tutarlı başlar. */
+/* Synthetic history: it runs through the real commands, so stock and accounting start consistent. */
 
 function as(role: Role, day: string, fn: () => void) {
   actor = PERSONAS[role];
@@ -688,7 +771,7 @@ function bootstrap() {
   as("purchasing", "2026-10-01", () => {
     createOrder({ kind: "purchase", partnerId: "TED-001", warehouseId: "DEP-URT", note: "October tabletop purchase", lines: [{ productId: "HM-100", qty: 100, price: 860, vat }] });
     submitPurchase("SAS-0001", 1);
-    createOrder({ kind: "purchase", partnerId: "TED-002", warehouseId: "DEP-URT", note: "Leg stock replenishment", lines: [{ productId: "HM-110", qty: 400, price: 125, vat }] });
+    createOrder({ kind: "purchase", partnerId: "TED-002", warehouseId: "DEP-URT", note: "Leg stock top-up", lines: [{ productId: "HM-110", qty: 400, price: 125, vat }] });
     submitPurchase("SAS-0002", 1);
   });
   as("manager", "2026-10-02", () => {
@@ -706,7 +789,7 @@ function bootstrap() {
 
   as("sales", "2026-10-07", () => {
     createOrder({ kind: "sales", partnerId: "MUS-001", warehouseId: "DEP-MRK", note: "", lines: [{ productId: "MM-200", qty: 12, price: 4850, vat }, { productId: "TC-300", qty: 10, price: 690, vat }] });
-    createOrder({ kind: "sales", partnerId: "MUS-003", warehouseId: "DEP-MRK", note: "Showroom renovation", lines: [{ productId: "MM-210", qty: 30, price: 2950, vat }] });
+    createOrder({ kind: "sales", partnerId: "MUS-003", warehouseId: "DEP-MRK", note: "Showroom refresh", lines: [{ productId: "MM-210", qty: 30, price: 2950, vat }] });
   });
   as("warehouse", "2026-10-09", () => {
     fulfilOrder("SAT-0001", { "MM-200": 12, "TC-300": 10 });
@@ -718,7 +801,7 @@ function bootstrap() {
     postManualJournal("October office rent", [{ account: "770", debit: 42000, credit: 0 }, { account: "102", debit: 0, credit: 42000 }]);
   });
   as("finance", "2026-10-28", () =>
-    recordPayment({ kind: "Receipt", partnerId: "MUS-001", amount: 78120, method: "Bank", allocations: [{ invoiceId: "FAT-0001", amount: 78120 }] }),
+    recordPayment({ kind: "Collection", partnerId: "MUS-001", amount: 78120, method: "Bank", allocations: [{ invoiceId: "FAT-0001", amount: 78120 }] }),
   );
 
   as("production", "2026-10-14", () => createProductionOrder("REC-200", 100, "DEP-URT"));
@@ -742,8 +825,8 @@ function bootstrap() {
   as("sales", "2026-10-01", () => requestOwnLeave({ type: "Annual", start: "2026-10-13", end: "2026-10-15", note: "Family visit" }));
   as("hr", "2026-10-02", () => decideLeave("IZN-0001", "Approved", ""));
   as("production", "2026-11-02", () => requestOwnLeave({ type: "Annual", start: "2026-11-09", end: "2026-11-11", note: "" }));
-  as("hr", "2026-11-03", () => decideLeave("IZN-0002", "Rejected", "Busy production period."));
-  as("employee", "2026-11-16", () => requestOwnLeave({ type: "Annual", start: "2026-11-23", end: "2026-11-25", note: "Personal errands" }));
+  as("hr", "2026-11-03", () => decideLeave("IZN-0002", "Rejected", "Peak production period."));
+  as("employee", "2026-11-16", () => requestOwnLeave({ type: "Annual", start: "2026-11-23", end: "2026-11-25", note: "Personal matters" }));
   as("warehouse", "2026-11-17", () => requestOwnLeave({ type: "Personal", start: "2026-11-27", end: "2026-11-27", note: "Official appointment" }));
 
   as("hr", "2026-11-14", () => {
@@ -771,4 +854,4 @@ function bootstrap() {
   actor = PERSONAS.admin;
 }
 
-bootstrap();
+if (!LIVE) bootstrap();

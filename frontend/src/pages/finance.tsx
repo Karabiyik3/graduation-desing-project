@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Plus, Printer, Trash2 } from "lucide-react";
+import { CashFlowCard } from "@/components/insights";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -20,20 +21,21 @@ export function InvoicesPage() {
   const [tab, setTab] = useTab("sales");
   const rows = db.invoices.filter((i) => i.kind === tab);
   const columns: Column<Invoice>[] = [
-    { header: "No.", cell: (i) => i.id, mono: true, sort: (i) => i.id },
+    { header: "No", cell: (i) => i.id, mono: true, sort: (i) => i.id },
     { header: "Partner", cell: (i) => <span className="font-medium">{partnerName(db, i.partnerId)}</span>, sort: (i) => partnerName(db, i.partnerId) },
     { header: "Date", cell: (i) => date(i.date), mono: true, sort: (i) => i.date, optional: true },
-    { header: "Due date", cell: (i) => date(i.dueDate), mono: true, sort: (i) => i.dueDate },
+    { header: "Due", cell: (i) => date(i.dueDate), mono: true, sort: (i) => i.dueDate },
     { header: "Total", align: "right", mono: true, cell: (i) => money(linesTotal(i.lines).gross), sort: (i) => linesTotal(i.lines).gross },
-    { header: "Remaining", align: "right", mono: true, cell: (i) => money(invoiceOpen(db, i)), sort: (i) => invoiceOpen(db, i) },
+    { header: "Outstanding", align: "right", mono: true, cell: (i) => money(invoiceOpen(db, i)), sort: (i) => invoiceOpen(db, i) },
     { header: "Status", cell: (i) => <StatusBadge status={invoiceStatus(db, i, today())} /> },
   ];
   return (
     <>
-      <PageHeader title="Invoices" description="Demo invoices are issued from deliveries and goods receipts. No real e-invoice is sent." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: "sales", label: "Sales" }, { id: "purchase", label: "Purchase" }]} />
+      <PageHeader title="Invoices" description="Demo invoices are issued from deliveries and goods receipts. No real e-invoices are sent." />
+      <div className="mb-4"><CashFlowCard /></div>
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: "sales", label: "Sales" }, { id: "purchase", label: "Purchases" }]} />
       <Card>
-        <DataTable caption="Invoices" columns={columns} rows={rows} rowKey={(i) => i.id} onRowClick={(i) => navigate(`/invoices/${i.id}`)} search={(i) => `${i.id} ${partnerName(db, i.partnerId)}`} searchPlaceholder="Search number or partner" emptyTitle="No invoices of this type" />
+        <DataTable caption="Invoices" columns={columns} rows={rows} rowKey={(i) => i.id} onRowClick={(i) => navigate(`/invoices/${i.id}`)} search={(i) => `${i.id} ${partnerName(db, i.partnerId)}`} searchPlaceholder="Search no. or partner" emptyTitle="No invoices of this type" />
       </Card>
     </>
   );
@@ -50,16 +52,17 @@ export function InvoiceDetailPage() {
     { header: "Description", cell: (l) => <span className="font-medium">{l.description}</span> },
     { header: "Quantity", align: "right", mono: true, cell: (l) => qty(l.qty) },
     { header: "Unit price", align: "right", mono: true, cell: (l) => money(l.price) },
-    { header: "VAT", align: "right", mono: true, cell: (l) => `%${l.vat}`, optional: true },
+    { header: "VAT", align: "right", mono: true, cell: (l) => `${l.vat}%`, optional: true },
     { header: "Net", align: "right", mono: true, cell: (l) => money(l.qty * l.price) },
   ];
   const orderPath = `/${invoice.kind === "sales" ? "sales" : "purchasing"}/${invoice.orderId}`;
   return (
     <>
       <PageHeader
-        back={<Link to="/invoices" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />Invoices</Link>}
+        back={<Link to="/invoices" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground print:hidden"><ArrowLeft className="size-3.5" />Invoices</Link>}
         title={<span className="flex items-center gap-2.5">{invoice.id}<StatusBadge status={invoiceStatus(db, invoice, today())} /></span>}
         description={partnerName(db, invoice.partnerId)}
+        actions={<Button variant="outline" onClick={() => window.print()}><Printer />Print / PDF</Button>}
       />
       <div className="space-y-4">
         <Card>
@@ -72,7 +75,7 @@ export function InvoiceDetailPage() {
               ["Net", <span className="num">{money(total.net)}</span>],
               ["VAT (demo)", <span className="num">{money(total.vat)}</span>],
               ["Total", <span className="num">{money(total.gross)}</span>],
-              ["Remaining", <span className="num">{money(invoiceOpen(db, invoice))}</span>],
+              ["Outstanding", <span className="num">{money(invoiceOpen(db, invoice))}</span>],
             ]}
           />
         </Card>
@@ -83,7 +86,7 @@ export function InvoiceDetailPage() {
         <Card>
           <CardHeader title="Payment allocations" description={`Paid ${money(invoicePaid(db, invoice))}`} />
           {allocations.length === 0 ? (
-            <EmptyState title="No payment allocated to this invoice" />
+            <EmptyState title="No payments allocated to this invoice" />
           ) : (
             <ul>
               {allocations.map((a, index) => (
@@ -102,8 +105,8 @@ export function InvoiceDetailPage() {
 
 function PaymentDialog({ existing, onClose }: { existing?: Payment; onClose: () => void }) {
   const db = useDb();
-  const [kind, setKind] = useState<Payment["kind"]>(existing?.kind ?? "Receipt");
-  const partnerKind = kind === "Receipt" ? "Customer" : "Supplier";
+  const [kind, setKind] = useState<Payment["kind"]>(existing?.kind ?? "Collection");
+  const partnerKind = kind === "Collection" ? "Customer" : "Supplier";
   const partners = db.partners.filter((p) => p.kind === partnerKind);
   const [partnerId, setPartnerId] = useState(existing?.partnerId ?? partners[0]?.id ?? "");
   const [amount, setAmount] = useState("");
@@ -115,7 +118,7 @@ function PaymentDialog({ existing, onClose }: { existing?: Payment; onClose: () 
     if (existing) return;
     setPartnerId(db.partners.find((p) => p.kind === partnerKind)?.id ?? "");
     setAllocations({});
-    // Tür değiştiğinde iş ortağı ve dağıtım seçimi sıfırlanır.
+    // Changing the type resets the partner and allocation selection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind]);
 
@@ -133,13 +136,13 @@ function PaymentDialog({ existing, onClose }: { existing?: Payment; onClose: () 
   }
 
   return (
-    <Modal open onClose={onClose} wide title={existing ? `Allocate payment · ${existing.id}` : "New payment or receipt"} description={existing ? `Unallocated ${money(available)}` : undefined}>
+    <Modal open onClose={onClose} wide title={existing ? `Allocate payment · ${existing.id}` : "New payment or collection"} description={existing ? `Unallocated ${money(available)}` : undefined}>
       <form onSubmit={handleSubmit} className="space-y-3">
         {!existing && (
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label htmlFor="kind" className="text-xs">Type</Label>
-              <Select id="kind" value={kind} onChange={(e) => setKind(e.target.value as Payment["kind"])}><option>Receipt</option><option>Payment</option></Select>
+              <Select id="kind" value={kind} onChange={(e) => setKind(e.target.value as Payment["kind"])}><option>Collection</option><option>Payment</option></Select>
             </div>
             <div className="space-y-1">
               <Label htmlFor="method" className="text-xs">Account</Label>
@@ -158,7 +161,7 @@ function PaymentDialog({ existing, onClose }: { existing?: Payment; onClose: () 
           </div>
         )}
         <fieldset>
-          <legend className="mb-1.5 text-xs font-medium">Allocation to open invoices</legend>
+          <legend className="mb-1.5 text-xs font-medium">Allocate to open invoices</legend>
           {invoices.length === 0 ? (
             <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">This partner has no open invoices.</p>
           ) : (
@@ -167,7 +170,7 @@ function PaymentDialog({ existing, onClose }: { existing?: Payment; onClose: () 
                 <div key={invoice.id} className="grid grid-cols-[1fr_120px] items-center gap-3">
                   <Label htmlFor={invoice.id} className="text-[13px] font-normal">
                     <span className="num">{invoice.id}</span>
-                    <span className="ml-2 text-xs text-muted-foreground">Remaining {money(invoiceOpen(db, invoice))}</span>
+                    <span className="ml-2 text-xs text-muted-foreground">Outstanding {money(invoiceOpen(db, invoice))}</span>
                   </Label>
                   <Input id={invoice.id} type="number" min="0" step="0.01" value={allocations[invoice.id] ?? ""} onChange={(e) => setAllocations({ ...allocations, [invoice.id]: e.target.value })} />
                 </div>
@@ -191,15 +194,15 @@ export function PaymentsPage() {
   const [dialog, setDialog] = useState<Payment | "new" | null>(null);
   const writable = can("finance.write");
   const columns: Column<Payment>[] = [
-    { header: "No.", cell: (p) => p.id, mono: true, sort: (p) => p.id },
-    { header: "Type", cell: (p) => <Badge tone={p.kind === "Receipt" ? "ok" : "neutral"}>{p.kind}</Badge> },
+    { header: "No", cell: (p) => p.id, mono: true, sort: (p) => p.id },
+    { header: "Type", cell: (p) => <Badge tone={p.kind === "Collection" ? "ok" : "neutral"}>{p.kind}</Badge> },
     { header: "Partner", cell: (p) => <span className="font-medium">{partnerName(db, p.partnerId)}</span>, sort: (p) => partnerName(db, p.partnerId) },
     { header: "Date", cell: (p) => date(p.date), mono: true, sort: (p) => p.date, optional: true },
     { header: "Account", cell: (p) => p.method, optional: true },
     { header: "Amount", align: "right", mono: true, cell: (p) => money(p.amount), sort: (p) => p.amount },
     { header: "Unallocated", align: "right", mono: true, cell: (p) => money(paymentUnallocated(p)) },
     {
-      header: "Operation",
+      header: "Actions",
       align: "right",
       cell: (p) => (writable && paymentUnallocated(p) > 0 ? <Button size="sm" variant="outline" onClick={() => setDialog(p)}>Allocate</Button> : null),
     },
@@ -208,11 +211,11 @@ export function PaymentsPage() {
     <>
       <PageHeader
         title="Payments"
-        description="Allocation is limited to the remaining payment and invoice amounts. No bank transfer is made."
+        description="Allocation is limited to the remaining amount of both the payment and the invoice. No bank transfers are made."
         actions={writable && <Button onClick={() => setDialog("new")}><Plus />New record</Button>}
       />
       <Card>
-        <DataTable caption="Payments" columns={columns} rows={db.payments} rowKey={(p) => p.id} search={(p) => `${p.id} ${partnerName(db, p.partnerId)}`} searchPlaceholder="Search number or partner" />
+        <DataTable caption="Payments" columns={columns} rows={db.payments} rowKey={(p) => p.id} search={(p) => `${p.id} ${partnerName(db, p.partnerId)}`} searchPlaceholder="Search no. or partner" />
       </Card>
       {dialog && <PaymentDialog key={dialog === "new" ? "new" : dialog.id} existing={dialog === "new" ? undefined : dialog} onClose={() => setDialog(null)} />}
     </>
@@ -231,7 +234,7 @@ function JournalDialog({ onClose }: { onClose: () => void }) {
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    submit(() => postManualJournal(description.trim(), lines.map((l) => ({ account: l.account, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0 }))), "Entry saved.");
+    submit(() => postManualJournal(description.trim(), lines.map((l) => ({ account: l.account, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0 }))), "Journal entry saved.");
   }
 
   return (
@@ -249,7 +252,7 @@ function JournalDialog({ onClose }: { onClose: () => void }) {
               </Select>
               <Input aria-label="Debit" placeholder="Debit" type="number" min="0" step="0.01" value={line.debit} onChange={(e) => patch(index, { debit: e.target.value })} />
               <Input aria-label="Credit" placeholder="Credit" type="number" min="0" step="0.01" value={line.credit} onChange={(e) => patch(index, { credit: e.target.value })} />
-              <Button variant="ghost" size="icon" className="size-8" aria-label="Delete line" disabled={lines.length <= 2} onClick={() => setLines(lines.filter((_, i) => i !== index))}><Trash2 /></Button>
+              <Button variant="ghost" size="icon" className="size-8" aria-label="Remove line" disabled={lines.length <= 2} onClick={() => setLines(lines.filter((_, i) => i !== index))}><Trash2 /></Button>
             </div>
           ))}
         </div>
@@ -294,7 +297,7 @@ export function AccountingPage() {
   const total = (j: Journal) => j.lines.reduce((s, l) => s + l.debit, 0);
 
   const journalColumns: Column<Journal>[] = [
-    { header: "No.", cell: (j) => j.id, mono: true, sort: (j) => j.id },
+    { header: "No", cell: (j) => j.id, mono: true, sort: (j) => j.id },
     { header: "Date", cell: (j) => date(j.date), mono: true, sort: (j) => j.date },
     { header: "Description", cell: (j) => <span className="font-medium">{j.description}</span> },
     { header: "Source", cell: (j) => j.source, mono: true, optional: true },
@@ -312,17 +315,17 @@ export function AccountingPage() {
 
   return (
     <>
-      <PageHeader title="Accounting" description="Journal entries linked to source documents, and summary reports." actions={writable && <Button onClick={() => setCreating(true)}><Plus />New entry</Button>} />
+      <PageHeader title="Accounting" description="Journal entries linked to source documents, plus summary reports." actions={writable && <Button onClick={() => setCreating(true)}><Plus />New entry</Button>} />
       <StatGrid>
         <Stat label="Revenue" value={money(revenue)} />
         <Stat label="Expense" value={money(expense)} />
         <Stat label="Period result" value={money(round2(revenue - expense))} />
-        <Stat label="Entries" value={db.journals.length} />
+        <Stat label="Journal entries" value={db.journals.length} />
       </StatGrid>
       <Tabs value={tab} onChange={setTab} tabs={[{ id: "journal", label: "Journal" }, { id: "trial", label: "Trial balance" }]} />
       <Card>
         {tab === "journal" ? (
-          <DataTable caption="Journal" columns={journalColumns} rows={[...db.journals].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))} rowKey={(j) => j.id} onRowClick={(j) => setSelectedId(j.id)} search={(j) => `${j.id} ${j.description} ${j.source}`} searchPlaceholder="Search number, description or source" />
+          <DataTable caption="Journal" columns={journalColumns} rows={[...db.journals].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))} rowKey={(j) => j.id} onRowClick={(j) => setSelectedId(j.id)} search={(j) => `${j.id} ${j.description} ${j.source}`} searchPlaceholder="Search no., description or source" />
         ) : (
           <DataTable caption="Trial balance" columns={trialColumns} rows={trial} rowKey={(r) => r.code} pageSize={20} />
         )}
@@ -331,7 +334,7 @@ export function AccountingPage() {
       {selected && (
         <Modal open wide onClose={() => setSelectedId(null)} title={`${selected.id} · ${selected.description}`} description={`${date(selected.date)} · Source: ${selected.source}`}>
           <table className="w-full text-[13px]">
-            <caption className="sr-only">Entry lines</caption>
+            <caption className="sr-only">Journal lines</caption>
             <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="py-1.5 font-medium">Account</th><th className="py-1.5 text-right font-medium">Debit</th><th className="py-1.5 text-right font-medium">Credit</th></tr></thead>
             <tbody>
               {selected.lines.map((line, index) => (
@@ -344,10 +347,10 @@ export function AccountingPage() {
             </tbody>
           </table>
           {selected.reversedBy && <p className="mt-3 text-xs text-muted-foreground">Reversed by: <span className="num">{selected.reversedBy}</span></p>}
-          {selected.reversalOf && <p className="mt-3 text-xs text-muted-foreground">Reverses entry: <span className="num">{selected.reversalOf}</span></p>}
+          {selected.reversalOf && <p className="mt-3 text-xs text-muted-foreground">Reversal of: <span className="num">{selected.reversalOf}</span></p>}
           {writable && selected.source === "Manual" && !selected.reversedBy && !selected.reversalOf && (
             <div className="mt-4 flex justify-end">
-              <Button variant="destructive" onClick={() => attempt(() => { reverseJournal(selected.id); setSelectedId(null); }, "Reversal created.")}>Create reversal</Button>
+              <Button variant="destructive" onClick={() => attempt(() => Promise.resolve(reverseJournal(selected.id)).then(() => setSelectedId(null)), "Reversal created.")}>Create reversal</Button>
             </div>
           )}
         </Modal>

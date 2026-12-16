@@ -6,7 +6,7 @@ Depo: [Karabiyik3/graduation-desing-project](https://github.com/Karabiyik3/gradu
 
 ## İlk kurulum
 
-1. VS Code'da **File > Open Workspace from File** ile `YusufErp.code-workspace` dosyasını aç.
+1. VS Code'da **File > Open Workspace from File** ile `Erp.code-workspace` dosyasını aç.
 2. Docker Desktop açık olmalı. Mac'te **Settings > Resources > Network > Port binding behavior** ayarı **Localhost by default** olmalıdır. Başlatma görevi dış ağa açık bağlantı görürse servisleri veri silmeden durdurur.
 3. **Terminal > Run Task… > Yerel: ilk kurulum** seç. Yerel Supabase, özel ayarlar, ERP migration'ı ve sentetik demo hesapları hazırlanır. Mevcut iş verisi resetlenmez.
 4. **Run and Debug > Yusuf ERP - Backend** seçip **F5**'e bas. Yerel servis, derleme ve başlangıç/güvenlik testlerinden sonra Swagger açılır.
@@ -33,7 +33,7 @@ Site yerel veritabanını kullanır. Her ekip üyesi kendi bilgisayarında başl
 Bu profil sitenin ve .NET API’nin herkesin bilgisayarında VS Code’dan çalışmasını sağlar. Supabase Auth ve PostgreSQL ekip projesinde ortaktır. Ortak site [127.0.0.1:3002](http://127.0.0.1:3002) adresinde açılır. Docker yalnızca yerel profil için gerekir.
 
 1. Proje sahibi, VS Code’da **Terminal → Run Task… → Ortak test: ilk kurulum** görevini bir kez çalıştırır. Projenin PostgreSQL parolasını ve [API Keys](https://supabase.com/dashboard/project/ntvpstjcdibnvocmetns/settings/api-keys) ekranındaki Secret key’i gizli alanlara girer. Görev ERP migration’ını, temel katalog kayıtlarını, sınırlı `erp_runtime` bağlantısını ve dokuz sentetik Auth hesabını hazırlar.
-2. Her ekip üyesi bu dalı çeker ve `YusufErp.code-workspace` dosyasını açar. Proje sahibinden `.local/shared-runtime.secret` dosyasını özel kanaldan alıp kendi `.local` klasörüne koyar. Bu dosya .NET API’nin ortak test veritabanına erişimini sağlar.
+2. Her ekip üyesi bu dalı çeker ve `Erp.code-workspace` dosyasını açar. Proje sahibinden `.local/shared-runtime.secret` dosyasını özel kanaldan alıp kendi `.local` klasörüne koyar. Bu dosya .NET API’nin ortak test veritabanına erişimini sağlar.
 3. **Ortak test: siteyi başlat** görevini seçer ve proje sahibinden aldığı ERP test e-postası/parolasıyla siteye girer. Proje sahibi hesapları kendi `.local/shared-demo-accounts.json` dosyasında bulur. Yerel test hesapları ayrı Supabase projesine aittir.
 4. Proje sahibi site çalışırken **Ortak test: hesapları doğrula** görevini seçebilir. Görev dokuz Auth hesabının ERP karşılığını ve Manager rolünün İK detaylarında erişim reddini doğrular.
 
@@ -52,7 +52,7 @@ Her yeni yazma işleminde yeni `requestId` UUID'si kullan. Ağ hatası nedeniyle
 
 `/health/live` API sürecini, `/health/ready` şemayı, sınırlı uygulama hesabını ve yerel Auth erişimini kontrol eder. Eksik bağımlılıkta readiness `503` döner. 18 Kasım’da 68 backend testi geçti. Yerel web istemcisinin API bağlantısı Manager ve Accountant hesaplarıyla doğrulandı.
 
-Normal ERP işlemleri hazırdır. Cem'in S09 öneri/onay sözleşmesini bekleyen iki AI yazması kapalıdır; ayrıntılar çalışma durumu belgesindedir.
+Normal ERP işlemleri hazırdır. AI asistanı, stok/nakit tahminleri, anomali uyarıları, belgeden satın alma önerisi ve işe alım AI özellikleri için Gemini anahtarı gerekir; kurulum ve demo senaryoları [S09 asistan belgesindedir](docs/S09-ASSISTANT.md). Site çalışırken **Terminal → Run Task… → Demo: ornek is hareketlerini yaz** görevi tahmin ve anomali ekranları için sentetik geçmiş oluşturur.
 
 ## VS Code görevleri
 

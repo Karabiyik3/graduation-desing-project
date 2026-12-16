@@ -16,8 +16,8 @@ import { date, money, qty, round4 } from "@/lib/format";
 
 function BomDialog({ onClose }: { onClose: () => void }) {
   const db = useDb();
-  const outputs = db.products.filter((p) => p.type === "Finished good" && p.active);
-  const materials = db.products.filter((p) => p.type === "Raw material" && p.active);
+  const outputs = db.products.filter((p) => p.type === "Finished Good" && p.active);
+  const materials = db.products.filter((p) => p.type === "Raw Material" && p.active);
   const [productId, setProductId] = useState(outputs[0]?.id ?? "");
   const [outputQty, setOutputQty] = useState("1");
   const [rows, setRows] = useState([{ productId: materials[0]?.id ?? "", qty: "1" }]);
@@ -30,7 +30,7 @@ function BomDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal open onClose={onClose} title="New recipe version" description="Earlier versions are kept; completed orders stay linked to their own version.">
+    <Modal open onClose={onClose} title="New recipe version" description="The old version is kept; completed orders stay linked to their own version.">
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="grid grid-cols-[1fr_96px] gap-3">
           <div className="space-y-1">
@@ -52,7 +52,7 @@ function BomDialog({ onClose }: { onClose: () => void }) {
                 {materials.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
               <Input aria-label="Quantity" type="number" min="0" step="any" required value={row.qty} onChange={(e) => patch(index, { qty: e.target.value })} />
-              <Button variant="ghost" size="icon" className="size-8" aria-label="Delete line" disabled={rows.length === 1} onClick={() => setRows(rows.filter((_, i) => i !== index))}><Trash2 /></Button>
+              <Button variant="ghost" size="icon" className="size-8" aria-label="Remove row" disabled={rows.length === 1} onClick={() => setRows(rows.filter((_, i) => i !== index))}><Trash2 /></Button>
             </div>
           ))}
           <Button variant="ghost" size="sm" onClick={() => setRows([...rows, { productId: materials[0]?.id ?? "", qty: "1" }])}><Plus />Add component</Button>
@@ -74,16 +74,16 @@ export function ProductionPage() {
   const completed = db.productionOrders.filter((o) => o.result);
 
   const orderColumns: Column<ProductionOrder>[] = [
-    { header: "No.", cell: (o) => o.id, mono: true, sort: (o) => o.id },
-    { header: "Finished good", cell: (o) => <span className="font-medium">{productName(db, o.productId)}</span> },
+    { header: "No", cell: (o) => o.id, mono: true, sort: (o) => o.id },
+    { header: "Finished Good", cell: (o) => <span className="font-medium">{productName(db, o.productId)}</span> },
     { header: "Quantity", align: "right", mono: true, cell: (o) => qty(o.qty) },
     { header: "Date", cell: (o) => date(o.date), mono: true, sort: (o) => o.date, optional: true },
-    { header: "Material", cell: (o) => (o.status === "Completed" ? "—" : requirements(db, o).some((r) => r.shortage > 0) ? <Badge tone="bad">Short</Badge> : <Badge tone="ok">Sufficient</Badge>) },
+    { header: "Materials", cell: (o) => (o.status === "Completed" ? "—" : requirements(db, o).some((r) => r.shortage > 0) ? <Badge tone="bad">Shortage</Badge> : <Badge tone="ok">Sufficient</Badge>) },
     { header: "Status", cell: (o) => <StatusBadge status={o.status} /> },
   ];
   const bomColumns: Column<Bom>[] = [
     { header: "Recipe", cell: (b) => b.id, mono: true },
-    { header: "Finished good", cell: (b) => <span className="font-medium">{productName(db, b.productId)}</span> },
+    { header: "Finished Good", cell: (b) => <span className="font-medium">{productName(db, b.productId)}</span> },
     { header: "Version", cell: (b) => `v${b.version}`, mono: true },
     { header: "Components", cell: (b) => b.components.map((c) => `${productName(db, c.productId)} × ${qty(c.qty)}`).join(", ") },
     { header: "Status", cell: (b) => <StatusBadge status={b.active ? "Active" : "Inactive"} /> },
@@ -95,7 +95,7 @@ export function ProductionPage() {
     { header: "Material", cell: (r) => <span className="font-medium">{productName(db, r.productId)}</span> },
     { header: "Planned", align: "right", mono: true, cell: (r) => qty(r.planned) },
     { header: "Actual", align: "right", mono: true, cell: (r) => qty(r.actual) },
-    { header: "Difference", align: "right", mono: true, cell: (r) => qty(round4(r.actual - r.planned)) },
+    { header: "Variance", align: "right", mono: true, cell: (r) => qty(round4(r.actual - r.planned)) },
     { header: "Variance cost", align: "right", mono: true, cell: (r) => money((r.actual - r.planned) * r.unitCost) },
   ];
 
@@ -103,7 +103,7 @@ export function ProductionPage() {
     <>
       <PageHeader
         title="Production"
-        description="Planning does not consume stock; materials are issued on completion."
+        description="Planning does not consume stock; materials are deducted on completion."
         actions={
           writable && (
             <>
@@ -113,7 +113,7 @@ export function ProductionPage() {
           )
         }
       />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: "orders", label: "Orders" }, { id: "boms", label: "Recipes" }, { id: "report", label: "Consumption and scrap" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: "orders", label: "Orders" }, { id: "boms", label: "Recipes" }, { id: "report", label: "Consumption & scrap" }]} />
       <Card>
         {tab === "orders" && <DataTable caption="Production orders" columns={orderColumns} rows={db.productionOrders} rowKey={(o) => o.id} onRowClick={(o) => navigate(`/production/${o.id}`)} />}
         {tab === "boms" && <DataTable caption="Recipes" columns={bomColumns} rows={db.boms} rowKey={(b) => b.id} />}
@@ -129,10 +129,10 @@ export function ProductionPage() {
           { name: "warehouseId", label: "Production warehouse", type: "select", options: db.warehouses.filter((w) => w.active).map((w) => ({ value: w.id, label: w.name })) },
           { name: "qty", label: "Quantity", type: "number", min: 0, required: true },
         ]}
-        initial={{ warehouseId: "DEP-URT" }}
+        initial={{ warehouseId: db.warehouses.some((w) => w.id === "DEP-URT") ? "DEP-URT" : (db.warehouses.find((w) => w.active)?.id ?? "") }}
         submitLabel="Create order"
         success="Production order created."
-        onSubmit={(v) => navigate(`/production/${createProductionOrder(v.bomId, Number(v.qty), v.warehouseId)}`)}
+        onSubmit={(v) => Promise.resolve(createProductionOrder(v.bomId, Number(v.qty), v.warehouseId)).then((id) => navigate(`/production/${id}`))}
       />
     </>
   );
@@ -155,11 +155,11 @@ function CompleteDialog({ order, onClose }: { order: ProductionOrder; onClose: (
   }
 
   return (
-    <Modal open onClose={onClose} title={`Complete production · ${order.id}`} description={`Accepted plus scrap must equal ${qty(order.qty)}.`}>
+    <Modal open onClose={onClose} title={`Complete production · ${order.id}`} description={`Good output plus scrap must equal ${qty(order.qty)}.`}>
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
-            <Label htmlFor="good" className="text-xs">Accepted output</Label>
+            <Label htmlFor="good" className="text-xs">Good output</Label>
             <Input id="good" type="number" min="0" step="any" required value={good} onChange={(e) => setGood(e.target.value)} />
           </div>
           <div className="space-y-1">
@@ -173,7 +173,7 @@ function CompleteDialog({ order, onClose }: { order: ProductionOrder; onClose: (
             <div key={row.productId} className="grid grid-cols-[1fr_96px] items-center gap-3">
               <Label htmlFor={row.productId} className="block text-[13px] font-normal">
                 {productName(db, row.productId)}
-                <span className="block text-xs text-muted-foreground">Plan {qty(row.required)} · In warehouse {qty(row.available)}</span>
+                <span className="block text-xs text-muted-foreground">Planned {qty(row.required)} · In stock {qty(row.available)}</span>
               </Label>
               <Input id={row.productId} type="number" min="0" step="any" required value={actuals[row.productId] ?? ""} onChange={(e) => setActuals({ ...actuals, [row.productId]: e.target.value })} />
             </div>
@@ -201,7 +201,7 @@ export function ProductionDetailPage() {
   const columns: Column<Row>[] = [
     { header: "Material", cell: (r) => <span className="font-medium">{productName(db, r.productId)}</span> },
     { header: "Required", align: "right", mono: true, cell: (r) => qty(r.required) },
-    { header: "In warehouse", align: "right", mono: true, cell: (r) => qty(r.available) },
+    { header: "In stock", align: "right", mono: true, cell: (r) => qty(r.available) },
     { header: "Shortage", align: "right", mono: true, cell: (r) => (r.shortage ? <span className="text-bad">{qty(r.shortage)}</span> : "—") },
     { header: "Planned cost", align: "right", mono: true, cell: (r) => money(r.plannedCost) },
   ];
@@ -216,7 +216,7 @@ export function ProductionDetailPage() {
   return (
     <>
       <PageHeader
-        back={<Link to="/production" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />Production</Link>}
+        back={<Link to="/production" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground print:hidden"><ArrowLeft className="size-3.5" />Production</Link>}
         title={<span className="flex items-center gap-2.5">{order.id}<StatusBadge status={order.status} /></span>}
         description={productName(db, order.productId)}
         actions={order.status === "Planned" && can("production.write") && <Button disabled={shortage} title={shortage ? "Materials are short" : undefined} onClick={() => setCompleting(true)}>Complete production</Button>}
@@ -231,10 +231,10 @@ export function ProductionDetailPage() {
               ["Date", date(order.date)],
               ...(result
                 ? ([
-                    ["Accepted / scrap", <span className="num">{qty(result.good)} / {qty(result.rejected)}</span>],
+                    ["Good / scrap", <span className="num">{qty(result.good)} / {qty(result.rejected)}</span>],
                     ["Material cost", <span className="num">{money(result.materialCost)}</span>],
                     ["Batch unit cost", <span className="num">{money(result.unitCost)}</span>],
-                    ["Completion", date(result.date)],
+                    ["Completed on", date(result.date)],
                   ] as [string, React.ReactNode][])
                 : []),
             ]}
@@ -247,7 +247,7 @@ export function ProductionDetailPage() {
           </Card>
         ) : (
           <Card>
-            <CardHeader title="Material requirements" description={shortage ? "Production cannot be completed until shortages are resolved." : "All materials are available in the warehouse."} />
+            <CardHeader title="Material requirements" description={shortage ? "Production cannot be completed until shortages are resolved." : "All materials are in stock."} />
             <DataTable caption="Material requirements" columns={columns} rows={rows} rowKey={(r) => r.productId} />
           </Card>
         )}

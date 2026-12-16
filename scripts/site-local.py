@@ -15,7 +15,7 @@ from urllib.request import urlopen
 import shared_test
 
 ROOT = Path(__file__).resolve().parents[1]
-API = ROOT / 'backend/src/YusufErp.Api'
+API = ROOT / 'backend/src/Erp.Api'
 FRONT = ROOT / 'frontend'
 
 
@@ -68,7 +68,7 @@ def main():
         if shared or not ready(api_url):
             dotnet = shared_test.dotnet()
             subprocess.run([dotnet, 'build', '--nologo'], cwd=API, check=True)
-            backend = subprocess.Popen([dotnet, 'bin/Debug/net10.0/YusufErp.Api.dll', '--urls', api_url],
+            backend = subprocess.Popen([dotnet, 'bin/Debug/net10.0/Erp.Api.dll', '--urls', api_url],
                                        cwd=API, env=backend_env)
             processes.append(backend)
             deadline = time.monotonic() + (75 if shared else 30)

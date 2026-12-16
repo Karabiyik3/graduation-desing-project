@@ -25,7 +25,7 @@ export function NotFoundPage() {
 export function ForbiddenPage() {
   return (
     <Message
-      title="You do not have access to this screen"
+      title="You don't have access to this screen"
       text="Contact your system administrator if you need access."
       icon={<Lock className="mb-3 size-5 text-muted-foreground" aria-hidden />}
     />

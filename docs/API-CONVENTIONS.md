@@ -2,7 +2,7 @@
 
 ## Modül ve bağımlılık sınırı
 
-Tek host `YusufErp.Api` HTTP/DI bileşimini yapar. `YusufErp.Contracts` yalnızca ortak DTO'lar içerir; ASP.NET Core, EF Core veya modül uygulamalarına bağımlı değildir. İş servisleri kendi modülünde geliştirilir. Modüller başka modülün somut controller/DbContext sınıfını kullanmaz; kararlaştırılmış ortak arayüzleri kullanır. Transaction sahibi uygulama koordinatörüdür; alt servisler bağımsız commit yapmaz. B00'da transaction veya iş servisi henüz yoktur.
+Tek host `Erp.Api` HTTP/DI bileşimini yapar. `Erp.Contracts` yalnızca ortak DTO'lar içerir; ASP.NET Core, EF Core veya modül uygulamalarına bağımlı değildir. İş servisleri kendi modülünde geliştirilir. Modüller başka modülün somut controller/DbContext sınıfını kullanmaz; kararlaştırılmış ortak arayüzleri kullanır. Transaction sahibi uygulama koordinatörüdür; alt servisler bağımsız commit yapmaz. B00'da transaction veya iş servisi henüz yoktur.
 
 Kapsam: S02 IdentityAccess, S03 Commerce, S04 Inventory, S05 Finance, S06 Production, S07 HumanResources, S08 Sustainability, S10 Platform. S01 ve S09 için uygulama veya geçici servis üretilmez.
 

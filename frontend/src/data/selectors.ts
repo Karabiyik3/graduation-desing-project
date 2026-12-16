@@ -98,13 +98,13 @@ export function workdays(start: string, end: string) {
   return count;
 }
 
-/** Demo parametreleri: gerçek vergi veya SGK hesabı değildir. */
+/** Demo parameters: not a real tax or social-security calculation. */
 export const PAYROLL_DEMO = { overtimeMultiplier: 1.5, monthlyHours: 225, deductionRate: 0.15 };
 
 export function payrollDraft(db: Db, employee: Employee, period: string) {
   const entries = db.timeEntries.filter((t) => t.employeeId === employee.id && t.date.startsWith(period));
   if (entries.length === 0) {
-    return { ok: false as const, reason: "No work entries for this period" };
+    return { ok: false as const, reason: "No time entries for this period" };
   }
   const hours = entries.reduce((s, t) => s + t.hours, 0);
   const overtime = entries.reduce((s, t) => s + t.overtime, 0);
@@ -135,16 +135,16 @@ export function energyIndicators(db: Db): Indicator[] {
     const label = `${order.id} · ${productName(db, order.productId)}`;
     const rows = allocationsFor("Production", order.id);
     if (!order.result || order.result.good <= 0) return { target: order.id, label, ok: false, reason: "No valid production output" };
-    if (rows.length === 0) return { target: order.id, label, ok: false, reason: "Energy has not been allocated" };
+    if (rows.length === 0) return { target: order.id, label, ok: false, reason: "No energy allocated" };
     const total = rows.reduce((s, a) => s + a.qty, 0);
     return {
       target: order.id,
       label,
       ok: true,
       value: round4(total / order.result.good),
-      unit: "kWh/pc",
+      unit: "kWh/unit",
       estimated: isEstimated(rows.map((r) => r.observationId)),
-      formula: `${total} kWh ÷ ${order.result.good} pcs`,
+      formula: `${total} kWh ÷ ${order.result.good} units`,
     };
   });
 
@@ -152,19 +152,19 @@ export function energyIndicators(db: Db): Indicator[] {
     .filter((o) => o.kind === "sales")
     .flatMap((o) => o.fulfilments)
     .map((shipment) => {
-      const label = `${shipment.id} · Shipment`;
+      const label = `${shipment.id} · shipment`;
       const rows = allocationsFor("Shipment", shipment.id);
       const units = shipment.lines.reduce((s, l) => s + l.qty, 0);
-      if (rows.length === 0) return { target: shipment.id, label, ok: false as const, reason: "Fuel has not been allocated" };
+      if (rows.length === 0) return { target: shipment.id, label, ok: false as const, reason: "No fuel allocated" };
       const total = rows.reduce((s, a) => s + a.qty, 0);
       return {
         target: shipment.id,
         label,
         ok: true as const,
         value: round4(total / units),
-        unit: "L/pc",
+        unit: "L/unit",
         estimated: isEstimated(rows.map((r) => r.observationId)),
-        formula: `${total} L ÷ ${units} pcs`,
+        formula: `${total} L ÷ ${units} units`,
       };
     });
 

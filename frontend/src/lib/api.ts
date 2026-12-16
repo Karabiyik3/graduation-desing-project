@@ -30,13 +30,25 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
   if (!response.ok) {
     const isJson = (response.headers.get("Content-Type") ?? "").includes("json");
+    if (response.status === 413) throw new ApiError({ title: "Request too large", status: 413, detail: "The upload is too large. Files can be at most 2 MB." });
     throw new ApiError(
       isJson
         ? ((await response.json()) as ProblemDetails)
-        : { title: "The request failed", status: response.status, detail: response.statusText },
+        : { title: "Request failed", status: response.status, detail: response.statusText },
     );
   }
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+}
+
+/** Authenticated binary download (e.g. an uploaded CV). */
+export async function apiBlob(path: string): Promise<Blob> {
+  const supabase = await getSupabase();
+  const { data } = await supabase.auth.getSession();
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    headers: data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {},
+  });
+  if (!response.ok) throw new ApiError({ title: "Download failed", status: response.status, detail: response.statusText });
+  return response.blob();
 }
 
 export const api = {

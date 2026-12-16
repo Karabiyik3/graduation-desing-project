@@ -131,31 +131,49 @@
   }
 }
 
+/* Figures stay in the text face with aligned digits: easier to read than a monospace and wide enough for currency. */
 @utility num {
-  font-family: var(--font-mono);
-  font-size: 0.93em;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  font-feature-settings: "tnum" 1;
 }
 
 @keyframes login-fade {
-  0%,
-  100% {
+  from {
     opacity: 0;
+    transform: translateY(6px);
   }
-  18%,
-  78% {
+  to {
     opacity: 1;
+    transform: none;
   }
 }
 
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@utility animate-page-in {
+  animation: page-in 0.18s ease-out both;
+}
+
 @utility animate-login-fade {
-  animation: login-fade 9s ease-in-out infinite;
+  animation: login-fade 0.6s ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;
     transition: none !important;
+  }
+  /* Loading indicators carry information ("still working"), so they keep turning, just slower. */
+  .animate-spin {
+    animation: spin 1.6s linear infinite !important;
   }
 }
