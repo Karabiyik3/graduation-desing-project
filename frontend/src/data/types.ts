@@ -33,6 +33,11 @@ export interface Product {
   reorderLevel: number;
   salePrice: number;
   active: boolean;
+  /** Shelf or bin inside the warehouse. */
+  binLocation?: string;
+  /** Unit the supplier sells in and how many stock units it holds. */
+  purchaseUnit?: string;
+  purchaseFactor?: number;
 }
 
 export interface Warehouse {
@@ -69,6 +74,10 @@ export interface Partner {
   taxNo: string;
   city: string;
   termDays: number;
+  /** Credit limit for customers in TRY; 0 or missing means no limit. */
+  creditLimit?: number;
+  /** Default sales discount for customers, 0 to 0.5. */
+  discountRate?: number;
   active: boolean;
 }
 
@@ -80,7 +89,8 @@ export type OrderStatus =
   | "Approved"
   | "Rejected"
   | "Partial"
-  | "Completed";
+  | "Completed"
+  | "Cancelled";
 
 export interface OrderLine {
   productId: string;
@@ -95,7 +105,7 @@ export interface Fulfilment {
   id: string;
   date: string;
   by: string;
-  lines: { productId: string; qty: number; unitCost: number }[];
+  lines: { productId: string; qty: number; unitCost: number; lot?: string }[];
 }
 
 export interface Order {
@@ -112,9 +122,16 @@ export interface Order {
   decisions: { at: string; by: string; decision: "Approved" | "Rejected"; note: string }[];
   fulfilments: Fulfilment[];
   returns: { id: string; date: string; reason: string; lines: { productId: string; qty: number }[] }[];
+  /** Last day a quote can be converted. */
+  validUntil?: string;
+  cancelReason?: string;
+  /** Quoted currency; line prices are stored in TRY at this rate. */
+  currency?: string;
+  exchangeRate?: number;
 }
 
 export interface InvoiceLine {
+  productId?: string;
   description: string;
   qty: number;
   price: number;
@@ -130,6 +147,18 @@ export interface Invoice {
   dueDate: string;
   lines: InvoiceLine[];
   journalId: string;
+}
+
+/** Credit note against a sales invoice; it lowers the open balance and can bring goods back to stock. */
+export interface CreditNote {
+  id: string;
+  invoiceId: string;
+  partnerId: string;
+  date: string;
+  reason: string;
+  lines: { productId: string; qty: number; price: number; vat: number }[];
+  total: number;
+  warehouseId?: string;
 }
 
 export interface Payment {
@@ -152,6 +181,7 @@ export interface JournalLine {
   account: string;
   debit: number;
   credit: number;
+  costCenter?: string;
 }
 
 export interface Journal {
@@ -181,12 +211,16 @@ export interface ProductionOrder {
   warehouseId: string;
   date: string;
   status: "Planned" | "Completed";
+  workCenterId?: string;
+  plannedStart?: string;
+  plannedHours?: number;
   result?: {
     date: string;
     good: number;
     rejected: number;
     materialCost: number;
     unitCost: number;
+    rejectReason?: string;
     consumption: { productId: string; planned: number; actual: number; unitCost: number }[];
   };
 }
@@ -278,6 +312,7 @@ export interface Db {
   partners: Partner[];
   orders: Order[];
   invoices: Invoice[];
+  creditNotes: CreditNote[];
   payments: Payment[];
   accounts: Account[];
   journals: Journal[];
@@ -290,4 +325,64 @@ export interface Db {
   allocations: EnergyAllocation[];
   transportLegs: TransportLeg[];
   audit: AuditEvent[];
+  workCenters: WorkCenter[];
+  inspections: QualityInspection[];
+  purchaseRequests: PurchaseRequest[];
+  budgets: BudgetLine[];
+  attachments: Attachment[];
+}
+
+export interface WorkCenter {
+  id: string;
+  name: string;
+  hoursPerDay: number;
+  active: boolean;
+}
+
+/** Quality result for a completed production order; posted once. */
+export interface QualityInspection {
+  id: string;
+  productionOrderId: string;
+  result: "Passed" | "Failed";
+  note: string;
+  date: string;
+  by: string;
+}
+
+export interface PurchaseRequest {
+  id: string;
+  productId: string;
+  qty: number;
+  reason: string;
+  status: "Open" | "Ordered" | "Rejected";
+  orderId?: string;
+  decisionNote?: string;
+  date: string;
+  requestedBy: string;
+  version: number;
+}
+
+/** Monthly budget of one account (period as yyyy-MM). */
+export interface BudgetLine {
+  account: string;
+  period: string;
+  amount: number;
+}
+
+export interface Attachment {
+  id: string;
+  targetType: "Invoice" | "Order" | "Employee";
+  targetId: string;
+  fileName: string;
+  size: number;
+  date: string;
+  /** Demo mode keeps the file in memory. */
+  dataUrl?: string;
+}
+
+/** Optional scheduling for a production order. */
+export interface ProductionPlan {
+  workCenterId?: string;
+  plannedStart?: string;
+  plannedHours?: number;
 }

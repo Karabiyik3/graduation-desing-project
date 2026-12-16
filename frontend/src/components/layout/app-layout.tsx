@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { setLang, t, useLang } from "@/lib/i18n";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { Bell, Bot, ChevronRight, ChevronsUpDown, DatabaseZap, FlaskConical, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-react";
@@ -37,7 +38,7 @@ function SidebarContent({ collapsed, onNavigate }: { collapsed: boolean; onNavig
         return (
           <div key={group.label} className="mb-4">
             {!collapsed && (
-              <p className="mb-1 px-2.5 text-[11px] font-medium text-side-ink-2">{group.label}</p>
+              <p className="mb-1 px-2.5 text-[11px] font-medium text-side-ink-2">{t(group.label)}</p>
             )}
             {items.map((item) => (
               <NavLink
@@ -45,8 +46,8 @@ function SidebarContent({ collapsed, onNavigate }: { collapsed: boolean; onNavig
                 to={item.to}
                 end={item.to === "/"}
                 onClick={onNavigate}
-                title={collapsed ? item.label : undefined}
-                aria-label={item.label}
+                title={collapsed ? t(item.label) : undefined}
+                aria-label={t(item.label)}
                 className={({ isActive }) =>
                   cn(
                     "mb-0.5 flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] hover:bg-side-hover hover:text-white",
@@ -56,7 +57,7 @@ function SidebarContent({ collapsed, onNavigate }: { collapsed: boolean; onNavig
                 }
               >
                 <item.icon className="size-4 shrink-0" aria-hidden />
-                {!collapsed && <span className="truncate">{item.label}</span>}
+                {!collapsed && <span className="truncate">{t(item.label)}</span>}
               </NavLink>
             ))}
           </div>
@@ -177,6 +178,7 @@ export function AppLayout() {
     setAssistantOpen(false);
     toggleRef.current?.focus();
   }
+  const lang = useLang();
 
   useEffect(() => {
     document.getElementById("main")?.scrollTo(0, 0);
@@ -268,6 +270,9 @@ export function AppLayout() {
               </Button>
             )}
             <Notifications />
+            <Button variant="ghost" size="sm" aria-label={lang === "tr" ? "Switch to English" : "Türkçeye geç"} onClick={() => setLang(lang === "tr" ? "en" : "tr")}>
+              {lang === "tr" ? "EN" : "TR"}
+            </Button>
             <Button variant="ghost" size="icon" aria-label={theme === "dark" ? "Light theme" : "Dark theme"} onClick={toggle}>
               {theme === "dark" ? <Sun /> : <Moon />}
             </Button>
@@ -276,8 +281,10 @@ export function AppLayout() {
         </header>
         <div className="flex min-h-0 flex-1 print:block">
           <main id="main" className={cn("min-w-0 flex-1 overflow-y-auto print:block print:overflow-visible", showingAssistant && "hidden md:block")}>
-            <div key={location.pathname} className="animate-page-in mx-auto max-w-[1280px] px-4 py-5 sm:px-6">
-              <Outlet />
+            <div key={`${lang}:${location.pathname}`} className="animate-page-in mx-auto max-w-[1280px] px-4 py-5 sm:px-6">
+              <Suspense fallback={<p role="status" className="py-10 text-center text-[13px] text-muted-foreground">Loading…</p>}>
+                <Outlet />
+              </Suspense>
             </div>
           </main>
           {page && (

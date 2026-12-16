@@ -36,10 +36,13 @@ public sealed class DomainRulesTests
     [Theory]
     [InlineData("2026-11-16", "2026-11-20", 5)]
     [InlineData("2026-11-20", "2026-11-23", 2)]
+    [InlineData("2026-10-26", "2026-10-30", 4)]
+    [InlineData("2026-05-25", "2026-05-29", 2)]
     public void Leave_demo_counts_weekdays(string start, string end, int days) => Assert.Equal(days, Rules.WorkingDays(DateOnly.Parse(start), DateOnly.Parse(end)));
 
     [Theory]
     [InlineData("2026-11-21", "2026-11-22")]
+    [InlineData("2026-10-29", "2026-10-29")]
     [InlineData("2026-12-31", "2027-01-01")]
     [InlineData("2026-11-20", "2026-11-16")]
     public void Leave_rejects_empty_reversed_or_cross_year_intervals(string start, string end) => Assert.Throws<DomainException>(() => Rules.WorkingDays(DateOnly.Parse(start), DateOnly.Parse(end)));
@@ -56,11 +59,11 @@ public sealed class DomainRulesTests
     }
 
     [Fact]
-    public void Model_has_only_the_51_erp_tables_with_private_schema_and_restricting_foreign_keys()
+    public void Model_has_only_the_58_erp_tables_with_private_schema_and_restricting_foreign_keys()
     {
         using var db = new ErpDbContext(new DbContextOptionsBuilder<ErpDbContext>().UseNpgsql().Options);
         var entities = db.Model.GetEntityTypes().ToArray();
-        Assert.Equal(51, entities.Length); // +document_attachments (B15), +application_ai_scores (B20c)
+        Assert.Equal(58, entities.Length); // +document_attachments (B15), +application_ai_scores (B20c), +7 operations tables (credit notes, work centers, inspections, purchase requests, budgets, attachments)
         Assert.All(entities, entity => Assert.Equal("erp", entity.GetSchema()));
         Assert.DoesNotContain(entities, entity => entity.GetTableName()!.Contains("knowledge", StringComparison.Ordinal));
         Assert.All(entities.SelectMany(x => x.GetForeignKeys()), key => Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior));

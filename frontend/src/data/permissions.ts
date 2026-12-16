@@ -76,4 +76,34 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   employee: [],
 };
 
+/** What each permission allows, in the order the permission screen lists them. */
+export const PERMISSION_LABELS: Record<Permission, string> = {
+  "users.manage": "Manage users and roles",
+  "audit.read": "Read the audit log",
+  "catalog.read": "View products and warehouses",
+  "catalog.write": "Edit products and warehouses",
+  "partners.read": "View customers and suppliers",
+  "partners.write": "Edit customers and suppliers",
+  "sales.read": "View sales orders",
+  "sales.write": "Create quotes and sales orders",
+  "sales.deliver": "Deliver sales orders",
+  "purchase.read": "View purchase orders",
+  "purchase.write": "Create purchase drafts",
+  "purchase.decide": "Approve or reject purchases",
+  "purchase.receive": "Receive goods",
+  "stock.read": "View stock levels",
+  "stock.move": "Enter stock movements and counts",
+  "finance.read": "View invoices, payments and reports",
+  "finance.write": "Issue invoices, record payments, post entries",
+  "production.read": "View recipes and production orders",
+  "production.write": "Plan and complete production",
+  "hr.read": "View staff and leave",
+  "hr.write": "Edit staff and time entries",
+  "hr.salary": "See salaries and payroll drafts",
+  "leave.decide": "Approve or reject leave",
+  "recruit.manage": "Manage postings and candidates",
+  "energy.read": "View energy records",
+  "energy.write": "Enter and allocate energy records",
+};
+
 export const can = (role: Role, permission: Permission) => ROLE_PERMISSIONS[role].includes(permission);

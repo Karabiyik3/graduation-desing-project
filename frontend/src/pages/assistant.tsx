@@ -608,7 +608,7 @@ export function AssistantPage() {
   if (LIVE) return <LiveAssistant />;
   return (
     <>
-      <PageHeader title="AI Assistant" description="Reserved for answers grounded in documents and the ERP data you are authorised to see." actions={<Badge tone="warn">Chat not connected</Badge>} />
+      <PageHeader title="AI assistant" description="Will answer questions from documents and the ERP data you are authorised to see." actions={<Badge tone="warn">Chat not connected</Badge>} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-4">
           <Card className="flex min-h-[260px] flex-col">

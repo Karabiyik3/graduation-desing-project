@@ -314,7 +314,7 @@ public sealed class OutboxWorker(IServiceScopeFactory scopes, IOptions<Integrati
         if (await db.Set<OutboxMessage>().AnyAsync(x => x.Topic == "WeeklyDigest" && x.CreatedAt >= since, ct)) return;
         var today = DateOnly.FromDateTime(now.Date);
         var pending = await db.Set<OrderRecord>().CountAsync(x => x.Status == "PendingApproval", ct);
-        var overdue = await db.Set<Invoice>().CountAsync(x => x.DueDate < today && x.Total > db.Set<Allocation>().Where(a => a.InvoiceId == x.Id).Sum(a => a.Amount), ct);
+        var overdue = await db.Set<Invoice>().CountAsync(x => x.DueDate < today && x.Total > db.Set<Allocation>().Where(a => a.InvoiceId == x.Id).Sum(a => a.Amount) + db.Set<CreditNote>().Where(c => c.InvoiceId == x.Id).Sum(c => c.Total), ct);
         var low = await (from balance in db.Set<StockBalance>() group balance by balance.ProductId into g join product in db.Set<Product>() on g.Key equals product.Id
                          where product.Active && g.Sum(x => x.Quantity) <= product.ReorderLevel select g.Key).CountAsync(ct);
         services.GetRequiredService<Notifier>().ToCapability(Capabilities.Approve, "WeeklyDigest", $"Weekly ERP summary · {today:dd MMM yyyy}",

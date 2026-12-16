@@ -12,6 +12,7 @@ import {
   paymentUnallocated,
   workdays,
 } from "@/data/selectors";
+import { openOrderExposure, partnerBalance } from "@/data/reports";
 import type {
   Actor,
   Bom,
@@ -25,6 +26,9 @@ import type {
   Product,
   Role,
   Warehouse,
+  ProductionPlan,
+  WorkCenter,
+  Attachment,
 } from "@/data/types";
 
 /**
@@ -251,9 +255,15 @@ export function createOrder(input: {
   warehouseId: string;
   note: string;
   quote?: boolean;
+  validUntil?: string;
+  currency?: string;
+  exchangeRate?: number;
   lines: { productId: string; qty: number; price: number; vat: number }[];
 }) {
   if (LIVE) return live.createOrder(input);
+  if (input.currency && input.currency !== "TRY" && !(input.exchangeRate && input.exchangeRate > 0)) throw new DomainError("Give a positive exchange rate for a foreign currency.");
+  if (input.validUntil && !input.quote) throw new DomainError("Only a sales quote has a validity date.");
+  if (input.validUntil && input.validUntil < today()) throw new DomainError("A quote must be valid until today or later.");
   if (input.quote && input.kind !== "sales") throw new DomainError("Only sales orders can start as a quote.");
   return command(input.kind === "sales" ? "sales.write" : "purchase.write", input.kind === "sales" ? "Create sales order" : "Create purchase draft", (d) => {
     if (input.lines.length === 0) throw new DomainError("Add at least one line.");
@@ -267,8 +277,9 @@ export function createOrder(input: {
         throw new DomainError("An inactive product cannot be added to an order.");
       }
     }
+    if (input.kind === "sales" && !input.quote) ensureCredit(d, input.partnerId, linesTotal(input.lines).gross);
     const id = next(d, input.kind === "sales" ? "SAT" : "SAS");
-    const { quote, ...fields } = input;
+    const { quote, validUntil, currency, exchangeRate, ...fields } = input;
     d.orders.unshift({
       ...fields,
       id,
@@ -280,9 +291,39 @@ export function createOrder(input: {
       decisions: [],
       fulfilments: [],
       returns: [],
+      validUntil: quote ? validUntil : undefined,
+      currency: currency ?? "TRY",
+      exchangeRate: currency && currency !== "TRY" ? exchangeRate : 1,
     });
     return id;
   });
+}
+
+/** Open receivable plus uninvoiced accepted orders plus the new amount must stay within the customer's limit. */
+function ensureCredit(d: Db, partnerId: string, additional: number, excludeOrder?: string) {
+  const partner = d.partners.find((p) => p.id === partnerId);
+  if (!partner?.creditLimit) return;
+  const exposure = round2(partnerBalance(d, partnerId) + openOrderExposure({ ...d, orders: d.orders.filter((o) => o.id !== excludeOrder) }, partnerId) + additional);
+  if (exposure > partner.creditLimit) {
+    throw new DomainError(`The customer's credit limit of ${partner.creditLimit.toFixed(2)} TRY would be exceeded (exposure ${exposure.toFixed(2)} TRY).`);
+  }
+}
+
+export function cancelOrder(id: string, expectedVersion: number, reason: string) {
+  if (LIVE) return live.cancelOrder(id, expectedVersion, reason);
+  const order0 = db.orders.find((o) => o.id === id);
+  return command(order0?.kind === "purchase" ? "purchase.write" : "sales.write", "Cancel order", (d) => {
+    const order = getOrder(d, id);
+    assertVersion(order, expectedVersion);
+    if (!reason.trim()) throw new DomainError("A reason for cancellation is required.");
+    if (!["Quote", "Draft", "Approved", "Pending Approval"].includes(order.status) || order.fulfilments.length > 0) {
+      throw new DomainError("Only an open order without deliveries or receipts can be cancelled.");
+    }
+    order.status = "Cancelled";
+    order.cancelReason = reason.trim();
+    order.version += 1;
+    return id;
+  }, id);
 }
 
 export function confirmQuote(id: string, expectedVersion: number) {
@@ -291,6 +332,8 @@ export function confirmQuote(id: string, expectedVersion: number) {
     const order = getOrder(d, id);
     assertVersion(order, expectedVersion);
     if (order.kind !== "sales" || order.status !== "Quote") throw new DomainError("Only a sales quote can be converted.");
+    if (order.validUntil && order.validUntil < today()) throw new DomainError("The quote has expired; create a new quote.");
+    ensureCredit(d, order.partnerId, linesTotal(order.lines).gross, order.id);
     order.status = "Approved";
     order.version += 1;
     return id;
@@ -368,8 +411,8 @@ export function decidePurchase(id: string, decision: "Approved" | "Rejected", no
   }, id);
 }
 
-export function fulfilOrder(id: string, quantities: Record<string, number>) {
-  if (LIVE) return live.fulfilOrder(getOrder(db, id), quantities);
+export function fulfilOrder(id: string, quantities: Record<string, number>, lots: Record<string, string> = {}) {
+  if (LIVE) return live.fulfilOrder(getOrder(db, id), quantities, lots);
   return command(null, "Delivery or goods receipt", (d) => {
     const order = getOrder(d, id);
     if (!can(actor.role, order.kind === "sales" ? "sales.deliver" : "purchase.receive")) {
@@ -399,13 +442,122 @@ export function fulfilOrder(id: string, quantities: Record<string, number>) {
         journal.push({ account, debit: amount * unitCost, credit: 0 }, { account: "329", debit: 0, credit: amount * unitCost });
       }
       line.fulfilled = round4(line.fulfilled + amount);
-      lines.push({ productId: line.productId, qty: amount, unitCost });
+      lines.push({ productId: line.productId, qty: amount, unitCost, lot: lots[line.productId]?.trim() || undefined });
     }
     postJournal(d, `${order.kind === "sales" ? "Delivery" : "Goods receipt"} · ${order.id}`, docId, journal);
     order.fulfilments.push({ id: docId, date: today(), by: actor.name, lines });
     order.status = order.lines.every((l) => l.fulfilled >= l.qty) ? "Completed" : "Partial";
     order.version += 1;
     return docId;
+  }, id);
+}
+
+/* Purchase requests, work centers, quality, budgets, attachments */
+
+const requester = (role: Role) => role === "employee" || ["stock.read", "production.write", "purchase.write"].some((p) => can(role, p as Permission));
+
+export function createPurchaseRequest(productId: string, quantity: number, reason: string) {
+  if (LIVE) return live.createPurchaseRequest(productId, quantity, reason);
+  if (!requester(actor.role)) throw new DomainError("You are not authorised to perform this action.");
+  return command(null, "Purchase request", (d) => {
+    positive(quantity, "Quantity");
+    if (!reason.trim()) throw new DomainError("Give a reason for the request.");
+    if (!find(d.products.find((p) => p.id === productId), "Product").active) throw new DomainError("The product is inactive.");
+    const id = next(d, "TLP");
+    d.purchaseRequests.unshift({ id, productId, qty: quantity, reason: reason.trim(), status: "Open", date: today(), requestedBy: actor.name, version: 1 });
+    return id;
+  });
+}
+
+/** Groups open requests into one draft purchase order for a supplier; prices are per stock unit in TRY. */
+export function orderPurchaseRequests(ids: string[], supplierId: string, prices: Record<string, number>) {
+  if (LIVE) return live.orderPurchaseRequests(ids, supplierId, prices, db.purchaseRequests);
+  return command("purchase.write", "Order purchase requests", (d) => {
+    if (ids.length === 0) throw new DomainError("Choose at least one request.");
+    const rows = ids.map((id) => find(d.purchaseRequests.find((r) => r.id === id), "Request"));
+    if (rows.some((r) => r.status !== "Open")) throw new DomainError("Only an open request can be ordered.");
+    const byProduct = new Map<string, number>();
+    rows.forEach((r) => byProduct.set(r.productId, round4((byProduct.get(r.productId) ?? 0) + r.qty)));
+    const lines = [...byProduct].map(([productId, qty]) => {
+      positive(prices[productId] ?? 0, "Unit price");
+      return { productId, qty, price: prices[productId], vat: 20, fulfilled: 0, invoiced: 0 };
+    });
+    const warehouseId = d.warehouses.find((w) => w.id === "DEP-URT")?.id ?? d.warehouses.find((w) => w.active)?.id ?? "";
+    const orderId = next(d, "SAS");
+    d.orders.unshift({
+      id: orderId, kind: "purchase", partnerId: supplierId, warehouseId, date: today(), status: "Draft", version: 1, createdBy: actor.name,
+      note: `From requests ${rows.map((r) => r.id).join(", ")}`, lines, decisions: [], fulfilments: [], returns: [], currency: "TRY", exchangeRate: 1,
+    });
+    rows.forEach((r) => { r.status = "Ordered"; r.orderId = orderId; r.version += 1; });
+    return orderId;
+  });
+}
+
+export function rejectPurchaseRequest(id: string, expectedVersion: number, reason: string) {
+  if (LIVE) return live.rejectPurchaseRequest(id, expectedVersion, reason);
+  return command("purchase.write", "Reject purchase request", (d) => {
+    const row = find(d.purchaseRequests.find((r) => r.id === id), "Request");
+    if (row.version !== expectedVersion) throw new DomainError("The record changed after you opened it. Review the latest version and try again.");
+    if (row.status !== "Open") throw new DomainError("Only an open request can be rejected.");
+    if (!reason.trim()) throw new DomainError("A reason for rejection is required.");
+    Object.assign(row, { status: "Rejected", decisionNote: reason.trim(), version: row.version + 1 });
+    return id;
+  }, id);
+}
+
+export function saveWorkCenter(input: WorkCenter, isNew: boolean) {
+  if (LIVE) return live.saveWorkCenter(input, isNew);
+  return command("production.write", "Save work center", (d) => {
+    if (!(input.hoursPerDay > 0 && input.hoursPerDay <= 24)) throw new DomainError("A work center runs more than 0 and at most 24 hours a day.");
+    if (isNew && d.workCenters.some((w) => w.id === input.id)) throw new DomainError("This work center code is already in use.");
+    if (isNew) d.workCenters.push(input);
+    else Object.assign(find(d.workCenters.find((w) => w.id === input.id), "Work center"), input);
+    return input.id;
+  }, input.id);
+}
+
+export function recordInspection(productionOrderId: string, result: "Passed" | "Failed", note: string) {
+  if (LIVE) return live.recordInspection(productionOrderId, result, note);
+  return command("production.write", "Quality inspection", (d) => {
+    const order = find(d.productionOrders.find((o) => o.id === productionOrderId), "Production order");
+    if (order.status !== "Completed") throw new DomainError("Only a completed batch can be inspected.");
+    if (result === "Failed" && !note.trim()) throw new DomainError("A failed inspection needs a note.");
+    const id = next(d, "KK");
+    d.inspections.unshift({ id, productionOrderId, result, note: note.trim(), date: today(), by: actor.name });
+    return id;
+  }, productionOrderId);
+}
+
+export function saveBudget(account: string, period: string, amount: number) {
+  if (LIVE) return live.saveBudget(account, period, amount);
+  return command("finance.write", "Save budget", (d) => {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new DomainError("Use a month as yyyy-MM.");
+    if (!(amount >= 0)) throw new DomainError("The budget cannot be negative.");
+    const row = d.budgets.find((b) => b.account === account && b.period === period);
+    if (row) row.amount = round2(amount);
+    else d.budgets.push({ account, period, amount: round2(amount) });
+    return `${account} ${period}`;
+  });
+}
+
+const ATTACHMENT_PERMISSION = (d: Db, targetType: Attachment["targetType"], targetId: string): Permission =>
+  targetType === "Invoice" ? "finance.write" : targetType === "Employee" ? "hr.write" : d.orders.find((o) => o.id === targetId)?.kind === "purchase" ? "purchase.write" : "sales.write";
+
+export function addAttachment(targetType: Attachment["targetType"], targetId: string, file: { name: string; size: number; dataUrl: string }) {
+  return command(ATTACHMENT_PERMISSION(db, targetType, targetId), "Attach file", (d) => {
+    if (file.size <= 0 || file.size > 2 * 1024 * 1024) throw new DomainError("Files must be between 1 byte and 2 MB.");
+    const id = next(d, "EK");
+    d.attachments.push({ id, targetType, targetId, fileName: file.name, size: file.size, date: today(), dataUrl: file.dataUrl });
+    return id;
+  }, targetId);
+}
+
+export function removeAttachment(id: string) {
+  const row = db.attachments.find((a) => a.id === id);
+  return command(row ? ATTACHMENT_PERMISSION(db, row.targetType, row.targetId) : null, "Remove file", (d) => {
+    find(d.attachments.find((a) => a.id === id), "File");
+    d.attachments = d.attachments.filter((a) => a.id !== id);
+    return id;
   }, id);
 }
 
@@ -420,6 +572,7 @@ export function postInvoice(orderId: string) {
     const partner = find(d.partners.find((p) => p.id === order.partnerId), "Partner");
     const id = next(d, order.kind === "sales" ? "FAT" : "ALF");
     const lines = billable.map((l) => ({
+      productId: l.productId,
       description: d.products.find((p) => p.id === l.productId)?.name ?? l.productId,
       qty: round4(l.fulfilled - l.invoiced),
       price: l.price,
@@ -472,6 +625,48 @@ function applyAllocations(d: Db, paymentId: string, allocations: { invoiceId: st
     if (allocation.amount > paymentUnallocated(payment)) throw new DomainError("Allocation exceeds the unallocated amount of the payment.");
     payment.allocations.push({ invoiceId: invoice.id, amount: round2(allocation.amount) });
   }
+}
+
+/** Product of an invoice line; older lines only carry the product name. */
+export const invoiceLineProduct = (d: Db, line: Db["invoices"][number]["lines"][number]) =>
+  line.productId ?? d.products.find((p) => p.name === line.description)?.id ?? "";
+
+export function issueCreditNote(invoiceId: string, quantities: Record<string, number>, reason: string, returnWarehouseId?: string) {
+  if (LIVE) return live.issueCreditNote(invoiceId, quantities, reason, returnWarehouseId);
+  return command("finance.write", "Issue credit note", (d) => {
+    const invoice = find(d.invoices.find((i) => i.id === invoiceId), "Invoice");
+    if (invoice.kind !== "sales") throw new DomainError("Credit notes are issued against sales invoices.");
+    if (!reason.trim()) throw new DomainError("A reason is required.");
+    const order = d.orders.find((o) => o.id === invoice.orderId);
+    const lines = invoice.lines
+      .map((l) => ({ productId: invoiceLineProduct(d, l), qty: quantities[invoiceLineProduct(d, l)] ?? 0, price: l.price, vat: l.vat, invoiced: l.qty }))
+      .filter((l) => l.qty > 0);
+    if (lines.length === 0) throw new DomainError("Enter a quantity on at least one line.");
+    for (const line of lines) {
+      const credited = d.creditNotes.filter((c) => c.invoiceId === invoiceId).flatMap((c) => c.lines).filter((x) => x.productId === line.productId).reduce((s, x) => s + x.qty, 0);
+      if (line.qty > line.invoiced - credited) throw new DomainError("The credit exceeds the invoiced quantity not yet credited.");
+    }
+    const total = linesTotal(lines);
+    if (total.gross > invoiceOpen(d, invoice)) throw new DomainError("The credit note exceeds the unpaid invoice balance; refunds of paid amounts are not supported.");
+    const id = next(d, "ALC");
+    const journal: JournalLine[] = [
+      { account: "600", debit: total.net, credit: 0 },
+      { account: "391", debit: total.vat, credit: 0 },
+      { account: "120", debit: 0, credit: total.gross },
+    ];
+    if (returnWarehouseId) {
+      for (const line of lines) {
+        const issued = order?.fulfilments.flatMap((f) => f.lines).find((x) => x.productId === line.productId);
+        const unitCost = issued?.unitCost ?? 0;
+        stockIn(d, "In", line.productId, returnWarehouseId, line.qty, unitCost, id);
+        const value = round2(line.qty * unitCost);
+        if (value > 0) journal.push({ account: stockAccount(d, line.productId), debit: value, credit: 0 }, { account: "621", debit: 0, credit: value });
+      }
+    }
+    postJournal(d, `Credit note · ${invoice.id}`, id, journal);
+    d.creditNotes.unshift({ id, invoiceId, partnerId: invoice.partnerId, date: today(), reason: reason.trim(), lines: lines.map(({ invoiced: _, ...l }) => l), total: total.gross, warehouseId: returnWarehouseId });
+    return id;
+  }, invoiceId);
 }
 
 export function recordPayment(input: {
@@ -549,19 +744,20 @@ export function saveBom(productId: string, outputQty: number, components: Bom["c
   }, productId);
 }
 
-export function createProductionOrder(bomId: string, quantity: number, warehouseId: string) {
-  if (LIVE) return live.createProductionOrder(bomId, quantity, warehouseId);
+export function createProductionOrder(bomId: string, quantity: number, warehouseId: string, plan: ProductionPlan = {}) {
+  if (LIVE) return live.createProductionOrder(bomId, quantity, warehouseId, plan);
+  if ((plan.plannedHours ?? 0) < 0) throw new DomainError("Planned hours cannot be negative.");
   return command("production.write", "Create production order", (d) => {
     positive(quantity, "Quantity");
     const bom = find(d.boms.find((b) => b.id === bomId && b.active), "Active recipe");
     const id = next(d, "URT");
-    d.productionOrders.unshift({ id, bomId, productId: bom.productId, qty: quantity, warehouseId, date: today(), status: "Planned" });
+    d.productionOrders.unshift({ id, bomId, productId: bom.productId, qty: quantity, warehouseId, date: today(), status: "Planned", ...plan });
     return id;
   });
 }
 
-export function completeProduction(id: string, good: number, rejected: number, actuals: Record<string, number>) {
-  if (LIVE) return live.completeProduction(id, good, rejected, actuals);
+export function completeProduction(id: string, good: number, rejected: number, actuals: Record<string, number>, rejectReason?: string) {
+  if (LIVE) return live.completeProduction(id, good, rejected, actuals, rejectReason);
   return command("production.write", "Complete production", (d) => {
     const order = find(d.productionOrders.find((o) => o.id === id), "Production order");
     if (order.status === "Completed") throw new DomainError("This order is already completed.");
@@ -586,7 +782,7 @@ export function completeProduction(id: string, good: number, rejected: number, a
       { account: "150", debit: 0, credit: materialCost },
     ]);
     order.status = "Completed";
-    order.result = { date: today(), good, rejected, materialCost, unitCost, consumption };
+    order.result = { date: today(), good, rejected, materialCost, unitCost, consumption, rejectReason: rejected > 0 ? rejectReason?.trim() || undefined : undefined };
     return id;
   }, id);
 }

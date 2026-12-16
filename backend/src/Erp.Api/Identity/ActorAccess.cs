@@ -33,10 +33,14 @@ public sealed class ActorAccess(ErpDbContext db, IHttpContextAccessor context, I
         return new(subject, user!.DisplayName, user.Version, roles, permissions, employee);
     }
 
+    private static readonly string[] Privileged = [Capabilities.Users, Capabilities.Finance];
+
     public async Task<ActorDto> RequireAsync(CancellationToken ct, params string[] anyOf)
     {
         var actor = await ResolveAsync(ct);
         Rules.Require(anyOf.Length == 0 || anyOf.Any(actor.Permissions.Contains), "permission_denied", "This operation is not permitted.", 403);
+        if (anyOf.Length > 0 && options.Value.RequireMfaForPrivilegedRoles && actor.Permissions.Any(Privileged.Contains))
+            Rules.Require(context.HttpContext?.User.FindFirstValue("aal") == "aal2", "mfa_required", "Turn on two-step verification and sign in with your code to use this area.", 403);
         return actor;
     }
 }

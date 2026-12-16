@@ -392,6 +392,54 @@ namespace Erp.Api.Persistence.Migrations
                     b.ToTable("audit_events", "erp");
                 });
 
+            modelBuilder.Entity("Erp.Api.Persistence.Budget", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Period")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("period");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("AccountId", "Period")
+                        .IsUnique();
+
+                    b.ToTable("budgets", "erp", t =>
+                        {
+                            t.HasCheckConstraint("ck_budgets_values", "amount >= 0 AND period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'");
+                        });
+                });
+
             modelBuilder.Entity("Erp.Api.Persistence.CommandRequest", b =>
                 {
                     b.Property<Guid>("ActorId")
@@ -425,6 +473,173 @@ namespace Erp.Api.Persistence.Migrations
                     b.HasKey("ActorId", "Operation", "RequestId");
 
                     b.ToTable("command_requests", "erp");
+                });
+
+            modelBuilder.Entity("Erp.Api.Persistence.CreditNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invoice_id");
+
+                    b.Property<Guid>("JournalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("journal_id");
+
+                    b.Property<Guid?>("MovementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("movement_id");
+
+                    b.Property<decimal>("Net")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("net");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("number");
+
+                    b.Property<Guid>("PartnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<decimal>("Tax")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("tax");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("total");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.Property<Guid?>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.HasIndex("JournalId");
+
+                    b.HasIndex("MovementId");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("PartnerId");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique();
+
+                    b.ToTable("credit_notes", "erp", t =>
+                        {
+                            t.HasCheckConstraint("ck_credit_notes_values", "total > 0 AND net >= 0 AND tax >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Erp.Api.Persistence.CreditNoteLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("CreditNoteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("credit_note_id");
+
+                    b.Property<decimal>("DemoTaxRate")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("demo_tax_rate");
+
+                    b.Property<decimal>("Net")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("net");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<decimal>("Tax")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("tax");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_cost");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_price");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("CreditNoteId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("credit_note_lines", "erp", t =>
+                        {
+                            t.HasCheckConstraint("ck_credit_note_lines_values", "quantity > 0 AND unit_price >= 0 AND demo_tax_rate BETWEEN 0 AND 1 AND net >= 0 AND tax >= 0 AND unit_cost >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Erp.Api.Persistence.Delivery", b =>
@@ -503,6 +718,11 @@ namespace Erp.Api.Persistence.Migrations
                     b.Property<Guid>("DeliveryId")
                         .HasColumnType("uuid")
                         .HasColumnName("delivery_id");
+
+                    b.Property<string>("Lot")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("lot");
 
                     b.Property<Guid>("OrderLineId")
                         .HasColumnType("uuid")
@@ -923,6 +1143,73 @@ namespace Erp.Api.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Erp.Api.Persistence.FileAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("file_name");
+
+                    b.Property<int>("FileSize")
+                        .HasColumnType("integer")
+                        .HasColumnName("file_size");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("target_type");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("TargetType", "TargetId");
+
+                    b.ToTable("attachments", "erp", t =>
+                        {
+                            t.HasCheckConstraint("ck_attachments_values", "target_type IN ('Invoice','Order','Employee') AND file_size BETWEEN 1 AND 2097152");
+                        });
+                });
+
             modelBuilder.Entity("Erp.Api.Persistence.Invoice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1156,6 +1443,15 @@ namespace Erp.Api.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("interview_location");
 
+                    b.Property<string>("InterviewNote")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("interview_note");
+
+                    b.Property<int?>("InterviewScore")
+                        .HasColumnType("integer")
+                        .HasColumnName("interview_score");
+
                     b.Property<DateTimeOffset?>("InterviewStart")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("interview_start");
@@ -1199,6 +1495,8 @@ namespace Erp.Api.Persistence.Migrations
 
                     b.ToTable("job_applications", "erp", t =>
                         {
+                            t.HasCheckConstraint("ck_job_applications_interview_score", "interview_score IS NULL OR interview_score BETWEEN 1 AND 5");
+
                             t.HasCheckConstraint("ck_job_applications_screening", "(band IS NULL OR band IN ('Strong','Medium','Weak','Unscored')) AND (recommendation IS NULL OR recommendation IN ('Review','EliminationCandidate','ManualReview'))");
 
                             t.HasCheckConstraint("ck_job_applications_values", "extraction_status IN ('Extracted','Unreadable') AND status IN ('New','Screened','Shortlisted','Interview','Rejected','Hired') AND file_size BETWEEN 1 AND 2097152 AND (score IS NULL OR score BETWEEN 0 AND 100) AND length(cv_text) <= 100000");
@@ -1344,6 +1642,11 @@ namespace Erp.Api.Persistence.Migrations
                     b.Property<Guid>("AccountId")
                         .HasColumnType("uuid")
                         .HasColumnName("account_id");
+
+                    b.Property<string>("CostCenter")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("cost_center");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1566,6 +1869,11 @@ namespace Erp.Api.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("cancel_reason");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1573,6 +1881,17 @@ namespace Erp.Api.Persistence.Migrations
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("currency");
+
+                    b.Property<decimal>("ExchangeRate")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("exchange_rate");
 
                     b.Property<string>("Kind")
                         .IsRequired()
@@ -1611,6 +1930,10 @@ namespace Erp.Api.Persistence.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("tax");
 
+                    b.Property<DateOnly?>("ValidUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_until");
+
                     b.Property<long>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("bigint")
@@ -1633,7 +1956,9 @@ namespace Erp.Api.Persistence.Migrations
 
                     b.ToTable("orders", "erp", t =>
                         {
-                            t.HasCheckConstraint("ck_orders_values", "kind IN ('Sales','Purchase') AND status IN ('Quote','Draft','Confirmed','PendingApproval','Approved','Rejected','Fulfilled') AND net >= 0 AND tax >= 0");
+                            t.HasCheckConstraint("ck_orders_currency", "currency IN ('TRY','USD','EUR','GBP') AND exchange_rate > 0 AND (currency <> 'TRY' OR exchange_rate = 1)");
+
+                            t.HasCheckConstraint("ck_orders_values", "kind IN ('Sales','Purchase') AND status IN ('Quote','Draft','Confirmed','PendingApproval','Approved','Rejected','Fulfilled','Cancelled') AND net >= 0 AND tax >= 0");
                         });
                 });
 
@@ -1917,6 +2242,16 @@ namespace Erp.Api.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
+                    b.Property<decimal>("CreditLimit")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("credit_limit");
+
+                    b.Property<decimal>("DiscountRate")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("discount_rate");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(160)
@@ -1952,6 +2287,10 @@ namespace Erp.Api.Persistence.Migrations
 
                     b.ToTable("business_partners", "erp", t =>
                         {
+                            t.HasCheckConstraint("ck_business_partners_credit_limit", "credit_limit >= 0");
+
+                            t.HasCheckConstraint("ck_business_partners_discount", "discount_rate BETWEEN 0 AND 0.5");
+
                             t.HasCheckConstraint("ck_business_partners_payment_term", "payment_term_days BETWEEN 0 AND 365");
 
                             t.HasCheckConstraint("ck_business_partners_values", "kind IN ('Customer','Supplier')");
@@ -2137,6 +2476,11 @@ namespace Erp.Api.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("active");
 
+                    b.Property<string>("BinLocation")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("bin_location");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(160)
@@ -2156,6 +2500,16 @@ namespace Erp.Api.Persistence.Migrations
                         .HasMaxLength(160)
                         .HasColumnType("character varying(160)")
                         .HasColumnName("name");
+
+                    b.Property<decimal>("PurchaseFactor")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("purchase_factor");
+
+                    b.Property<string>("PurchaseUnit")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("purchase_unit");
 
                     b.Property<decimal>("ReorderLevel")
                         .HasPrecision(18, 4)
@@ -2187,6 +2541,8 @@ namespace Erp.Api.Persistence.Migrations
 
                     b.ToTable("products", "erp", t =>
                         {
+                            t.HasCheckConstraint("ck_products_purchase_factor", "purchase_factor > 0");
+
                             t.HasCheckConstraint("ck_products_values", "reorder_level >= 0 AND sale_price >= 0");
                         });
                 });
@@ -2292,6 +2648,20 @@ namespace Erp.Api.Persistence.Migrations
                         .HasColumnType("numeric(18,4)")
                         .HasColumnName("planned");
 
+                    b.Property<decimal>("PlannedHours")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("planned_hours");
+
+                    b.Property<DateOnly?>("PlannedStart")
+                        .HasColumnType("date")
+                        .HasColumnName("planned_start");
+
+                    b.Property<string>("RejectReason")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("reject_reason");
+
                     b.Property<decimal>("Rejected")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)")
@@ -2317,6 +2687,10 @@ namespace Erp.Api.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("warehouse_id");
 
+                    b.Property<Guid?>("WorkCenterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("work_center_id");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BomId");
@@ -2329,8 +2703,12 @@ namespace Erp.Api.Persistence.Migrations
 
                     b.HasIndex("WarehouseId");
 
+                    b.HasIndex("WorkCenterId");
+
                     b.ToTable("production_orders", "erp", t =>
                         {
+                            t.HasCheckConstraint("ck_production_orders_planned_hours", "planned_hours >= 0");
+
                             t.HasCheckConstraint("ck_production_orders_values", "planned > 0 AND accepted >= 0 AND rejected >= 0 AND total_cost >= 0");
                         });
                 });
@@ -2392,6 +2770,134 @@ namespace Erp.Api.Persistence.Migrations
                     b.HasIndex("OrderId");
 
                     b.ToTable("purchase_decisions", "erp");
+                });
+
+            modelBuilder.Entity("Erp.Api.Persistence.PurchaseRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("decision_note");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("number");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("status");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("purchase_requests", "erp", t =>
+                        {
+                            t.HasCheckConstraint("ck_purchase_requests_values", "quantity > 0 AND status IN ('Open','Ordered','Rejected')");
+                        });
+                });
+
+            modelBuilder.Entity("Erp.Api.Persistence.QualityInspection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid?>("ProductionOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("production_order_id");
+
+                    b.Property<Guid?>("ReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receipt_id");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("result");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("ProductionOrderId");
+
+                    b.HasIndex("ReceiptId");
+
+                    b.ToTable("quality_inspections", "erp", t =>
+                        {
+                            t.HasCheckConstraint("ck_quality_inspections_values", "result IN ('Passed','Failed') AND ((production_order_id IS NULL) <> (receipt_id IS NULL))");
+                        });
                 });
 
             modelBuilder.Entity("Erp.Api.Persistence.Receipt", b =>
@@ -2466,6 +2972,11 @@ namespace Erp.Api.Persistence.Migrations
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
+
+                    b.Property<string>("Lot")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("lot");
 
                     b.Property<Guid>("OrderLineId")
                         .HasColumnType("uuid")
@@ -3168,6 +3679,60 @@ namespace Erp.Api.Persistence.Migrations
                     b.ToTable("warehouses", "erp");
                 });
 
+            modelBuilder.Entity("Erp.Api.Persistence.WorkCenter", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<decimal>("HoursPerDay")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("hours_per_day");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("name");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("CreatedBy");
+
+                    b.ToTable("work_centers", "erp", t =>
+                        {
+                            t.HasCheckConstraint("ck_work_centers_hours", "hours_per_day > 0 AND hours_per_day <= 24");
+                        });
+                });
+
             modelBuilder.Entity("Erp.Api.Persistence.Account", b =>
                 {
                     b.HasOne("Erp.Api.Persistence.AppUser", null)
@@ -3259,11 +3824,76 @@ namespace Erp.Api.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("Erp.Api.Persistence.Budget", b =>
+                {
+                    b.HasOne("Erp.Api.Persistence.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Erp.Api.Persistence.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Erp.Api.Persistence.CommandRequest", b =>
                 {
                     b.HasOne("Erp.Api.Persistence.AppUser", null)
                         .WithMany()
                         .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Erp.Api.Persistence.CreditNote", b =>
+                {
+                    b.HasOne("Erp.Api.Persistence.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Erp.Api.Persistence.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Erp.Api.Persistence.Journal", null)
+                        .WithMany()
+                        .HasForeignKey("JournalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Erp.Api.Persistence.StockMovement", null)
+                        .WithMany()
+                        .HasForeignKey("MovementId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Erp.Api.Persistence.Partner", null)
+                        .WithMany()
+                        .HasForeignKey("PartnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Erp.Api.Persistence.CreditNoteLine", b =>
+                {
+                    b.HasOne("Erp.Api.Persistence.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Erp.Api.Persistence.CreditNote", null)
+                        .WithMany()
+                        .HasForeignKey("CreditNoteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Erp.Api.Persistence.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -3393,6 +4023,14 @@ namespace Erp.Api.Persistence.Migrations
                     b.HasOne("Erp.Api.Persistence.EnergyObservation", null)
                         .WithMany()
                         .HasForeignKey("SupersedesId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Erp.Api.Persistence.FileAttachment", b =>
+                {
+                    b.HasOne("Erp.Api.Persistence.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
@@ -3767,6 +4405,11 @@ namespace Erp.Api.Persistence.Migrations
                         .HasForeignKey("WarehouseId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Erp.Api.Persistence.WorkCenter", null)
+                        .WithMany()
+                        .HasForeignKey("WorkCenterId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Erp.Api.Persistence.PurchaseDecision", b =>
@@ -3787,6 +4430,43 @@ namespace Erp.Api.Persistence.Migrations
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Erp.Api.Persistence.PurchaseRequest", b =>
+                {
+                    b.HasOne("Erp.Api.Persistence.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Erp.Api.Persistence.OrderRecord", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Erp.Api.Persistence.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Erp.Api.Persistence.QualityInspection", b =>
+                {
+                    b.HasOne("Erp.Api.Persistence.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Erp.Api.Persistence.ProductionOrder", null)
+                        .WithMany()
+                        .HasForeignKey("ProductionOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Erp.Api.Persistence.Receipt", null)
+                        .WithMany()
+                        .HasForeignKey("ReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Erp.Api.Persistence.Receipt", b =>
@@ -4033,6 +4713,14 @@ namespace Erp.Api.Persistence.Migrations
                 });
 
             modelBuilder.Entity("Erp.Api.Persistence.Warehouse", b =>
+                {
+                    b.HasOne("Erp.Api.Persistence.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Erp.Api.Persistence.WorkCenter", b =>
                 {
                     b.HasOne("Erp.Api.Persistence.AppUser", null)
                         .WithMany()

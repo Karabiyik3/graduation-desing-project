@@ -6,6 +6,7 @@ import { EmptyState, attempt } from "@/components/ui/kit";
 import { api } from "@/lib/api";
 import { useIntegrations } from "@/lib/integrations";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 export interface Column<T> {
   header: string;
@@ -93,9 +94,19 @@ export function DataTable<T>({
   caption: string;
 }) {
   const integrations = useIntegrations();
-  const [query, setQuery] = useState("");
+  // Search text and sort order are kept per table in this browser.
+  const storeKey = `erp.table.${caption}`;
+  const saved = useMemo(() => {
+    try { return JSON.parse(localStorage.getItem(storeKey) ?? "{}") as { query?: string; sort?: { index: number; dir: 1 | -1 } | null }; } catch { return {}; }
+  }, [storeKey]);
+  const [query, setQueryState] = useState(saved.query ?? "");
   const [page, setPage] = useState(1);
-  const [sort, setSort] = useState<{ index: number; dir: 1 | -1 } | null>(null);
+  const [sort, setSortState] = useState<{ index: number; dir: 1 | -1 } | null>(saved.sort && saved.sort.index < columns.length ? saved.sort : null);
+  const persist = (next: { query: string; sort: typeof sort }) => {
+    try { localStorage.setItem(storeKey, JSON.stringify(next)); } catch { /* storage full or blocked */ }
+  };
+  const setQuery = (value: string) => { setQueryState(value); persist({ query: value, sort }); };
+  const setSort = (value: typeof sort) => { setSortState(value); persist({ query, sort: value }); };
 
   const visible = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("en");
@@ -151,9 +162,28 @@ export function DataTable<T>({
       )}
 
       {slice.length === 0 ? (
-        <EmptyState title={emptyTitle} />
+        <EmptyState title={t(emptyTitle)} />
       ) : (
-        <div className="overflow-x-auto">
+        <>
+        <ul className="divide-y md:hidden print:hidden" aria-label={caption}>
+          {slice.map((row) => (
+            <li
+              key={rowKey(row)}
+              tabIndex={onRowClick ? 0 : undefined}
+              onClick={onRowClick ? () => onRowClick(row) : undefined}
+              onKeyDown={onRowClick ? (e) => { if (e.key === "Enter") onRowClick(row); } : undefined}
+              className={cn("space-y-1 px-3 py-2.5 text-[13px]", onRowClick && "cursor-pointer active:bg-muted/60")}
+            >
+              {columns.map((column, index) => (
+                <div key={column.header} className={cn("flex items-baseline justify-between gap-3", index === 0 && "font-medium")}>
+                  {index > 0 && column.header && <span className="shrink-0 text-xs text-muted-foreground">{t(column.header)}</span>}
+                  <span className={cn("min-w-0 text-right break-words", index === 0 && "text-left", column.mono && "num")}>{column.cell(row)}</span>
+                </div>
+              ))}
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto md:block print:block">
           <table className="w-full border-collapse text-[13px]">
             <caption className="sr-only">{caption}</caption>
             <thead>
@@ -169,11 +199,11 @@ export function DataTable<T>({
                           className="inline-flex items-center gap-1 hover:text-foreground"
                           onClick={() => setSort(active && sort.dir === -1 ? null : { index, dir: active ? -1 : 1 })}
                         >
-                          {column.header}
+                          {t(column.header)}
                           {active && (sort.dir === 1 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
                         </button>
                       ) : (
-                        column.header
+                        t(column.header)
                       )}
                     </th>
                   );
@@ -213,6 +243,7 @@ export function DataTable<T>({
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {pages > 1 && (

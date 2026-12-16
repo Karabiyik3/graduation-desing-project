@@ -50,6 +50,8 @@ builder.Services.Configure<InsightOptions>(builder.Configuration.GetSection(Insi
 builder.Services.AddScoped<InsightService>();
 builder.Services.AddScoped<AttachmentService>();
 builder.Services.AddScoped<RecruitmentService>();
+builder.Services.AddScoped<PurchaseRequestService>();
+builder.Services.AddScoped<FileAttachmentService>();
 builder.Services.Configure<IntegrationOptions>(builder.Configuration.GetSection(IntegrationOptions.SectionName));
 builder.Services.AddScoped<Notifier>();
 builder.Services.AddSingleton<IMailSender, SmtpMailSender>();

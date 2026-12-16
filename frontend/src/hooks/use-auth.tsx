@@ -21,6 +21,9 @@ interface AuthValue {
   signInLive: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   retry: () => void;
+  /** Live mode: the account has two-step verification and this session still needs the code. */
+  mfaRequired: boolean;
+  verifyMfa: (code: string) => Promise<void>;
   can: (permission: Permission) => boolean;
 }
 
@@ -44,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [liveEmail, setLiveEmail] = useState<string | null>(null);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [loading, setLoading] = useState(LIVE);
+  const [mfaRequired, setMfaRequired] = useState(false);
   const loadedFor = useRef<string | null>(null);
 
   const loadErp = useCallback(async () => {
@@ -76,8 +80,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loadedFor.current = null;
         setActorState(null);
         setLiveError(null);
+        setMfaRequired(false);
         return;
       }
+      // A verified authenticator means the session must reach aal2 before ERP data is loaded.
+      const { data: level } = await (await getSupabase()).auth.mfa.getAuthenticatorAssuranceLevel();
+      if (level && level.nextLevel === "aal2" && level.currentLevel !== "aal2") {
+        loadedFor.current = null;
+        setActorState(null);
+        setMfaRequired(true);
+        return;
+      }
+      setMfaRequired(false);
       if (loadedFor.current === userId) return;
       loadedFor.current = userId;
       setLoading(true);
@@ -89,7 +103,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data } = await supabase.auth.getSession();
         await sync(data.session?.user.email ?? null, data.session?.user.id ?? null);
         unsubscribe = supabase.auth.onAuthStateChange((_event, session) => {
-          void sync(session?.user.email ?? null, session?.user.id ?? null);
+          // Supabase calls inside this callback can deadlock, so the work runs on the next tick.
+          setTimeout(() => void sync(session?.user.email ?? null, session?.user.id ?? null), 0);
         }).data.subscription.unsubscribe;
       })
       .catch((error: unknown) => {
@@ -129,6 +144,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const verifyMfa = useCallback(async (code: string) => {
+    const supabase = await getSupabase();
+    const { data, error } = await supabase.auth.mfa.listFactors();
+    if (error) throw error;
+    const factor = data.totp.find((f) => f.status === "verified");
+    if (!factor) throw new Error("No authenticator app is set up for this account.");
+    const result = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
+    if (result.error) throw new Error("The code is not valid. Check the time on your phone and try again.");
+  }, []);
+
   const retry = useCallback(() => {
     setLoading(true);
     void loadErp().finally(() => setLoading(false));
@@ -144,9 +169,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInLive,
       signOut,
       retry,
+      mfaRequired,
+      verifyMfa,
       can: (permission) => (!actor ? false : LIVE ? livePermissions.has(permission) : roleCan(actor.role, permission)),
     }),
-    [actor, liveEmail, liveError, loading, livePermissions, signInDemo, signInLive, signOut, retry],
+    [actor, liveEmail, liveError, loading, livePermissions, signInDemo, signInLive, signOut, retry, mfaRequired, verifyMfa],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

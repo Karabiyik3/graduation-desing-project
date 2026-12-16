@@ -33,8 +33,8 @@ const ROLE_SCOPE: Record<Role, string> = {
 
 const HIGHLIGHTS = [
   { icon: ShieldCheck, title: "One transaction per action", text: "Stock, accounting and audit commit together or not at all." },
-  { icon: Sparkles, title: "AI that proposes", text: "Drafts and suggestions wait for your confirmation." },
-  { icon: BriefcaseBusiness, title: "Explainable CV screening", text: "Weighted keywords, clear reasons, HR decides." },
+  { icon: Sparkles, title: "AI proposals you confirm", text: "Purchase drafts and leave requests are recorded only after you confirm them." },
+  { icon: BriefcaseBusiness, title: "Explainable CV screening", text: "CVs are scored by weighted keywords with the reason shown; HR makes the decision." },
   { icon: Leaf, title: "Measured sustainability", text: "Energy per unit, with missing data never counted as zero." },
 ];
 

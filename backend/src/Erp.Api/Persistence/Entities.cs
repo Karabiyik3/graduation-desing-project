@@ -46,6 +46,10 @@ public sealed class Partner : Entity
     public string? TaxNumber { get; set; }
     public string? City { get; set; }
     public int PaymentTermDays { get; set; } = 30;
+    /// <summary>Maximum open receivable plus uninvoiced confirmed orders, in TRY. Zero means no limit.</summary>
+    public decimal CreditLimit { get; set; }
+    /// <summary>Default sales discount for this customer (0 to 0.5).</summary>
+    public decimal DiscountRate { get; set; }
 }
 
 public sealed class Product : Entity
@@ -56,6 +60,11 @@ public sealed class Product : Entity
     public decimal ReorderLevel { get; set; }
     public bool Active { get; set; }
     public decimal SalePrice { get; set; }
+    /// <summary>Shelf or bin inside the warehouse, shown on picking lists.</summary>
+    public string? BinLocation { get; set; }
+    /// <summary>Unit the supplier sells in (for example a box) and how many stock units it holds.</summary>
+    public string? PurchaseUnit { get; set; }
+    public decimal PurchaseFactor { get; set; } = 1;
 }
 
 public sealed class Warehouse : Entity
@@ -76,6 +85,12 @@ public sealed class OrderRecord : Entity
     public decimal Tax { get; set; }
     public Guid? WarehouseId { get; set; }
     public string? Note { get; set; }
+    /// <summary>Last day a sales quote can be confirmed.</summary>
+    public DateOnly? ValidUntil { get; set; }
+    public string? CancelReason { get; set; }
+    /// <summary>Currency the partner quoted in. Line prices are stored in TRY at this fixed rate.</summary>
+    public string Currency { get; set; } = "TRY";
+    public decimal ExchangeRate { get; set; } = 1;
 }
 
 public sealed class OrderLine : Entity
@@ -111,6 +126,7 @@ public sealed class DeliveryLine : Entity
     public Guid DeliveryId { get; set; }
     public Guid OrderLineId { get; set; }
     public decimal Quantity { get; set; }
+    public string? Lot { get; set; }
 }
 
 public sealed class Receipt : Entity
@@ -128,6 +144,7 @@ public sealed class ReceiptLine : Entity
     public Guid OrderLineId { get; set; }
     public decimal Quantity { get; set; }
     public decimal UnitCost { get; set; }
+    public string? Lot { get; set; }
 }
 
 public sealed class OrderReturn : Entity
@@ -205,6 +222,7 @@ public sealed class JournalLine : Entity
     public Guid AccountId { get; set; }
     public decimal Debit { get; set; }
     public decimal Credit { get; set; }
+    public string? CostCenter { get; set; }
 }
 
 public sealed class Invoice : Entity
@@ -229,6 +247,34 @@ public sealed class InvoiceLine : Entity
     public decimal DemoTaxRate { get; set; }
     public decimal Net { get; set; }
     public decimal Tax { get; set; }
+}
+
+/// <summary>Credit note against a posted sales invoice. It reduces the invoice balance; goods can come back to stock at their issue cost.</summary>
+public sealed class CreditNote : Entity
+{
+    public string Number { get; set; } = "";
+    public Guid InvoiceId { get; set; }
+    public Guid PartnerId { get; set; }
+    public string Reason { get; set; } = "";
+    public decimal Net { get; set; }
+    public decimal Tax { get; set; }
+    public decimal Total { get; set; }
+    public Guid JournalId { get; set; }
+    public Guid? MovementId { get; set; }
+    public Guid? WarehouseId { get; set; }
+    public Guid RequestId { get; set; }
+}
+
+public sealed class CreditNoteLine : Entity
+{
+    public Guid CreditNoteId { get; set; }
+    public Guid ProductId { get; set; }
+    public decimal Quantity { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal DemoTaxRate { get; set; }
+    public decimal Net { get; set; }
+    public decimal Tax { get; set; }
+    public decimal UnitCost { get; set; }
 }
 
 public sealed class Payment : Entity
@@ -275,6 +321,59 @@ public sealed class ProductionOrder : Entity
     public decimal TotalCost { get; set; }
     public Guid? MovementId { get; set; }
     public Guid? JournalId { get; set; }
+    public string? RejectReason { get; set; }
+    public Guid? WorkCenterId { get; set; }
+    public DateOnly? PlannedStart { get; set; }
+    public decimal PlannedHours { get; set; }
+}
+
+public sealed class WorkCenter : Entity
+{
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public decimal HoursPerDay { get; set; }
+    public bool Active { get; set; } = true;
+}
+
+/// <summary>Quality check of a finished batch or a goods receipt. Posted once, never edited.</summary>
+public sealed class QualityInspection : Entity
+{
+    public Guid? ProductionOrderId { get; set; }
+    public Guid? ReceiptId { get; set; }
+    public string Result { get; set; } = "";
+    public string? Note { get; set; }
+}
+
+/// <summary>Internal request for goods; purchasing turns it into a draft purchase order.</summary>
+public sealed class PurchaseRequest : Entity
+{
+    public string Number { get; set; } = "";
+    public Guid ProductId { get; set; }
+    public decimal Quantity { get; set; }
+    public string Reason { get; set; } = "";
+    public string Status { get; set; } = "Open";
+    public Guid? OrderId { get; set; }
+    public string? DecisionNote { get; set; }
+}
+
+public sealed class Budget : Entity
+{
+    public Guid AccountId { get; set; }
+    /// <summary>Month as yyyy-MM.</summary>
+    public string Period { get; set; } = "";
+    public decimal Amount { get; set; }
+}
+
+/// <summary>File attached to an invoice, order or employee (at most 2 MB). Removing only deactivates it.</summary>
+public sealed class FileAttachment : Entity
+{
+    public string TargetType { get; set; } = "";
+    public Guid TargetId { get; set; }
+    public string FileName { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    public int FileSize { get; set; }
+    public byte[] Content { get; set; } = [];
+    public bool Active { get; set; } = true;
 }
 
 public sealed class ProductionConsumption : Entity
@@ -440,6 +539,8 @@ public sealed class JobApplication : Entity
     public DateTimeOffset? InterviewEnd { get; set; }
     public string? InterviewLocation { get; set; }
     public string? MeetingUrl { get; set; }
+    public int? InterviewScore { get; set; }
+    public string? InterviewNote { get; set; }
     /// <summary>B20c: set when the retention job removed the CV text, file and contact details.</summary>
     public DateTimeOffset? AnonymizedAt { get; set; }
 }

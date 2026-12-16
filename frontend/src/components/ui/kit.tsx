@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { CheckCircle2, ChevronRight, CircleAlert, Inbox, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { t, tn } from "@/lib/i18n";
 
 /* Page header */
 
@@ -21,8 +22,8 @@ export function PageHeader({
       {back}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-          {description && <p className="mt-0.5 max-w-2xl text-[13px] text-muted-foreground">{description}</p>}
+          <h1 className="text-xl font-semibold tracking-tight">{tn(title)}</h1>
+          {description && <p className="mt-0.5 max-w-2xl text-[13px] text-muted-foreground">{tn(description)}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2 print:hidden">{actions}</div>}
       </div>
@@ -78,6 +79,13 @@ const STATUS_TONES: Record<string, Tone> = {
   Posted: "ok",
   Reversed: "neutral",
   Reversal: "info",
+  Cancelled: "neutral",
+  Expired: "neutral",
+  Ordered: "ok",
+  Passed: "ok",
+  Failed: "bad",
+  Receipt: "info",
+  Delivery: "neutral",
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -98,7 +106,7 @@ export function StatusBadge({ status }: { status: string }) {
   return (
     <Badge tone={STATUS_TONES[status] ?? "neutral"}>
       <span aria-hidden className="size-1.5 rounded-full bg-current" />
-      {STATUS_LABELS[status] ?? status}
+      {t(STATUS_LABELS[status] ?? status)}
     </Badge>
   );
 }
@@ -136,7 +144,7 @@ export function Tabs({
               : "border-transparent text-muted-foreground hover:text-foreground",
           )}
         >
-          {tab.label}
+          {t(tab.label)}
           {tab.count !== undefined && <span className="num rounded bg-muted px-1 text-[11px]">{tab.count}</span>}
         </button>
       ))}
@@ -165,7 +173,7 @@ export function Stat({
   const body = (
     <>
       <div className="flex items-start justify-between gap-2">
-        <p className="line-clamp-2 text-xs leading-snug text-muted-foreground">{label}</p>
+        <p className="line-clamp-2 text-xs leading-snug text-muted-foreground">{t(label)}</p>
         {Icon && (
           <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md bg-primary-soft text-on-primary-soft", tone === "warn" && "bg-warn-soft text-warn", tone === "bad" && "bg-bad-soft text-bad")}>
             <Icon className="size-3.5" aria-hidden />
@@ -175,7 +183,7 @@ export function Stat({
       <p className="num mt-1.5 truncate text-lg font-semibold tracking-tight sm:text-[22px]" title={typeof value === "string" ? value : undefined}>{value}</p>
       {hint && (
         <p className={cn("mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground", tone === "warn" && "text-warn", tone === "bad" && "text-bad")}>
-          <span className="truncate">{hint}</span>
+          <span className="truncate">{tn(hint)}</span>
           {to && <ChevronRight className="ml-auto size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" aria-hidden />}
         </p>
       )}
@@ -200,7 +208,7 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
   return (
     <div className="flex flex-col items-center px-4 py-10 text-center">
       <Inbox className="mb-2 size-5 text-muted-foreground" aria-hidden />
-      <p className="text-[13px] font-medium">{title}</p>
+      <p className="text-[13px] font-medium">{t(title)}</p>
       {children && <p className="mt-1 max-w-sm text-xs text-muted-foreground">{children}</p>}
     </div>
   );
@@ -211,7 +219,7 @@ export function DefinitionList({ items }: { items: [string, ReactNode][] }) {
     <dl className="grid grid-cols-2 gap-x-4 gap-y-3 p-4 sm:grid-cols-4">
       {items.map(([label, value]) => (
         <div key={label} className="min-w-0">
-          <dt className="text-xs text-muted-foreground">{label}</dt>
+          <dt className="text-xs text-muted-foreground">{t(label)}</dt>
           <dd className="mt-0.5 text-[13px] font-medium break-words">{value}</dd>
         </div>
       ))}

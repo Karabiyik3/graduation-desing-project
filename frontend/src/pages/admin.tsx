@@ -8,7 +8,8 @@ import { Badge, PageHeader, StatusBadge, Tabs, attempt, useTab } from "@/compone
 import { api } from "@/lib/api";
 import { useIntegrations } from "@/lib/integrations";
 import { LIVE } from "@/lib/mode";
-import { ROLE_LABELS } from "@/data/permissions";
+import { PERMISSION_LABELS, ROLE_LABELS, can, type Permission } from "@/data/permissions";
+import { Check } from "lucide-react";
 import { updateUser, useDb } from "@/data/store";
 import type { AppUser, AuditEvent, Role } from "@/data/types";
 import { dateTime } from "@/lib/format";
@@ -113,7 +114,7 @@ export function AuditPage() {
   ];
   return (
     <>
-      <PageHeader title="Audit Log" description="Successful and rejected actions, listed read-only." />
+      <PageHeader title="Audit log" description="Successful and rejected actions, listed read-only." />
       {LIVE && <Tabs value={tab} onChange={setTab} tabs={[{ id: "audit", label: "Audit log" }, { id: "messages", label: "Outgoing messages" }]} />}
       {LIVE && tab === "messages" ? <MessagesPanel /> : <Card>
         <DataTable
@@ -133,6 +134,42 @@ export function AuditPage() {
           }
         />
       </Card>}
+    </>
+  );
+}
+
+/** Read-only matrix of the role permissions the screens use. The backend enforces the same scopes. */
+export function PermissionsPage() {
+  const roles = Object.keys(ROLE_LABELS) as Role[];
+  const permissions = Object.keys(PERMISSION_LABELS) as Permission[];
+  return (
+    <>
+      <PageHeader title="Role permissions" description="Which role can do what. Roles are changed on the Users screen; the permissions of a role are fixed." />
+      <Card>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-[13px]">
+            <caption className="sr-only">Role permissions</caption>
+            <thead>
+              <tr className="border-b text-xs text-muted-foreground">
+                <th scope="col" className="px-3 py-2 text-left font-medium">Permission</th>
+                {roles.map((r) => <th key={r} scope="col" className="px-2 py-2 text-center font-medium whitespace-nowrap">{ROLE_LABELS[r]}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {permissions.map((p) => (
+                <tr key={p} className="border-b last:border-b-0">
+                  <th scope="row" className="px-3 py-1.5 text-left font-normal"><span className="font-medium">{PERMISSION_LABELS[p]}</span><span className="num ml-2 text-[11px] text-muted-foreground">{p}</span></th>
+                  {roles.map((r) => (
+                    <td key={r} className="px-2 py-1.5 text-center">
+                      {can(r, p) ? <Check className="mx-auto size-4 text-ok" aria-label="Allowed" /> : <span className="text-muted-foreground" aria-label="Not allowed">·</span>}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
     </>
   );
 }

@@ -56,7 +56,7 @@ public sealed class ReportService(ErpDbContext db, TimeProvider time)
                            join account in db.Set<Account>() on line.AccountId equals account.Id
                            where line.JournalId == id
                            orderby account.Code, line.Id
-                           select new JournalPostingLine(line.Id, account.Id, account.Code, account.Name, line.Debit, line.Credit)).ToArrayAsync(ct);
+                           select new JournalPostingLine(line.Id, account.Id, account.Code, account.Name, line.Debit, line.Credit, line.CostCenter)).ToArrayAsync(ct);
         return new(journal, lines);
     }
 
@@ -76,7 +76,8 @@ public sealed class ReportService(ErpDbContext db, TimeProvider time)
             var query = db.Set<Partner>().OrderBy(x => x.Code).Select(partner => new { partner.Id, partner.Code, partner.Kind,
                 Invoiced = db.Set<Invoice>().Where(x => x.PartnerId == partner.Id && x.CreatedAt < end).Sum(x => x.Total),
                 Paid = db.Set<Payment>().Where(x => x.PartnerId == partner.Id && x.CreatedAt < end).Sum(x => x.Amount),
-                Allocated = (from a in db.Set<Allocation>() join p in db.Set<Payment>() on a.PaymentId equals p.Id where p.PartnerId == partner.Id && p.CreatedAt < end select a.Amount).Sum() });
+                Allocated = (from a in db.Set<Allocation>() join p in db.Set<Payment>() on a.PaymentId equals p.Id where p.PartnerId == partner.Id && p.CreatedAt < end select a.Amount).Sum(),
+                Credited = db.Set<CreditNote>().Where(x => x.PartnerId == partner.Id && x.CreatedAt < end).Sum(x => x.Total) });
             return await PageAsync(query, page, pageSize, ct);
         }
         Rules.Require(kind == "CashMovements", "invalid_report_kind", "Choose TrialBalance, PartnerBalances or CashMovements.");

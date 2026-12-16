@@ -206,7 +206,8 @@ public static class DatabaseMaintenance
             (SELECT COUNT(*) FROM (SELECT journal_id FROM erp.journal_lines GROUP BY journal_id HAVING SUM(debit)<>SUM(credit)) bad_journals) +
             (SELECT COUNT(*) FROM (SELECT m.id FROM erp.stock_movements m JOIN erp.stock_lines l ON l.movement_id=m.id
                 WHERE m.kind='Transfer' GROUP BY m.id HAVING SUM(signed_quantity)<>0 OR SUM(signed_value)<>0) bad_transfers) +
-            (SELECT COUNT(*) FROM erp.invoices i WHERE (SELECT COALESCE(SUM(a.amount),0) FROM erp.allocations a WHERE a.invoice_id=i.id)>i.total) +
+            (SELECT COUNT(*) FROM erp.invoices i WHERE (SELECT COALESCE(SUM(a.amount),0) FROM erp.allocations a WHERE a.invoice_id=i.id)
+                + (SELECT COALESCE(SUM(c.total),0) FROM erp.credit_notes c WHERE c.invoice_id=i.id)>i.total) +
             (SELECT COUNT(*) FROM erp.payments p WHERE (SELECT COALESCE(SUM(a.amount),0) FROM erp.allocations a WHERE a.payment_id=p.id)>p.amount) +
             (SELECT COUNT(*) FROM erp.energy_observations o WHERE (SELECT COALESCE(SUM(a.quantity),0) FROM erp.energy_allocations a WHERE a.observation_id=o.id)>COALESCE(o.quantity,0)) +
             (SELECT COUNT(*) FROM (SELECT leg_id FROM erp.transport_shares GROUP BY leg_id HAVING SUM(share)>1) bad_shares)

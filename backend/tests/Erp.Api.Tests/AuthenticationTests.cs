@@ -66,7 +66,7 @@ public sealed class AuthenticationTests
             ["Erp:Enabled"] = "false", ["Auth:Issuer"] = Issuer, ["Auth:Audience"] = "authenticated", ["Auth:SigningSecret"] = Key
         })));
 
-    internal static string Token(string key, string issuer, string audience, string role, string subject, bool expired) => new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
-        issuer, audience, [new Claim("sub", subject), new Claim("role", role)], DateTime.UtcNow.AddHours(-2),
+    internal static string Token(string key, string issuer, string audience, string role, string subject, bool expired, string? aal = null) => new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
+        issuer, audience, aal is null ? [new Claim("sub", subject), new Claim("role", role)] : [new Claim("sub", subject), new Claim("role", role), new Claim("aal", aal)], DateTime.UtcNow.AddHours(-2),
         expired ? DateTime.UtcNow.AddHours(-1) : DateTime.UtcNow.AddMinutes(5), new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256)));
 }

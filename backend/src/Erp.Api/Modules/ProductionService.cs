@@ -58,7 +58,47 @@ public sealed class ProductionService(ErpDbContext db, InventoryService inventor
     {
         var requirements = await RequirementsAsync(input.RecipeId, input.WarehouseId, input.Quantity, ct);
         var order = new ProductionOrder { Number = Rules.Text(input.Number, 80), BomId = input.RecipeId, WarehouseId = input.WarehouseId, Planned = input.Quantity, Status = "Planned" };
+        if (input.WorkCenterId is not null)
+            Rules.Require((await db.Set<WorkCenter>().FindAsync([input.WorkCenterId.Value], ct))?.Active == true, "inactive_work_center", "Use an active work center.");
+        Rules.Require(input.PlannedHours is >= 0 and <= 10000, "invalid_planned_hours", "Planned hours must be 0 to 10000.");
+        Rules.Precision(input.PlannedHours, 2);
+        order.WorkCenterId = input.WorkCenterId; order.PlannedStart = input.PlannedStart; order.PlannedHours = input.PlannedHours;
         db.Add(order); await db.SaveChangesAsync(ct); return new(order.Id, order.Version, requirements);
+    }
+
+    public async Task<WorkCenterDto> WorkCenterAsync(WorkCenterInput input, CancellationToken ct)
+    {
+        var center = input.Id is null ? new WorkCenter() : Rules.Found(await db.Set<WorkCenter>().FindAsync([input.Id.Value], ct));
+        if (input.Id is not null) Rules.Version(center.Version, input.ExpectedVersion);
+        Rules.Require(input.HoursPerDay is > 0 and <= 24, "invalid_capacity", "A work center runs more than 0 and at most 24 hours a day.");
+        Rules.Precision(input.HoursPerDay, 2);
+        center.Code = Rules.Text(input.Code, 40); center.Name = Rules.Text(input.Name); center.HoursPerDay = input.HoursPerDay; center.Active = input.Active;
+        if (input.Id is null) db.Add(center);
+        await db.SaveChangesAsync(ct);
+        return new(center.Id, center.Code, center.Name, center.HoursPerDay, center.Active, center.Version);
+    }
+
+    /// <summary>Records a quality result for a completed batch or a goods receipt. A failed result does not move stock by itself.</summary>
+    public async Task<InspectionDto> InspectAsync(InspectionInput input, ActorDto actor, CancellationToken ct)
+    {
+        Rules.Require(input.Result is "Passed" or "Failed", "invalid_result", "Choose Passed or Failed.");
+        Rules.Require((input.ProductionOrderId is null) != (input.ReceiptId is null), "invalid_inspection_target", "Inspect exactly one batch or one receipt.");
+        var note = Rules.OptionalText(input.Note, 500);
+        Rules.Require(input.Result == "Passed" || note is not null, "reason_required", "A failed inspection needs a note.");
+        if (input.ProductionOrderId is not null)
+        {
+            Rules.Require(actor.Permissions.Contains(Identity.Capabilities.Production), "permission_denied", "Only production can inspect a batch.", 403);
+            var order = Rules.Found(await db.Set<ProductionOrder>().FindAsync([input.ProductionOrderId.Value], ct));
+            Rules.Require(order.Status == "Completed", "invalid_order_state", "Only a completed batch can be inspected.", 409);
+        }
+        else
+        {
+            Rules.Require(actor.Permissions.Contains(Identity.Capabilities.Receive), "permission_denied", "Only the warehouse can inspect a receipt.", 403);
+            Rules.Found(await db.Set<Receipt>().FindAsync([input.ReceiptId!.Value], ct));
+        }
+        var row = new QualityInspection { ProductionOrderId = input.ProductionOrderId, ReceiptId = input.ReceiptId, Result = input.Result, Note = note };
+        db.Add(row); await db.SaveChangesAsync(ct);
+        return new(row.Id, row.ProductionOrderId, row.ReceiptId, row.Result, row.Note, row.CreatedAt, row.CreatedBy);
     }
 
     public async Task<CompletionResult> CompleteAsync(Guid id, CompletionInput input, Guid requestId, CancellationToken ct)
@@ -99,6 +139,7 @@ public sealed class ProductionService(ErpDbContext db, InventoryService inventor
         var journal = await finance.PostAsync("Production", id, requestId,
             [new(inv, total, 0), new(inv, 0, materialCost), new(await finance.AccountAsync("LABOR_CLEARING", ct), 0, labor), new(await finance.AccountAsync("OVERHEAD_CLEARING", ct), 0, overhead)], "Synthetic production costs", ct);
         order.Accepted = input.Accepted; order.Rejected = input.Rejected; order.TotalCost = total;
+        order.RejectReason = input.Rejected > 0 ? Rules.OptionalText(input.RejectReason, 160) : null;
         order.Status = "Completed"; order.MovementId = posting.Movement.Id; order.JournalId = journal.Id;
         await db.SaveChangesAsync(ct);
         return new(id, posting.Movement.Id, journal.Id, total, decimal.Round(total / input.Accepted, 4, MidpointRounding.AwayFromZero), order.Version);

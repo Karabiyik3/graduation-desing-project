@@ -9,6 +9,8 @@ public sealed class ErpOptions
     public bool Enabled { get; set; }
     public string RuntimeConnection { get; set; } = "";
     public string MigrationConnection { get; set; } = "";
+    /// <summary>When true, administrators and accountants need a two-step (aal2) Supabase session for every protected endpoint except /me.</summary>
+    public bool RequireMfaForPrivilegedRoles { get; set; }
 }
 
 public sealed class AuthOptions
