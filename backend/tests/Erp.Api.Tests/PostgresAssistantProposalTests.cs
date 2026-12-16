@@ -119,6 +119,42 @@ public sealed class PostgresAssistantProposalTests
     }
 
     [PostgresFact]
+    public async Task New_pages_enforce_scope_and_exclude_private_fields()
+    {
+        var model = new ScriptedModel(("read_current_page", "{}"));
+        await using var f = await PostgresFixture.CreateAsync(services: s => s.AddScoped<IModelGateway>(_ => model));
+        var own = await f.SendAsync<PurchaseRequestInput, PurchaseRequestDto>("Employee", "/api/v1/purchase-requests", new(f.Raw, 2, "Sensitive text"));
+        var other = await f.SendAsync<PurchaseRequestInput, PurchaseRequestDto>("Warehouse Officer", "/api/v1/purchase-requests", new(f.Raw, 3, "Private reason"));
+        var requests = new AssistantPageContext("purchase-requests");
+        Assert.True((await AskAsync(f, "Employee", "List my requests", requests)).Grounded);
+        var result = model.Results.Last()["page_data"]!.ToJsonString();
+        Assert.Contains(own.Number, result);
+        Assert.DoesNotContain(other.Number, result);
+        Assert.DoesNotContain("Sensitive text", result);
+        await AskAsync(f, "Purchasing Officer", "List requests", requests);
+        Assert.Contains(other.Number, model.Results.Last()["page_data"]!.ToJsonString());
+        foreach (var denied in new AssistantPageContext[] { new("finance-reports", "vat"), new("admin/permissions") })
+            Assert.Equal("permission_denied", Assert.Single((await AskAsync(f, "Employee", "Summarize", denied)).Tools).Code);
+        await AskAsync(f, "Employee", "My session?", new("account/security"));
+        var session = model.Results.Last()["page_data"]!.AsObject();
+        Assert.Equal(3, session.Count);
+        Assert.False(session["currentSessionHasMfa"]!.GetValue<bool>());
+        await AskAsync(f, "Administrator", "Which roles can approve?", new("admin/permissions"));
+        Assert.Contains("commerce.approve", model.Results.Last()["page_data"]!.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData("finance-reports", "unknown")]
+    [InlineData("admin/permissions", "vat")]
+    [InlineData("purchase-requests", "cash")]
+    [InlineData("account/security", "secret")]
+    public void Unsupported_new_page_contexts_fail_closed(string page, string tab)
+    {
+        Assert.Throws<Erp.Api.Domain.DomainException>(() => new AssistantPageContext(page, tab).Validate());
+        Assert.Throws<Erp.Api.Domain.DomainException>(() => new AssistantPageContext(page, RecordId: Guid.NewGuid()).Validate());
+    }
+
+    [PostgresFact]
     public async Task Every_list_page_and_tab_has_an_authorized_read()
     {
         await using var f = await PostgresFixture.CreateAsync();
@@ -129,6 +165,8 @@ public sealed class PostgresAssistantProposalTests
             ("Accountant", "invoices", ["sales", "purchase"]), ("Accountant", "payments", [null]), ("Accountant", "accounting", ["journal", "trial"]),
             ("Production Planner", "production", ["orders", "boms", "report"]), ("HR Officer", "hr", ["employees", "leave", "time", "payroll"]),
             ("HR Officer", "recruitment", [null]), ("Warehouse Officer", "sustainability", ["indicators", "observations", "allocations", "transport"]),
+            ("Accountant", "finance-reports", ["receivables", "payables", "cash", "vat", "statements", "budget", "costcenters"]),
+            ("Employee", "purchase-requests", [null]), ("Employee", "account/security", [null]), ("Administrator", "admin/permissions", [null]),
             ("Administrator", "admin/users", [null]), ("Administrator", "admin/audit", ["audit", "messages"]),
         ];
         foreach (var (role, page, tabs) in pages)

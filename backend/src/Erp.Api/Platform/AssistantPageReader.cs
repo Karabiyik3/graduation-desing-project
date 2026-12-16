@@ -14,6 +14,8 @@ public sealed record AssistantPageContext(string Page, string? Tab = null, Guid?
     {
         var valid = Page switch
         {
+            "finance-reports" => RecordId is null && Tab is "receivables" or "payables" or "cash" or "vat" or "statements" or "budget" or "costcenters",
+            "account/security" or "admin/permissions" or "purchase-requests" or
             "dashboard" or "my-leave" or "partners" or "payments" or "admin/users" => Tab is null && RecordId is null,
             "sales" or "purchasing" or "recruitment" => Tab is null,
             "production" when RecordId is null => Tab is "orders" or "boms" or "report",
@@ -51,13 +53,24 @@ public sealed class AssistantPageReader(ErpDbContext db, ActorAccess access, Rep
             "recruitment" => [Capabilities.Recruit],
             "admin/users" => [Capabilities.Users],
             "admin/audit" => [Capabilities.Audit],
-            "dashboard" => [],
+            "account/security" or "dashboard" => [],
+            "admin/permissions" => [Capabilities.Users],
+            "finance-reports" => [Capabilities.FinanceRead],
+            "purchase-requests" => [Capabilities.StockRead, Capabilities.Production, Capabilities.OwnLeave, Capabilities.Purchase, Capabilities.PurchaseDraft],
             _ => throw new InvalidOperationException(),
         };
         var actor = await access.RequireAsync(ct, caps);
         var id = page.RecordId;
         object data = page.Page switch
         {
+            "account/security" => new { currentSessionHasMfa = access.SessionHasMfa, privilegedActionsRequireMfa = access.RequiresMfa(actor),
+                scope = "Current session only. Enrollment status is not available. Never ask for codes or secrets." },
+            "admin/permissions" => await (from grant in db.Set<RolePermission>()
+                join role in db.Set<Role>() on grant.RoleId equals role.Id
+                join permission in db.Set<Permission>() on grant.PermissionId equals permission.Id
+                orderby role.Name, permission.Code select new { role = role.Name, permission = permission.Code }).ToArrayAsync(ct),
+            "purchase-requests" => await RequestsAsync(actor, ct),
+            "finance-reports" => await FinanceReportAsync(page.Tab!, ct),
             "dashboard" => await reports.DashboardAsync(actor, ct),
             "my-leave" => (await tools.GetOwnLeaveContextAsync(time.GetUtcNow().Year, ct)).Data,
             "sales" or "purchasing" => await OrdersAsync(page, actor, ct),
@@ -96,6 +109,79 @@ public sealed class AssistantPageReader(ErpDbContext db, ActorAccess access, Rep
         return new(data, time.GetUtcNow(), $"Current ERP view: {view}. Page samples include their total where available.", ["page:" + view]);
     }
 
+    private async Task<object> RequestsAsync(ActorDto actor, CancellationToken ct)
+    {
+        var all = PurchaseRequestService.CanBuy(actor);
+        var visible = db.Set<PurchaseRequest>().Where(x => all || x.CreatedBy == actor.Id);
+        return new
+        {
+            scope = all ? "All requests" : "Own requests only",
+            byStatus = await visible.GroupBy(x => x.Status).Select(g => new { status = g.Key, count = g.Count() }).ToArrayAsync(ct),
+            recent = await (from request in visible join product in db.Set<Product>() on request.ProductId equals product.Id
+                orderby request.CreatedAt descending, request.Id
+                select new { request.Number, product = product.Code, request.Quantity, request.Status }).Take(10).ToArrayAsync(ct)
+        };
+    }
+
+    private async Task<object> FinanceReportAsync(string tab, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        if (tab == "cash") return (await tools.GetCashFlowForecastAsync(ct)).Data;
+        if (tab is "receivables" or "payables")
+        {
+            var kind = tab == "receivables" ? "Sale" : "Purchase";
+            var balances = await db.Set<Invoice>().Where(i => i.Kind == kind).Select(i => new
+            {
+                i.DueDate, i.CreatedAt,
+                open = i.Total - db.Set<Allocation>().Where(a => a.InvoiceId == i.Id).Sum(a => a.Amount)
+                    - db.Set<CreditNote>().Where(c => c.InvoiceId == i.Id).Sum(c => c.Total)
+            }).ToArrayAsync(ct);
+            var open = balances.Where(i => i.open > 0).ToArray();
+            return new { today, kind, total = open.Sum(i => i.open),
+                ageing = open.GroupBy(i => (today.DayNumber - (i.DueDate ?? DateOnly.FromDateTime(i.CreatedAt.UtcDateTime).AddDays(30)).DayNumber) switch
+                {
+                    <= 0 => "Not due", <= 30 => "1–30", <= 60 => "31–60", <= 90 => "61–90", _ => "90+"
+                }).Select(g => new { daysLate = g.Key, amount = g.Sum(i => i.open), count = g.Count() }).ToArray() };
+        }
+        if (tab == "vat")
+        {
+            var taxes = from l in db.Set<InvoiceLine>() join i in db.Set<Invoice>() on l.InvoiceId equals i.Id
+                        select new { i.Kind, l.Tax };
+            var output = await taxes.Where(x => x.Kind == "Sale").SumAsync(x => x.Tax, ct)
+                - await db.Set<CreditNote>().SumAsync(x => x.Tax, ct);
+            var input = await taxes.Where(x => x.Kind == "Purchase").SumAsync(x => x.Tax, ct);
+            return new { scope = "All periods, after credit notes", output, input, net = output - input };
+        }
+
+        var lines = from l in db.Set<JournalLine>() join j in db.Set<Journal>() on l.JournalId equals j.Id
+                    join a in db.Set<Account>() on l.AccountId equals a.Id
+                    select new { l.AccountId, l.CostCenter, l.Debit, l.Credit, j.PostedAt, a.Kind, a.Code };
+        if (tab == "costcenters")
+            return new { scope = "All periods, assigned lines only", centers = await reports.PageAsync(
+                lines.Where(x => x.CostCenter != null && x.CostCenter != "").GroupBy(x => x.CostCenter)
+                    .Select(g => new { center = g.Key, netDebit = g.Sum(x => x.Debit - x.Credit) })
+                    .OrderByDescending(x => x.netDebit).ThenBy(x => x.center), 1, 20, ct) };
+        if (tab == "budget")
+        {
+            var start = new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, TimeSpan.Zero);
+            var end = start.AddMonths(1);
+            var period = start.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+            var monthly = lines.Where(x => x.PostedAt >= start && x.PostedAt < end);
+            var accounts = db.Set<Account>().Select(a => new
+            {
+                a.Code, a.Kind,
+                budget = db.Set<Budget>().Where(b => b.AccountId == a.Id && b.Period == period).Select(b => (decimal?)b.Amount).FirstOrDefault(),
+                actual = monthly.Where(x => x.AccountId == a.Id).Sum(x => x.Kind == "Revenue" ? x.Credit - x.Debit : x.Debit - x.Credit)
+            });
+            return new { period, scope = "Current UTC month, independent of local filters",
+                rows = await reports.PageAsync(accounts.Where(a => a.budget != null || ((a.Kind == "Expense" || a.Kind == "Revenue") && a.actual != 0))
+                    .OrderBy(a => a.Code), 1, 20, ct) };
+        }
+        return new { scope = "All posted periods", balances = await lines.GroupBy(x => x.Kind)
+            .Select(g => new { kind = g.Key, debit = g.Sum(x => x.Debit), credit = g.Sum(x => x.Credit) }).ToArrayAsync(ct) };
+    }
+
     private async Task<object> OrdersAsync(AssistantPageContext page, ActorDto actor, CancellationToken ct)
     {
         var sales = page.Page == "sales";
@@ -109,7 +195,8 @@ public sealed class AssistantPageReader(ErpDbContext db, ActorAccess access, Rep
     private async Task<object> InvoicesAsync(AssistantPageContext page, CancellationToken ct)
     {
         var records = db.Set<Invoice>().Select(x => new { x.Id, x.Kind, x.Number, x.Total, x.Status, x.DueDate,
-            outstanding = x.Total - db.Set<Allocation>().Where(a => a.InvoiceId == x.Id).Sum(a => a.Amount) });
+            outstanding = x.Total - db.Set<Allocation>().Where(a => a.InvoiceId == x.Id).Sum(a => a.Amount)
+                - db.Set<CreditNote>().Where(n => n.InvoiceId == x.Id).Sum(n => n.Total) });
         if (page.RecordId is Guid id) return Rules.Found(await records.SingleOrDefaultAsync(x => x.Id == id, ct));
         return await reports.PageAsync(records.Where(x => x.Kind == (page.Tab == "sales" ? "Sale" : "Purchase")).OrderBy(x => x.Number), 1, 10, ct);
     }

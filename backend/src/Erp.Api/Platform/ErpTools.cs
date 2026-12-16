@@ -22,7 +22,7 @@ public sealed class ErpTools(ActorAccess access, ReportService reports, Producti
     {
         await access.RequireAsync(ct, Capabilities.FinanceRead, Capabilities.FinanceSummary);
         var forecast = await insights.CashFlowAsync(ct);
-        return new(forecast, forecast.AsOfUtc, forecast.Method, ["invoices:open", "allocations", "journal-lines:cash-accounts"]);
+        return new(forecast, forecast.AsOfUtc, forecast.Method, ["invoices:open", "allocations", "credit-notes", "journal-lines:cash-accounts"]);
     }
     public async Task<ToolResult<AnomalyDto[]>> GetAnomaliesAsync(Guid? sourceId, CancellationToken ct)
     {

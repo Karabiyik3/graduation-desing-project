@@ -11,6 +11,10 @@ export interface AssistantPage {
 }
 
 const tabs: Record<string, Record<string, string>> = {
+  "finance-reports": {
+    receivables: "Receivables ageing", payables: "Payables ageing", cash: "Cash forecast",
+    vat: "VAT", statements: "Income & balance sheet", budget: "Budget vs actual", costcenters: "Cost centers",
+  },
   inventory: { balances: "Balances", movements: "Movement ledger" },
   catalog: { products: "Products", warehouses: "Warehouses" },
   invoices: { sales: "Sales", purchase: "Purchases" },
@@ -22,6 +26,16 @@ const tabs: Record<string, Record<string, string>> = {
 };
 
 const starters: Record<string, string> = {
+  "account/security": "Does my current session satisfy two-step verification?",
+  "purchase-requests": "Show recent purchase requests I can access and their status.",
+  "admin/permissions": "Which roles can approve purchases?",
+  "finance-reports/receivables": "How much do customers owe us by overdue period?",
+  "finance-reports/payables": "How much do we owe suppliers by overdue period?",
+  "finance-reports/cash": "Summarize expected cash flow for the next 90 days.",
+  "finance-reports/vat": "Summarize sales and purchase VAT after credit notes.",
+  "finance-reports/statements": "Summarize posted balances by account type.",
+  "finance-reports/budget": "Compare this month’s budget with actual postings.",
+  "finance-reports/costcenters": "Which cost centers have the highest net debits?",
   dashboard: "Summarize the figures available on my dashboard.",
   "my-leave": "How many days of annual leave do I have left?",
   sales: "Show me some sales orders and their current status.",

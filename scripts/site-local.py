@@ -71,10 +71,10 @@ def main():
             backend = subprocess.Popen([dotnet, 'bin/Debug/net10.0/Erp.Api.dll', '--urls', api_url],
                                        cwd=API, env=backend_env)
             processes.append(backend)
-            deadline = time.monotonic() + (75 if shared else 30)
+            deadline = time.monotonic() + 120
             api_ready = False
             while backend.poll() is None and time.monotonic() < deadline:
-                api_ready = ready(api_url, timeout=8 if shared else 2)
+                api_ready = ready(api_url, timeout=8)
                 if api_ready and backend.poll() is None:
                     break
                 time.sleep(0.5)

@@ -87,12 +87,13 @@ public sealed class InsightService(ErpDbContext db, TimeProvider time, IOptions<
         {
             i.Kind, i.Total, i.DueDate, i.CreatedAt,
             Paid = db.Set<Allocation>().Where(a => a.InvoiceId == i.Id).Sum(a => (decimal?)a.Amount) ?? 0,
+            Credited = db.Set<CreditNote>().Where(n => n.InvoiceId == i.Id).Sum(n => (decimal?)n.Total) ?? 0,
         }).ToListAsync(ct);
 
         var open = invoices.Select(i => new
         {
             Receivable = i.Kind == "Sale",
-            Outstanding = i.Total - i.Paid,
+            Outstanding = i.Total - i.Paid - i.Credited,
             Days = (i.DueDate ?? DateOnly.FromDateTime(i.CreatedAt.UtcDateTime).AddDays(30)).DayNumber - today.DayNumber,
         }).Where(i => i.Outstanding > 0).ToList();
 
@@ -114,7 +115,7 @@ public sealed class InsightService(ErpDbContext db, TimeProvider time, IOptions<
             open.Where(i => i.Receivable && i.Days < 0).Sum(i => i.Outstanding), open.Where(i => !i.Receivable && i.Days < 0).Sum(i => i.Outstanding),
             open.Where(i => i.Receivable && i.Days > 90).Sum(i => i.Outstanding), open.Where(i => !i.Receivable && i.Days > 90).Sum(i => i.Outstanding),
             "Opening cash = posted balance of Cash/Bank accounts. Each window adds open sales invoices and subtracts open purchase invoices by due date " +
-            "(invoice total minus allocated payments; missing due date = invoice date + 30 days). Overdue items count in the first window. No sales or purchase forecast is assumed.",
+            "(invoice total less allocations and credit notes, missing due date = invoice date + 30 days). Overdue items count in the first window. No sales or purchase forecast is assumed.",
             [.. buckets]);
     }
 

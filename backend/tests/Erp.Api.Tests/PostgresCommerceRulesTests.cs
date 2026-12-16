@@ -1,4 +1,7 @@
 using System.Net;
+using System.Text.Json;
+using Erp.Api.Platform;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 using Erp.Api.Persistence;
@@ -74,6 +77,18 @@ public sealed class PostgresCommerceRulesTests
         var note = await f.SendAsync<CreditNoteInput, CreditNoteResult>("Accountant", $"/api/v1/invoices/{invoice.Id}/credit-notes", new("TEST-CN-1", [new(f.Raw, 1)], "Damaged unit returned", f.A));
         Assert.Equal(24, note.Total); Assert.Equal(48, note.InvoiceOutstanding); Assert.NotNull(note.MovementId);
         var balance = await f.BalanceAsync(f.Raw); Assert.Equal(8, balance.Quantity); Assert.Equal(80, balance.InventoryValue);
+        await using (var scope = f.Scope("Accountant"))
+        {
+            var reader = scope.ServiceProvider.GetRequiredService<AssistantPageReader>();
+            var snapshot = await reader.ReadAsync(new("finance-reports", "receivables"), default);
+            Assert.Equal(48m, JsonSerializer.SerializeToElement(snapshot.Data).GetProperty("total").GetDecimal());
+            var vat = await reader.ReadAsync(new("finance-reports", "vat"), default);
+            Assert.Equal(8m, JsonSerializer.SerializeToElement(vat.Data).GetProperty("net").GetDecimal());
+            var flow = Assert.IsType<CashFlowDto>((await reader.ReadAsync(new("finance-reports", "cash"), default)).Data);
+            Assert.Equal(48m, flow.Buckets.Sum(b => b.Receivables) + flow.LaterReceivables);
+            var detailPage = await reader.ReadAsync(new("invoices", RecordId: invoice.Id), default);
+            Assert.Equal(48m, JsonSerializer.SerializeToElement(detailPage.Data).GetProperty("outstanding").GetDecimal());
+        }
         // More than the remaining invoiced quantity, or paying more than the reduced balance, is refused.
         Assert.Equal(HttpStatusCode.Conflict, await f.StatusAsync("Accountant", $"/api/v1/invoices/{invoice.Id}/credit-notes", new CreditNoteInput("TEST-CN-2", [new(f.Raw, 3)], "Too many", null)));
         Assert.Equal(HttpStatusCode.Conflict, await f.StatusAsync("Accountant", "/api/v1/payments", new PaymentInput(customer.Id, f.Cash, 72, [new(invoice.Id, 72)])));
