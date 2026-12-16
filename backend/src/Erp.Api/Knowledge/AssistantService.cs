@@ -233,7 +233,17 @@ public sealed partial class AssistantService(
     private async Task<JsonNode> SearchDocumentsAsync(string query, CancellationToken ct)
     {
         if (query.Trim().Length == 0) return Failure("search_documents", "empty_query", "Provide a search query.");
-        var vector = (await model.EmbedAsync([query], EmbeddingPurpose.Query, null, ct))[0];
+        float[] vector;
+        try
+        {
+            vector = (await model.EmbedAsync([query], EmbeddingPurpose.Query, null, ct))[0];
+        }
+        catch (DomainException ex) when (ex.Code == "ai_model_unavailable")
+        {
+            // The embedding provider is down (e.g. Gemini offline while the local model answers): ERP tools still work.
+            return Failure("search_documents", "search_unavailable",
+                "Company document search is unavailable right now. Say that policies could not be checked; do not answer policy questions from memory.");
+        }
         var hits = (await store.SearchAsync(vector, model.EmbeddingModelId, _actor.Id, _opt.TopK, ct))
             .Where(h => h.Distance <= _opt.MaxDistance).ToList();
 

@@ -19,6 +19,12 @@ public sealed class KnowledgeOptions
     public long MaxUploadBytes { get; set; } = 2 * 1024 * 1024;
 
     public bool UsesOllama => string.Equals(Provider, "Ollama", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// With Provider "Gemini": answer a turn with the local Ollama generation model (section "Ollama") when Gemini is
+    /// unavailable before any tool ran. Off by default because it needs Ollama and the model on the machine.
+    /// </summary>
+    public bool LocalFallback { get; set; }
 }
 
 public sealed class GeminiOptions

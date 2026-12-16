@@ -27,6 +27,10 @@ Aynı model bağlantısı B15–B17 ve B20c özelliklerini de çalıştırır: b
 
 4. **Demo geçmişi.** Site çalışırken **Demo: ornek is hareketlerini yaz** görevi (`scripts/demo-activity.py`) normal API'den sentetik tedarikçi, sipariş, üretim, satış, fatura, enerji ve bir ilan + üç CV yazar. Tahmin, anomali ve işe alım ekranları bu geçmişle anlamlıdır. Tekrar çalıştırmak bir şey yazmaz.
 
+## Gemini + yerel yedek (`LocalFallback`)
+
+`"Provider": "Gemini"` ile birlikte `"LocalFallback": true` verilirse Gemini cevap veremediğinde (bağlantı yok, kota/token bitti, yoğunluk, zaman aşımı, anahtar reddi) aynı tur `Ollama.GenerationModel` ile cevaplanır. Bir araç çalıştıktan sonra tur tekrarlanmaz. Belge araması Gemini embedding'ine bağlı kalır; Gemini kesikken "kullanılamıyor" bilgisi döner, ERP araçları çalışır. API açılırken yerel model belleğe yüklenir. Durum ucu her iki modeli de gösterir. Sunum makinesi kurulumu: [MAC-DEMO-SETUP.md](MAC-DEMO-SETUP.md).
+
 ## Açık kaynak model (Ollama)
 
 [Ollama](https://ollama.com) kurulduktan sonra:

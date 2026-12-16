@@ -22,9 +22,15 @@ public static class KnowledgeModule
         services.AddSingleton<KnowledgeDatabase>();
         services.AddScoped<KnowledgeStore>();
         services.AddScoped<ErpLookup>();
-        services.AddScoped<IModelGateway>(sp => sp.GetRequiredService<IOptions<KnowledgeOptions>>().Value.UsesOllama
-            ? ActivatorUtilities.CreateInstance<OllamaGateway>(sp)
-            : ActivatorUtilities.CreateInstance<GeminiGateway>(sp));
+        services.AddScoped<IModelGateway>(sp =>
+        {
+            var opt = sp.GetRequiredService<IOptions<KnowledgeOptions>>().Value;
+            if (opt.UsesOllama) return ActivatorUtilities.CreateInstance<OllamaGateway>(sp);
+            var gemini = ActivatorUtilities.CreateInstance<GeminiGateway>(sp);
+            return opt.LocalFallback
+                ? new LocalFallbackGateway(gemini, ActivatorUtilities.CreateInstance<OllamaGateway>(sp), sp.GetRequiredService<ILogger<LocalFallbackGateway>>())
+                : gemini;
+        });
         services.AddScoped<DocumentService>();
         services.AddScoped<Erp.Api.Platform.AssistantPageReader>();
         services.AddScoped<AssistantService>();
@@ -32,6 +38,7 @@ public static class KnowledgeModule
         services.AddScoped<DocumentProposalService>();
         services.AddScoped<RecruitmentAiService>();
         services.AddHostedService<IngestionWorker>();
+        services.AddHostedService<LocalModelWarmup>();
         return services;
     }
 
@@ -93,6 +100,23 @@ public static class KnowledgeModule
         }
 
         var keyConfigured = !string.IsNullOrWhiteSpace(opt.Gemini.ApiKey) || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GEMINI_API_KEY"));
+        if (model is LocalFallbackGateway fallback && fallback.Local is OllamaGateway local)
+        {
+            string localState;
+            var localReady = false;
+            try
+            {
+                var installed = await local.ListModelsAsync(ct);
+                localReady = installed.Any(i => i == opt.Ollama.GenerationModel || i == opt.Ollama.GenerationModel + ":latest");
+                localState = localReady ? $"local fallback {local.GenerationModelId} ready" : "local fallback model missing; run: ollama pull " + opt.Ollama.GenerationModel;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                localState = "local fallback not reachable at " + opt.Ollama.BaseUrl;
+            }
+            return new("Gemini + local fallback", fallback.Primary.GenerationModelId, model.EmbeddingModelId, keyConfigured || localReady,
+                (keyConfigured ? "Gemini API key is configured" : "Gemini API key missing") + "; " + localState + ". Document search needs Gemini.");
+        }
         return new("Gemini", model.GenerationModelId, model.EmbeddingModelId, keyConfigured,
             keyConfigured ? "Gemini API key is configured." : "Set Knowledge:Gemini:ApiKey in appsettings.Local.json or GEMINI_API_KEY.");
     }

@@ -70,7 +70,7 @@ internal static partial class ModelHttp
         }
         catch (HttpRequestException)
         {
-            throw Unavailable(provider + " not reachable");
+            throw Unavailable(provider + " not reachable", transient: true);
         }
 
         using (response)

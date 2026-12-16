@@ -64,7 +64,8 @@ public sealed class PostgresAiDocumentTests
     public async Task Recruitment_ai_is_gated_separate_from_rule_scores_and_respects_retention()
     {
         var model = new FixedModel();
-        await using (var locked = await PostgresFixture.CreateAsync(services: s => s.AddScoped<IModelGateway>(_ => model)))
+        // Explicit default: a developer's appsettings.Local.json may enable CV AI for demos.
+        await using (var locked = await PostgresFixture.CreateAsync(new() { ["Knowledge:Recruitment:AllowHostedModel"] = "false" }, s => s.AddScoped<IModelGateway>(_ => model)))
         {
             var posting = await locked.SendAsync<JobPostingInput, JobPostingDto>("HR Officer", "/api/v1/job-postings", new(null, null, "Clerk", "Synthetic", "Open", 50, [new("SQL", [], 3, false)]));
             var response = await locked.Client("HR Officer").PostAsync($"/api/v1/job-postings/{posting.Id}/ai-match", null);
