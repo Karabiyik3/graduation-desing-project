@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { Bot, Check, Database, FileText, Loader2, RefreshCw, RotateCcw, SendHorizontal, ShieldCheck, Upload, X } from "lucide-react";
+import { Bot, Check, Cpu, Database, FileText, Loader2, RefreshCw, RotateCcw, SendHorizontal, ShieldCheck, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -129,7 +129,21 @@ interface Citation { sourceReferenceId: string; label: string; kind: "document" 
 interface ToolTrace { tool: string; label: string | null; succeeded: boolean; code: string | null }
 interface Answer { sessionId: string; messageId: string; answer: string; grounded: boolean; citations: Citation[]; tools: ToolTrace[]; modelId: string; answeredAtUtc: string }
 interface Source { documentTitle: string; version: string; versionStatus: string; isCurrentVersion: boolean; location: string; content: string }
-interface ModelStatus { provider: string; generationModel: string; embeddingModel: string; ready: boolean; detail: string }
+interface ModelOption { id: string; label: string; ready: boolean }
+interface ModelStatus { provider: string; generationModel: string; embeddingModel: string; ready: boolean; detail: string; models?: ModelOption[] }
+
+const MODEL_KEY = "erp.assistant.model";
+/** Gemini by default; the user's last pick is remembered in this browser. */
+function useModelChoice(models: ModelOption[] | undefined) {
+  const [picked, setPicked] = useState(() => localStorage.getItem(MODEL_KEY) ?? "gemini");
+  const available = (models ?? []).filter((m) => m.ready);
+  const current = available.some((m) => m.id === picked) ? picked : (available.find((m) => m.id === "gemini") ?? available[0])?.id ?? "gemini";
+  const choose = (id: string) => {
+    localStorage.setItem(MODEL_KEY, id);
+    setPicked(id);
+  };
+  return { current, choose, options: models ?? [] };
+}
 interface DocVersion { versionId: string; version: string; status: string; fileName: string; failureCode: string | null; needsReindex: boolean; passageCount: number; roles: string[]; indexingQueued: boolean }
 interface Doc { documentId: string; title: string; versions: DocVersion[] }
 type Turn = { id: number; question: string; answer?: Answer; error?: Error };
@@ -260,7 +274,8 @@ function AnswerCard({ answer }: { answer: Answer }) {
   );
 }
 
-function Chat({ ready, suggestions, onProposal, page }: { ready: boolean; suggestions: string[]; onProposal: () => void; page?: AssistantPage }) {
+function Chat({ ready, suggestions, onProposal, page, models }: { ready: boolean; suggestions: string[]; onProposal: () => void; page?: AssistantPage; models?: ModelOption[] }) {
+  const choice = useModelChoice(models);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
@@ -276,7 +291,7 @@ function Chat({ ready, suggestions, onProposal, page }: { ready: boolean; sugges
     setQuestion("");
     setBusy(true);
     try {
-      const answer = await api.post<Answer>("/v1/assistant/questions", { question: q, sessionId: session.current, pageContext: page?.context });
+      const answer = await api.post<Answer>("/v1/assistant/questions", { question: q, sessionId: session.current, pageContext: page?.context, model: choice.current });
       session.current = answer.sessionId;
       setTurns((t) => t.map((x) => (x.id === id ? { ...x, answer } : x)));
       if (answer.tools.some((tool) => tool.succeeded && PROPOSAL_TOOLS.has(tool.tool))) onProposal();
@@ -334,21 +349,40 @@ function Chat({ ready, suggestions, onProposal, page }: { ready: boolean; sugges
         ))}
         <div ref={end} />
       </div>
-      <form className="flex items-end gap-2 border-t p-3" onSubmit={submit}>
-        <textarea
-          aria-label="Question"
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={onKey}
-          maxLength={1500}
-          rows={2}
-          disabled={!ready}
-          placeholder={ready ? "Type your question… (Enter sends, Shift+Enter adds a line)" : "The model is not configured yet"}
-          className="min-h-[42px] w-full min-w-0 resize-y rounded-md border border-input bg-card px-2.5 py-2 text-[13px] placeholder:text-muted-foreground disabled:opacity-60"
-        />
-        <Button type="submit" size="icon" disabled={!ready || busy || !question.trim()} aria-label="Send">
-          {busy ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
-        </Button>
+      <form className="space-y-1.5 border-t p-3" onSubmit={submit}>
+        <div className="flex items-end gap-2">
+          <textarea
+            aria-label="Question"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={onKey}
+            maxLength={1500}
+            rows={2}
+            disabled={!ready}
+            placeholder={ready ? "Type your question… (Enter sends, Shift+Enter adds a line)" : "The model is not configured yet"}
+            className="min-h-[42px] w-full min-w-0 resize-y rounded-md border border-input bg-card px-2.5 py-2 text-[13px] placeholder:text-muted-foreground disabled:opacity-60"
+          />
+          <Button type="submit" size="icon" disabled={!ready || busy || !question.trim()} aria-label="Send">
+            {busy ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
+          </Button>
+        </div>
+        {choice.options.length > 1 && (
+          <div className="flex items-center gap-2 text-[11.5px] text-muted-foreground">
+            <Cpu className="size-3.5" aria-hidden />
+            <select
+              aria-label="Model"
+              value={choice.current}
+              disabled={busy}
+              onChange={(e) => { choice.choose(e.target.value); session.current = null; setTurns([]); }}
+              className="h-7 rounded-md border border-input bg-card px-1.5 text-[12px] text-foreground"
+            >
+              {choice.options.map((m) => (
+                <option key={m.id} value={m.id} disabled={!m.ready}>{m.label}{m.ready ? "" : " (unavailable)"}</option>
+              ))}
+            </select>
+            <span>{choice.current === "local" ? "Runs on this computer; document search still needs Gemini." : "Falls back to the local model if Gemini is unreachable."} Changing the model starts a new chat.</span>
+          </div>
+        )}
       </form>
     </Card>
   );
@@ -507,7 +541,7 @@ export function PageAssistantChat({ page }: { page: AssistantPage }) {
       {statusError && <Problem error={statusError} />}
       {status && !status.ready && <ErrorNote>{status.detail}</ErrorNote>}
       {!status && !statusError && <p className="p-3 text-xs text-muted-foreground" role="status">Connecting to assistant…</p>}
-      <Chat ready={status?.ready ?? false} page={page} suggestions={page.suggestions} onProposal={() => setProposal(true)} />
+      <Chat ready={status?.ready ?? false} page={page} suggestions={page.suggestions} models={status?.models} onProposal={() => setProposal(true)} />
       {proposal && <Link className="border-t px-4 py-3 text-sm font-medium text-primary hover:underline" to="/assistant">Review my proposals →</Link>}
     </>
   );
@@ -530,7 +564,7 @@ function LiveAssistant() {
         <div className="space-y-4">
           {statusError && <Problem error={statusError} />}
           {status && !ready && <ErrorNote>{status.detail}</ErrorNote>}
-          <Chat ready={ready} suggestions={suggestionsFor(can, Boolean(actor?.employeeId))} onProposal={() => setProposalTick((n) => n + 1)} />
+          <Chat ready={ready} suggestions={suggestionsFor(can, Boolean(actor?.employeeId))} models={status?.models} onProposal={() => setProposalTick((n) => n + 1)} />
           <ProposalPanel reloadKey={proposalTick} />
         </div>
         <div className="space-y-4">
