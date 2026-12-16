@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, CalendarClock, Download, FileUp, Pencil, Plus, Star, Trash2, Video } from "lucide-react";
+import { ArrowLeft, CalendarClock, Download, FileUp, Pencil, Plus, Star, Trash2, Video, Check, X } from "lucide-react";
 import { AddToCalendar, useIntegrations } from "@/lib/integrations";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -20,6 +20,7 @@ interface Application {
   status: "New" | "Screened" | "Shortlisted" | "Interview" | "Rejected" | "Hired"; score: number | null; version: number; createdAt: string;
   band: "Strong" | "Medium" | "Weak" | "Unscored" | null; recommendation: "Review" | "EliminationCandidate" | "ManualReview" | null; decisionNote: string | null;
   interviewStart: string | null; interviewEnd: string | null; interviewLocation: string | null; meetingUrl: string | null;
+  interviewScore?: number | null; interviewNote?: string | null; anonymizedAt?: string | null;
 }
 interface Screening { score: number | null; band: string; recommendation: string; matched: { keyword: string; term: string; weight: number; required: boolean; snippet: string }[]; missing: string[]; flags: string[]; computedAt: string }
 
@@ -75,7 +76,7 @@ function PostingDialog({ existing, onClose, onSaved }: { existing?: Posting; onC
   }
 
   return (
-    <Modal open wide onClose={onClose} title={existing ? "Edit job posting" : "New job posting"} description="Keywords drive the screening score. Required keywords flag candidates who miss them; nobody is rejected automatically.">
+    <Modal open wide onClose={onClose} title={existing ? "Edit job posting" : "New job posting"} description="The screening score is calculated from these keywords. Required keywords flag candidates who miss them; nobody is rejected automatically.">
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-[1fr_120px_100px]">
           <div className="space-y-1">
@@ -129,6 +130,7 @@ export function RecruitmentPage() {
   const navigate = useNavigate();
   const [postings, setPostings] = useState<Posting[]>([]);
   const [creating, setCreating] = useState(false);
+  const [retention, setRetention] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
     api.get<{ items: Posting[] }>("/v1/job-postings?pageSize=100").then((page) => { setPostings(page.items); setError(null); }, (err) => setError(message(err)));
@@ -146,13 +148,57 @@ export function RecruitmentPage() {
   ];
   return (
     <>
-      <PageHeader title="Recruitment" description="Job postings, keyword rules and uploaded CVs." actions={<Button onClick={() => setCreating(true)}><Plus />New job posting</Button>} />
+      <PageHeader title="Recruitment" description="Job postings, keyword rules and uploaded CVs." actions={<><Button variant="outline" onClick={() => setRetention(true)}>Delete old personal data</Button><Button onClick={() => setCreating(true)}><Plus />New job posting</Button></>} />
       {error && <div className="mb-4"><ErrorNote>{error}</ErrorNote></div>}
       <Card>
         <DataTable caption="Job postings" columns={columns} rows={postings} rowKey={(p) => p.id} onRowClick={(p) => navigate(`/recruitment/${p.id}`)} search={(p) => p.title} searchPlaceholder="Search postings" emptyTitle="No job postings yet" />
       </Card>
       {creating && <PostingDialog onClose={() => setCreating(false)} onSaved={(p) => navigate(`/recruitment/${p.id}`)} />}
+      {retention && <RetentionDialog onClose={() => setRetention(false)} onDone={load} />}
     </>
+  );
+}
+
+/** KVKK: clears name, e-mail, CV text and notes of old rejected applications. */
+function RetentionDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [days, setDays] = useState("365");
+  const { error, submit } = useSubmit(onClose);
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    submit(
+      () => command<{ anonymized: number }>("/v1/applications/anonymize", { olderThanDays: Number(days) }).then((r) => { onDone(); return r; }),
+      "Old rejected applications anonymized.",
+    );
+  }
+  return (
+    <Modal open onClose={onClose} title="Delete personal data" description="Rejected applications older than the period lose the candidate's name, e-mail, CV text and notes. Scores and decisions stay for reporting. This cannot be undone.">
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <div className="space-y-1">
+          <Label htmlFor="ret-days" className="text-xs">Keep rejected applications for (days)</Label>
+          <Input id="ret-days" type="number" min={30} max={3650} required value={days} onChange={(e) => setDays(e.target.value)} />
+        </div>
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <ModalFooter onClose={onClose} submitLabel="Anonymize" danger />
+      </form>
+    </Modal>
+  );
+}
+
+function EvaluationForm({ application, onDone }: { application: Application; onDone: () => void }) {
+  const [score, setScore] = useState(String(application.interviewScore ?? 3));
+  const [note, setNote] = useState(application.interviewNote ?? "");
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-[13px]">
+      <span className="font-medium">Interview score</span>
+      <Select aria-label="Interview score" className="h-8 w-20" value={score} onChange={(e) => setScore(e.target.value)}>
+        {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} / 5</option>)}
+      </Select>
+      <Input aria-label="Interview note" className="h-8 flex-1" maxLength={160} placeholder="Short note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+      <Button size="sm" variant="outline" onClick={() => attempt(
+        () => command(`/v1/applications/${application.id}/evaluation`, { expectedVersion: application.version, score: Number(score), note: note.trim() || null }).then(onDone),
+        "Interview score saved.",
+      )}>Save score</Button>
+    </div>
   );
 }
 
@@ -325,7 +371,7 @@ function ApplicationModal({ application, onClose, onDecided }: { application: Ap
     <Modal open wide onClose={onClose} title={application.candidateName} description={`${application.fileName} · ${Math.ceil(application.fileSize / 1024)} KB · uploaded ${dateTime(application.createdAt)}`}>
       <div className="mb-3 flex items-center justify-between gap-2">
         <StatusBadge status={application.extractionStatus === "Extracted" ? "Extracted" : "Unreadable"} />
-        <Button variant="outline" size="sm" onClick={() => void download()}><Download />Download original</Button>
+        {!application.anonymizedAt && <Button variant="outline" size="sm" onClick={() => void download()}><Download />Download original</Button>}
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
       {screening && (
@@ -352,7 +398,10 @@ function ApplicationModal({ application, onClose, onDecided }: { application: Ap
         </div>
       )}
       <InterviewSummary application={application} title={`Interview: ${application.candidateName}`} />
+      {application.anonymizedAt && <p className="mb-3 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">Personal data removed on {dateTime(application.anonymizedAt)} (retention period).</p>}
       {application.decisionNote && <p className="mb-3 text-xs text-muted-foreground">Decision note: {application.decisionNote}</p>}
+      {application.status === "Interview" && <EvaluationForm application={application} onDone={() => { onDecided(); onClose(); }} />}
+      {application.status !== "Interview" && application.interviewScore != null && <p className="mb-3 text-xs text-muted-foreground">Interview score: {application.interviewScore} / 5{application.interviewNote ? ` · ${application.interviewNote}` : ""}</p>}
       {scheduling && <InterviewDialog application={application} onClose={() => setScheduling(false)} onDone={() => { onDecided(); onClose(); }} />}
       {!decided(application) && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -414,6 +463,8 @@ export function JobPostingPage() {
   const [files, setFiles] = useState<File[] | null>(null);
   const [viewing, setViewing] = useState<Application | null>(null);
   const [filter, setFilter] = useState("");
+  const [compare, setCompare] = useState<string[]>([]);
+  const [comparing, setComparing] = useState(false);
   const [bulkRejecting, setBulkRejecting] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
 
@@ -430,7 +481,22 @@ export function JobPostingPage() {
   const best = applications.filter((a) => a.recommendation === "Review" && a.status !== "Rejected").sort((x, y) => (y.score ?? 0) - (x.score ?? 0))[0];
   const eliminate = applications.filter((a) => a.recommendation === "EliminationCandidate" && !decided(a));
   const rows = applications.filter((a) => !filter || (filter === "Open" ? !decided(a) : a.recommendation === filter || a.status === filter));
+  const toggle = (id: string) => setCompare((current) => (current.includes(id) ? current.filter((x) => x !== id) : current.length < 3 ? [...current, id] : current));
   const columns: Column<Application>[] = [
+    {
+      header: "",
+      cell: (a) => (
+        <input
+          type="checkbox"
+          aria-label={`Compare ${a.candidateName}`}
+          checked={compare.includes(a.id)}
+          disabled={!compare.includes(a.id) && compare.length >= 3}
+          onClick={(e) => e.stopPropagation()}
+          onChange={() => toggle(a.id)}
+        />
+      ),
+      text: () => "",
+    },
     {
       header: "Candidate",
       cell: (a) => (
@@ -454,6 +520,7 @@ export function JobPostingPage() {
     },
     { header: "Status", cell: (a) => <StatusBadge status={a.status} />, sort: (a) => a.status },
     { header: "Interview", cell: (a) => (a.interviewStart ? dateTime(a.interviewStart) : "—"), sort: (a) => a.interviewStart ?? "", optional: true },
+    { header: "Int. score", align: "right", mono: true, cell: (a) => (a.interviewScore ? `${a.interviewScore}/5` : "—"), sort: (a) => a.interviewScore ?? 0, optional: true },
     { header: "Uploaded", cell: (a) => dateTime(a.createdAt), mono: true, sort: (a) => a.createdAt, optional: true },
   ];
 
@@ -534,6 +601,7 @@ export function JobPostingPage() {
                   <option value="Interview">Interview</option>
                   <option value="Rejected">Rejected</option>
                 </Select>
+                <Button size="sm" variant="outline" disabled={compare.length < 2} onClick={() => setComparing(true)}>Compare ({compare.length}/3)</Button>
                 {eliminate.length > 0 && <Button size="sm" variant="outline" onClick={() => setBulkRejecting(true)}>Reject {eliminate.length} elimination candidate{eliminate.length === 1 ? "" : "s"}…</Button>}
               </>
             }
@@ -543,7 +611,50 @@ export function JobPostingPage() {
       {editing && <PostingDialog existing={posting} onClose={() => setEditing(false)} onSaved={load} />}
       {files && <UploadDialog posting={posting} files={files} onClose={() => setFiles(null)} onDone={load} />}
       {viewing && <ApplicationModal application={viewing} onClose={() => setViewing(null)} onDecided={load} />}
+      {comparing && <CompareDialog posting={posting} applications={applications.filter((a) => compare.includes(a.id))} onClose={() => setComparing(false)} />}
       {bulkRejecting && <BulkRejectDialog posting={posting} candidates={eliminate} onClose={() => setBulkRejecting(false)} onDone={load} />}
     </>
+  );
+}
+
+/** Side-by-side view of two or three candidates for the same posting: score, matched and missing keywords. */
+function CompareDialog({ posting, applications, onClose }: { posting: { keywords: { keyword: string; weight: number; required: boolean }[] }; applications: Application[]; onClose: () => void }) {
+  const [screenings, setScreenings] = useState<Record<string, Screening | null>>({});
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    Promise.all(applications.map((a) => api.get<{ screening: Screening | null }>(`/v1/applications/${a.id}`).then((d) => [a.id, d.screening] as const)))
+      .then((pairs) => setScreenings(Object.fromEntries(pairs)), (err) => setError(message(err)));
+  }, [applications]);
+  const matched = (id: string, keyword: string) => screenings[id]?.matched.some((m) => m.keyword === keyword);
+  return (
+    <Modal open wide onClose={onClose} title="Compare candidates" description="Keyword evidence from each CV. The comparison does not decide; HR records every decision on the candidate.">
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <div className="overflow-x-auto">
+        <table className="w-full text-[13px]">
+          <caption className="sr-only">Candidate comparison</caption>
+          <thead>
+            <tr className="border-b text-left text-xs text-muted-foreground">
+              <th className="py-1.5 pr-3 font-medium">Keyword</th>
+              {applications.map((a) => <th key={a.id} className="px-3 py-1.5 font-medium text-foreground">{a.candidateName}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-b"><th className="py-1.5 pr-3 text-left font-normal text-muted-foreground">Score</th>{applications.map((a) => <td key={a.id} className="num px-3 py-1.5 text-base font-semibold">{a.score ?? "—"}</td>)}</tr>
+            <tr className="border-b"><th className="py-1.5 pr-3 text-left font-normal text-muted-foreground">Status</th>{applications.map((a) => <td key={a.id} className="px-3 py-1.5"><StatusBadge status={a.status} /></td>)}</tr>
+            <tr className="border-b"><th className="py-1.5 pr-3 text-left font-normal text-muted-foreground">Interview</th>{applications.map((a) => <td key={a.id} className="px-3 py-1.5">{a.interviewStart ? dateTime(a.interviewStart) : "—"}</td>)}</tr>
+            {posting.keywords.map((k) => (
+              <tr key={k.keyword} className="border-b last:border-b-0">
+                <th className="py-1.5 pr-3 text-left font-normal">{k.keyword}<span className="ml-1 text-xs text-muted-foreground">×{k.weight}</span>{k.required && <span className="ml-1 text-xs text-warn">required</span>}</th>
+                {applications.map((a) => (
+                  <td key={a.id} className="px-3 py-1.5">
+                    {screenings[a.id] === undefined ? "…" : matched(a.id, k.keyword) ? <Check className="size-4 text-ok" aria-label="Found" /> : <X className={k.required ? "size-4 text-bad" : "size-4 text-muted-foreground"} aria-label="Not found" />}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Modal>
   );
 }

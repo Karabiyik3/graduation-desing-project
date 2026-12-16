@@ -1,4 +1,5 @@
 import { round2, round4 } from "@/lib/format";
+import { isHoliday } from "@/lib/holidays";
 import type { Db, Employee, Invoice, Order, ProductionOrder } from "@/data/types";
 
 export const productName = (db: Db, id: string) => db.products.find((p) => p.id === id)?.name ?? id;
@@ -21,8 +22,11 @@ export function invoicePaid(db: Db, invoice: Invoice) {
   );
 }
 
+export const invoiceCredited = (db: Db, invoice: Invoice) =>
+  round2((db.creditNotes ?? []).filter((c) => c.invoiceId === invoice.id).reduce((s, c) => s + c.total, 0));
+
 export function invoiceOpen(db: Db, invoice: Invoice) {
-  return round2(linesTotal(invoice.lines).gross - invoicePaid(db, invoice));
+  return round2(linesTotal(invoice.lines).gross - invoicePaid(db, invoice) - invoiceCredited(db, invoice));
 }
 
 export function invoiceStatus(db: Db, invoice: Invoice, today: string) {
@@ -87,12 +91,13 @@ export function leaveBalance(db: Db, employee: Employee) {
   return { entitlement: employee.leaveEntitlement, used, pending, remaining: employee.leaveEntitlement - used };
 }
 
+/** Weekdays in the range, excluding public holidays. */
 export function workdays(start: string, end: string) {
   let count = 0;
   const cursor = new Date(`${start}T12:00:00`);
   const last = new Date(`${end}T12:00:00`);
   while (cursor <= last) {
-    if (cursor.getDay() !== 0 && cursor.getDay() !== 6) count += 1;
+    if (cursor.getDay() !== 0 && cursor.getDay() !== 6 && !isHoliday(cursor.toLocaleDateString("sv-SE"))) count += 1;
     cursor.setDate(cursor.getDate() + 1);
   }
   return count;

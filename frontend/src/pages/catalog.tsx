@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -33,6 +34,8 @@ export function CatalogPage() {
     { header: "Stock", align: "right", mono: true, cell: (p) => `${qty(onHand(db, p.id))} ${p.unit}`, sort: (p) => onHand(db, p.id) },
     { header: "Reorder level", align: "right", mono: true, cell: (p) => qty(p.reorderLevel), optional: true },
     { header: "Sale price", align: "right", mono: true, cell: (p) => (p.salePrice ? money(p.salePrice) : "—"), optional: true },
+    { header: "Bin", cell: (p) => p.binLocation || "—", mono: true, optional: true },
+    { header: "Purchase unit", cell: (p) => (p.purchaseUnit ? `1 ${p.purchaseUnit} = ${qty(p.purchaseFactor ?? 1)} ${p.unit}` : "—"), optional: true },
     { header: "Status", cell: (p) => <StatusBadge status={p.active ? "Active" : "Inactive"} /> },
   ];
   const warehouseColumns: Column<Warehouse>[] = [
@@ -51,6 +54,9 @@ export function CatalogPage() {
     { name: "unit", label: "Unit", type: "select", options: options(["pcs", "pack", "m", "kg", "L"]) },
     { name: "reorderLevel", label: "Reorder level", type: "number", min: 0, required: true },
     { name: "salePrice", label: "Sale price (₺)", type: "number", min: 0, required: true },
+    { name: "binLocation", label: "Bin location (e.g. A-01-3)" },
+    { name: "purchaseUnit", label: "Purchase unit (e.g. box)" },
+    { name: "purchaseFactor", label: "Stock units per purchase unit", type: "number", min: 0.0001 },
     { name: "active", label: "Status", type: "select", options: ACTIVE_OPTIONS, full: true },
   ];
   const isNewWarehouse = warehouse === "new";
@@ -59,7 +65,7 @@ export function CatalogPage() {
   return (
     <>
       <PageHeader
-        title="Products & Warehouses"
+        title="Products & warehouses"
         description="Master data that stock movements are based on."
         actions={
           writable && (
@@ -93,13 +99,19 @@ export function CatalogPage() {
         fields={productFields}
         initial={
           editProduct
-            ? { ...editProduct, reorderLevel: String(editProduct.reorderLevel), salePrice: String(editProduct.salePrice), active: String(editProduct.active) }
-            : { active: "true", salePrice: "0", reorderLevel: "0" }
+            ? {
+                id: editProduct.id, name: editProduct.name, type: editProduct.type, unit: editProduct.unit, reorderLevel: String(editProduct.reorderLevel), salePrice: String(editProduct.salePrice),
+                active: String(editProduct.active), binLocation: editProduct.binLocation ?? "", purchaseUnit: editProduct.purchaseUnit ?? "", purchaseFactor: String(editProduct.purchaseFactor ?? 1),
+              }
+            : { active: "true", salePrice: "0", reorderLevel: "0", purchaseFactor: "1" }
         }
         success="Product saved."
         onSubmit={(v) =>
           saveProduct(
-            { id: v.id.trim(), name: v.name.trim(), type: v.type as ProductType, unit: v.unit, reorderLevel: Number(v.reorderLevel), salePrice: Number(v.salePrice), active: v.active === "true" },
+            {
+              id: v.id.trim(), name: v.name.trim(), type: v.type as ProductType, unit: v.unit, reorderLevel: Number(v.reorderLevel), salePrice: Number(v.salePrice), active: v.active === "true",
+              binLocation: v.binLocation?.trim() || undefined, purchaseUnit: v.purchaseUnit?.trim() || undefined, purchaseFactor: v.purchaseUnit?.trim() ? Number(v.purchaseFactor) || 1 : 1,
+            },
             isNewProduct,
           )
         }
@@ -124,6 +136,7 @@ export function CatalogPage() {
 
 export function PartnersPage() {
   const db = useDb();
+  const navigate = useNavigate();
   const { can } = useActor();
   const [kind, setKind] = useState("");
   const [editing, setEditing] = useState<Partner | "new" | null>(null);
@@ -136,7 +149,10 @@ export function PartnersPage() {
     { header: "Tax no", cell: (p) => p.taxNo, mono: true, optional: true },
     { header: "City", cell: (p) => p.city, optional: true },
     { header: "Terms", align: "right", mono: true, cell: (p) => plural(p.termDays, "day"), optional: true },
+    { header: "Credit limit", align: "right", mono: true, cell: (p) => (p.creditLimit ? money(p.creditLimit) : "—"), optional: true },
+    { header: "Discount", align: "right", mono: true, cell: (p) => (p.discountRate ? `${Math.round(p.discountRate * 1000) / 10} %` : "—"), optional: true },
     { header: "Status", cell: (p) => <StatusBadge status={p.active ? "Active" : "Inactive"} /> },
+    { header: "Actions", align: "right", cell: (p) => (writable ? <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setEditing(p); }}>Edit</Button> : null) },
   ];
   return (
     <>
@@ -153,7 +169,7 @@ export function PartnersPage() {
           rowKey={(p) => p.id}
           search={(p) => `${p.id} ${p.name} ${p.city}`}
           searchPlaceholder="Search name, code or city"
-          onRowClick={writable ? setEditing : undefined}
+          onRowClick={(p) => navigate(`/partners/${p.id}`)}
           toolbar={
             <Select aria-label="Type" className="w-36" value={kind} onChange={(e) => setKind(e.target.value)}>
               <option value="">All types</option>
@@ -173,12 +189,18 @@ export function PartnersPage() {
           { name: "taxNo", label: "Tax no", type: "number", required: true, full: false },
           { name: "city", label: "City", required: true },
           { name: "termDays", label: "Payment terms (days)", type: "number", min: 0, required: true },
+          { name: "creditLimit", label: "Credit limit (₺, 0 = none)", type: "number", min: 0 },
+          { name: "discountRate", label: "Customer discount (%, max 50)", type: "number", min: 0 },
           { name: "active", label: "Status", type: "select", options: ACTIVE_OPTIONS },
         ]}
-        initial={current ? { ...current, termDays: String(current.termDays), active: String(current.active) } : { termDays: "30", active: "true" }}
+        initial={
+          current
+            ? { name: current.name, kind: current.kind, taxNo: current.taxNo, city: current.city, termDays: String(current.termDays), creditLimit: String(current.creditLimit ?? 0), discountRate: String(Math.round((current.discountRate ?? 0) * 10000) / 100), active: String(current.active) }
+            : { termDays: "30", creditLimit: "0", discountRate: "0", active: "true" }
+        }
         success="Partner saved."
         onSubmit={(v) =>
-          savePartner({ id: current?.id, name: v.name.trim(), kind: v.kind as Partner["kind"], taxNo: v.taxNo, city: v.city.trim(), termDays: Number(v.termDays), active: v.active === "true" })
+          savePartner({ id: current?.id, name: v.name.trim(), kind: v.kind as Partner["kind"], taxNo: v.taxNo, city: v.city.trim(), termDays: Number(v.termDays), creditLimit: Number(v.creditLimit) || 0, discountRate: (Number(v.discountRate) || 0) / 100, active: v.active === "true" })
         }
       />
     </>

@@ -47,7 +47,7 @@ public static class ErpModel
         var orderRecord = model.Entity<OrderRecord>();
         orderRecord.HasBaseType((Type?)null);
         orderRecord.ToTable("orders");
-        orderRecord.ToTable(t => t.HasCheckConstraint("ck_orders_values", "kind IN ('Sales','Purchase') AND status IN ('Quote','Draft','Confirmed','PendingApproval','Approved','Rejected','Fulfilled') AND net >= 0 AND tax >= 0"));
+        orderRecord.ToTable(t => t.HasCheckConstraint("ck_orders_values", "kind IN ('Sales','Purchase') AND status IN ('Quote','Draft','Confirmed','PendingApproval','Approved','Rejected','Fulfilled','Cancelled') AND net >= 0 AND tax >= 0"));
         orderRecord.HasIndex("Number").IsUnique();
         orderRecord.HasOne<Partner>().WithMany().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.Restrict);
         var orderLine = model.Entity<OrderLine>();
@@ -158,6 +158,22 @@ public static class ErpModel
         invoiceLine.ToTable(t => t.HasCheckConstraint("ck_invoice_lines_values", "quantity > 0 AND unit_price >= 0 AND demo_tax_rate BETWEEN 0 AND 1 AND net >= 0 AND tax >= 0"));
         invoiceLine.HasOne<Invoice>().WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Restrict);
         invoiceLine.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+        var creditNote = model.Entity<CreditNote>();
+        creditNote.HasBaseType((Type?)null);
+        creditNote.ToTable("credit_notes");
+        creditNote.ToTable(t => t.HasCheckConstraint("ck_credit_notes_values", "total > 0 AND net >= 0 AND tax >= 0"));
+        creditNote.HasIndex(x => x.Number).IsUnique();
+        creditNote.HasIndex(x => x.RequestId).IsUnique();
+        creditNote.HasOne<Invoice>().WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        creditNote.HasOne<Partner>().WithMany().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.Restrict);
+        creditNote.HasOne<Journal>().WithMany().HasForeignKey(x => x.JournalId).OnDelete(DeleteBehavior.Restrict);
+        creditNote.HasOne<StockMovement>().WithMany().HasForeignKey(x => x.MovementId).OnDelete(DeleteBehavior.Restrict);
+        var creditNoteLine = model.Entity<CreditNoteLine>();
+        creditNoteLine.HasBaseType((Type?)null);
+        creditNoteLine.ToTable("credit_note_lines");
+        creditNoteLine.ToTable(t => t.HasCheckConstraint("ck_credit_note_lines_values", "quantity > 0 AND unit_price >= 0 AND demo_tax_rate BETWEEN 0 AND 1 AND net >= 0 AND tax >= 0 AND unit_cost >= 0"));
+        creditNoteLine.HasOne<CreditNote>().WithMany().HasForeignKey(x => x.CreditNoteId).OnDelete(DeleteBehavior.Restrict);
+        creditNoteLine.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
         var payment = model.Entity<Payment>();
         payment.HasBaseType((Type?)null);
         payment.ToTable("payments");
@@ -283,6 +299,7 @@ public static class ErpModel
         jobApplication.HasIndex(x => new { x.PostingId, x.FileHash }).IsUnique();
         jobApplication.ToTable(t => t.HasCheckConstraint("ck_job_applications_screening",
             "(band IS NULL OR band IN ('Strong','Medium','Weak','Unscored')) AND (recommendation IS NULL OR recommendation IN ('Review','EliminationCandidate','ManualReview'))"));
+        jobApplication.ToTable(t => t.HasCheckConstraint("ck_job_applications_interview_score", "interview_score IS NULL OR interview_score BETWEEN 1 AND 5"));
         var screeningResult = model.Entity<ScreeningResult>();
         screeningResult.HasBaseType((Type?)null);
         screeningResult.ToTable("screening_results");
@@ -310,6 +327,37 @@ public static class ErpModel
         auditEvent.HasBaseType((Type?)null);
         auditEvent.ToTable("audit_events");
         auditEvent.HasOne<AppUser>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
+        var workCenter = model.Entity<WorkCenter>();
+        workCenter.HasBaseType((Type?)null);
+        workCenter.ToTable("work_centers", t => t.HasCheckConstraint("ck_work_centers_hours", "hours_per_day > 0 AND hours_per_day <= 24"));
+        workCenter.HasIndex(x => x.Code).IsUnique();
+        model.Entity<ProductionOrder>().HasOne<WorkCenter>().WithMany().HasForeignKey(x => x.WorkCenterId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<ProductionOrder>().ToTable(t => t.HasCheckConstraint("ck_production_orders_planned_hours", "planned_hours >= 0"));
+        var inspection = model.Entity<QualityInspection>();
+        inspection.HasBaseType((Type?)null);
+        inspection.ToTable("quality_inspections", t => t.HasCheckConstraint("ck_quality_inspections_values",
+            "result IN ('Passed','Failed') AND ((production_order_id IS NULL) <> (receipt_id IS NULL))"));
+        inspection.HasOne<ProductionOrder>().WithMany().HasForeignKey(x => x.ProductionOrderId).OnDelete(DeleteBehavior.Restrict);
+        inspection.HasOne<Receipt>().WithMany().HasForeignKey(x => x.ReceiptId).OnDelete(DeleteBehavior.Restrict);
+        var request = model.Entity<PurchaseRequest>();
+        request.HasBaseType((Type?)null);
+        request.ToTable("purchase_requests", t => t.HasCheckConstraint("ck_purchase_requests_values", "quantity > 0 AND status IN ('Open','Ordered','Rejected')"));
+        request.HasIndex(x => x.Number).IsUnique();
+        request.HasIndex(x => x.Status);
+        request.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+        request.HasOne<OrderRecord>().WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
+        var budget = model.Entity<Budget>();
+        budget.HasBaseType((Type?)null);
+        budget.ToTable("budgets", t => t.HasCheckConstraint("ck_budgets_values", "amount >= 0 AND period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'"));
+        budget.HasIndex(x => new { x.AccountId, x.Period }).IsUnique();
+        budget.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+        var attachment = model.Entity<FileAttachment>();
+        attachment.HasBaseType((Type?)null);
+        attachment.ToTable("attachments", t => t.HasCheckConstraint("ck_attachments_values", "target_type IN ('Invoice','Order','Employee') AND file_size BETWEEN 1 AND 2097152"));
+        attachment.HasIndex(x => new { x.TargetType, x.TargetId });
+        model.Entity<Partner>().ToTable(t => t.HasCheckConstraint("ck_business_partners_discount", "discount_rate BETWEEN 0 AND 0.5"));
+        model.Entity<Product>().ToTable(t => t.HasCheckConstraint("ck_products_purchase_factor", "purchase_factor > 0"));
+        model.Entity<OrderRecord>().ToTable(t => t.HasCheckConstraint("ck_orders_currency", "currency IN ('TRY','USD','EUR','GBP') AND exchange_rate > 0 AND (currency <> 'TRY' OR exchange_rate = 1)"));
         foreach (var type in model.Model.GetEntityTypes())
         {
             foreach (var property in type.GetProperties())
@@ -335,13 +383,15 @@ public static class ErpModel
         model.Entity<OrderRecord>().HasIndex(x => new { x.PartnerId, x.Status });
         model.Entity<OrderRecord>().HasOne<Warehouse>().WithMany().HasForeignKey(x => x.WarehouseId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<Partner>().ToTable(t => t.HasCheckConstraint("ck_business_partners_payment_term", "payment_term_days BETWEEN 0 AND 365"));
+        model.Entity<Partner>().ToTable(t => t.HasCheckConstraint("ck_business_partners_credit_limit", "credit_limit >= 0"));
+        model.Entity<Partner>().Property(x => x.CreditLimit).HasPrecision(18, 2);
         model.Entity<StockMovement>().HasIndex(x => new { x.SourceType, x.SourceId, x.PostedAt });
         model.Entity<Journal>().HasIndex(x => new { x.SourceType, x.SourceId, x.PostedAt });
         model.Entity<LeaveRequest>().HasIndex(x => new { x.EmployeeId, x.StartDate });
         model.Entity<EnergyObservation>().HasIndex(x => new { x.Carrier, x.StartAt, x.EndAt });
     }
 
-    public static readonly HashSet<Type> Immutable = [ typeof(Recipe), typeof(RecipeComponent), typeof(EnergyObservation), typeof(TransportLeg), typeof(StockMovement), typeof(StockLine), typeof(Journal), typeof(JournalLine), typeof(Delivery), typeof(DeliveryLine), typeof(Receipt), typeof(ReceiptLine), typeof(OrderReturn), typeof(OrderReturnLine), typeof(PurchaseDecision), typeof(LeaveDecision), typeof(InvoiceLine), typeof(Payment), typeof(Allocation), typeof(ProductionConsumption), typeof(PayrollDraft), typeof(TransportShare), typeof(EnergyFactor), typeof(EnergyAllocation), typeof(CommandRequest), typeof(AuditEvent), typeof(ApplicationFile), typeof(ScreeningResult) ];
+    public static readonly HashSet<Type> Immutable = [ typeof(Recipe), typeof(RecipeComponent), typeof(EnergyObservation), typeof(TransportLeg), typeof(StockMovement), typeof(StockLine), typeof(Journal), typeof(JournalLine), typeof(Delivery), typeof(DeliveryLine), typeof(Receipt), typeof(ReceiptLine), typeof(OrderReturn), typeof(OrderReturnLine), typeof(PurchaseDecision), typeof(LeaveDecision), typeof(InvoiceLine), typeof(CreditNote), typeof(CreditNoteLine), typeof(Payment), typeof(Allocation), typeof(ProductionConsumption), typeof(PayrollDraft), typeof(TransportShare), typeof(EnergyFactor), typeof(EnergyAllocation), typeof(CommandRequest), typeof(AuditEvent), typeof(ApplicationFile), typeof(ScreeningResult), typeof(QualityInspection) ];
     private static readonly HashSet<string> JsonFields = ["Contact", "Keywords", "Details", "SourceMetadata", "SourceSnapshot", "ResultReference", "RedactedMetadata"];
     private static readonly HashSet<string> MoneyFields = ["Net", "Tax", "Total", "Amount", "Debit", "Credit", "SignedValue", "InventoryValue", "TotalCost", "SalePrice", "DemoBaseSalary", "OvertimeRate", "Base", "Overtime", "DemoDeductions", "Gross", "LeaveAllowance", "WorkingDays", "Hours"];
     private static string Snake(string value) => System.Text.RegularExpressions.Regex.Replace(value, "([a-z0-9])([A-Z])", "$1_$2").ToLowerInvariant();

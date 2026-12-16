@@ -11,6 +11,11 @@ public sealed class CommerceService(ErpDbContext db, InventoryService inventory,
     {
         Rules.Items(input.Lines); Rules.Distinct(input.Lines.Select(x => x.ProductId));
         Rules.Require(input.Kind is "Sales" or "Purchase", "invalid_order_kind", "Choose Sales or Purchase.");
+        var currency = input.Currency ?? "TRY";
+        Rules.Require(Currencies.Contains(currency), "invalid_currency", "Use TRY, USD, EUR or GBP.");
+        var rate = currency == "TRY" ? 1 : input.ExchangeRate ?? 0;
+        Rules.Require(rate > 0 && rate <= 100000 && (currency != "TRY" || input.ExchangeRate is null or 1), "invalid_exchange_rate", "Give a positive exchange rate for a foreign currency.");
+        Rules.Precision(rate, 4);
         var partner = Rules.Found(await db.Set<Partner>().FindAsync([input.PartnerId], ct));
         Rules.Require(partner.Active && partner.Kind == (input.Kind == "Sales" ? "Customer" : "Supplier"), "invalid_order_partner", "Use an active partner of the matching kind.");
         Rules.Require(!input.Quote || input.Kind == "Sales", "invalid_quote", "Only sales orders can start as a quote.");
@@ -27,6 +32,13 @@ public sealed class CommerceService(ErpDbContext db, InventoryService inventory,
         if (input.WarehouseId is not null)
             Rules.Require((await db.Set<Warehouse>().FindAsync([input.WarehouseId.Value], ct))?.Active == true, "inactive_warehouse", "Use an active warehouse.");
         order.WarehouseId = input.WarehouseId; order.Note = Rules.OptionalText(input.Note, 500);
+        order.Currency = currency; order.ExchangeRate = rate;
+        if (order.Status == "Quote")
+        {
+            Rules.Require(input.ValidUntil is null || input.ValidUntil >= Today(), "invalid_valid_until", "A quote must be valid until today or later.");
+            order.ValidUntil = input.ValidUntil;
+        }
+        else Rules.Require(input.ValidUntil is null, "invalid_valid_until", "Only a sales quote has a validity date.");
         foreach (var item in input.Lines)
         {
             var product = Rules.Found(await db.Set<Product>().FindAsync([item.ProductId], ct));
@@ -35,9 +47,40 @@ public sealed class CommerceService(ErpDbContext db, InventoryService inventory,
             order.Net += value.Net; order.Tax += value.Tax;
             db.Add(new OrderLine { OrderId = order.Id, ProductId = product.Id, Quantity = item.Quantity, UnitPrice = item.UnitPrice, DemoTaxRate = item.DemoTaxRate });
         }
+        if (order.Kind == "Sales" && order.Status == "Confirmed") await EnsureCreditAsync(partner, order.Net + order.Tax, order.Id, ct);
         if (input.Id is null) db.Add(order);
         await db.SaveChangesAsync(ct);
         return Dto(order);
+    }
+
+    public static readonly string[] Currencies = ["TRY", "USD", "EUR", "GBP"];
+
+    private DateOnly Today() => DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+
+    /// <summary>Open receivables plus uninvoiced confirmed orders plus the new amount must stay within the customer's limit (0 = no limit).</summary>
+    private async Task EnsureCreditAsync(Partner partner, decimal additional, Guid orderId, CancellationToken ct)
+    {
+        if (partner.CreditLimit <= 0) return;
+        var invoiced = await db.Set<Invoice>().Where(x => x.PartnerId == partner.Id && x.Kind == "Sale" && x.Status == "Posted").SumAsync(x => x.Total, ct);
+        var paid = await (from a in db.Set<Allocation>() join i in db.Set<Invoice>() on a.InvoiceId equals i.Id where i.PartnerId == partner.Id && i.Kind == "Sale" select a.Amount).SumAsync(ct)
+            + await db.Set<CreditNote>().Where(x => x.PartnerId == partner.Id).SumAsync(x => x.Total, ct);
+        var orders = await db.Set<OrderRecord>().Where(x => x.PartnerId == partner.Id && x.Kind == "Sales" && x.Id != orderId && (x.Status == "Confirmed" || x.Status == "Fulfilled"))
+            .Select(x => new { Gross = x.Net + x.Tax, Invoiced = db.Set<Invoice>().Where(i => i.OrderId == x.Id).Sum(i => (decimal?)i.Total) ?? 0 }).ToArrayAsync(ct);
+        var exposure = invoiced - paid + orders.Sum(x => Math.Max(0, x.Gross - x.Invoiced)) + additional;
+        Rules.Require(exposure <= partner.CreditLimit, "credit_limit_exceeded",
+            $"The customer's credit limit of {partner.CreditLimit:N2} TRY would be exceeded (exposure {exposure:N2} TRY).", 409);
+    }
+
+    public async Task<OrderDto> CancelAsync(Guid id, CancelInput input, CancellationToken ct)
+    {
+        var reason = Rules.Text(input.Reason, 160);
+        await db.LockAsync<OrderRecord>([id], ct);
+        var order = Rules.Found(await db.Set<OrderRecord>().FindAsync([id], ct)); Rules.Version(order.Version, input.ExpectedVersion);
+        Rules.Require(order.Status is "Quote" or "Draft" or "Confirmed" or "PendingApproval" or "Approved", "invalid_order_state", "Only an open order can be cancelled.", 409);
+        Rules.Require(!await db.Set<Delivery>().AnyAsync(x => x.OrderId == id, ct) && !await db.Set<Receipt>().AnyAsync(x => x.OrderId == id, ct),
+            "order_fulfilled", "An order with deliveries or receipts cannot be cancelled; record a return instead.", 409);
+        order.Status = "Cancelled"; order.CancelReason = reason;
+        await db.SaveChangesAsync(ct); return Dto(order);
     }
 
     public async Task<OrderDto> SubmitAsync(Guid id, VersionInput input, CancellationToken ct)
@@ -79,8 +122,9 @@ public sealed class CommerceService(ErpDbContext db, InventoryService inventory,
             var previous = await FulfilledAsync(source.Id, receive, ct);
             Rules.Require(item.Quantity <= source.Quantity - previous, "excess_fulfilment", "Quantity exceeds the remaining order quantity.", 409);
             changes.Add(new(source.ProductId, input.WarehouseId, receive ? item.Quantity : -item.Quantity, receive ? Rules.Money(item.Quantity * source.UnitPrice) : null));
-            if (receive) db.Add(new ReceiptLine { ReceiptId = fulfilmentId, OrderLineId = source.Id, Quantity = item.Quantity, UnitCost = source.UnitPrice });
-            else db.Add(new DeliveryLine { DeliveryId = fulfilmentId, OrderLineId = source.Id, Quantity = item.Quantity });
+            var lot = Rules.OptionalText(item.Lot, 60);
+            if (receive) db.Add(new ReceiptLine { ReceiptId = fulfilmentId, OrderLineId = source.Id, Quantity = item.Quantity, UnitCost = source.UnitPrice, Lot = lot });
+            else db.Add(new DeliveryLine { DeliveryId = fulfilmentId, OrderLineId = source.Id, Quantity = item.Quantity, Lot = lot });
         }
         var posting = await inventory.PostAsync(receive ? "Receipt" : "Delivery", receive ? "Receipt" : "Delivery", fulfilmentId, requestId, changes.ToArray(), "Order fulfilment", ct);
         var total = Math.Abs(posting.Lines.Sum(x => x.SignedValue));
@@ -123,6 +167,8 @@ public sealed class CommerceService(ErpDbContext db, InventoryService inventory,
         await db.LockAsync<OrderRecord>([id], ct);
         var order = Rules.Found(await db.Set<OrderRecord>().FindAsync([id], ct)); Rules.Version(order.Version, input.ExpectedVersion);
         Rules.Require(order.Kind == "Sales" && order.Status == "Quote", "invalid_order_state", "Only a sales quote can be confirmed.", 409);
+        Rules.Require(order.ValidUntil is null || order.ValidUntil >= Today(), "quote_expired", "The quote has expired; create a new quote.", 409);
+        await EnsureCreditAsync(Rules.Found(await db.Set<Partner>().FindAsync([order.PartnerId], ct)), order.Net + order.Tax, order.Id, ct);
         order.Status = "Confirmed"; await db.SaveChangesAsync(ct); return Dto(order);
     }
 
@@ -197,5 +243,5 @@ public sealed class CommerceService(ErpDbContext db, InventoryService inventory,
         return new(returnId, posting.Movement.Id, journal.Id, order.Version);
     }
 
-    public static OrderDto Dto(OrderRecord order) => new(order.Id, order.Number, order.Kind, order.PartnerId, order.Status, order.Net, order.Tax, order.Version, order.CreatedAt, order.WarehouseId, order.Note);
+    public static OrderDto Dto(OrderRecord order) => new(order.Id, order.Number, order.Kind, order.PartnerId, order.Status, order.Net, order.Tax, order.Version, order.CreatedAt, order.WarehouseId, order.Note, order.ValidUntil, order.CancelReason, order.Currency, order.ExchangeRate);
 }

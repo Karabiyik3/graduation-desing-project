@@ -4,14 +4,18 @@ import {
   Boxes,
   BriefcaseBusiness,
   CalendarDays,
+  ChartColumn,
+  ClipboardList,
   CreditCard,
   Factory,
   Handshake,
+  KeyRound,
   LayoutDashboard,
   Leaf,
   Package,
   Receipt,
   ScrollText,
+  ShieldCheck,
   ShoppingBag,
   Truck,
   UserCog,
@@ -32,8 +36,9 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "General",
     items: [
       { label: "Dashboard", to: "/", icon: LayoutDashboard },
-      { label: "My Leave", to: "/my-leave", icon: CalendarDays },
-      { label: "AI Assistant", to: "/assistant", icon: Bot },
+      { label: "My leave", to: "/my-leave", icon: CalendarDays },
+      { label: "AI assistant", to: "/assistant", icon: Bot },
+      { label: "Account security", to: "/account/security", icon: ShieldCheck },
     ],
   },
   {
@@ -41,14 +46,15 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { label: "Sales", to: "/sales", icon: Truck, permission: "sales.read" },
       { label: "Purchasing", to: "/purchasing", icon: ShoppingBag, permission: "purchase.read" },
+      { label: "Purchase requests", to: "/purchase-requests", icon: ClipboardList },
       { label: "Partners", to: "/partners", icon: Handshake, permission: "partners.read" },
     ],
   },
   {
     label: "Inventory",
     items: [
-      { label: "Stock Levels", to: "/inventory", icon: Boxes, permission: "stock.read" },
-      { label: "Products & Warehouses", to: "/catalog", icon: Package, permission: "catalog.read" },
+      { label: "Stock levels", to: "/inventory", icon: Boxes, permission: "stock.read" },
+      { label: "Products & warehouses", to: "/catalog", icon: Package, permission: "catalog.read" },
     ],
   },
   {
@@ -57,13 +63,14 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { label: "Invoices", to: "/invoices", icon: Receipt, permission: "finance.read" },
       { label: "Payments", to: "/payments", icon: CreditCard, permission: "finance.read" },
       { label: "Accounting", to: "/accounting", icon: BookOpen, permission: "finance.read" },
+      { label: "Reports", to: "/finance-reports", icon: ChartColumn, permission: "finance.read" },
     ],
   },
   {
     label: "Operations",
     items: [
       { label: "Production", to: "/production", icon: Factory, permission: "production.read" },
-      { label: "Human Resources", to: "/hr", icon: Users, permission: "hr.read" },
+      { label: "Human resources", to: "/hr", icon: Users, permission: "hr.read" },
       { label: "Recruitment", to: "/recruitment", icon: BriefcaseBusiness, permission: "recruit.manage" },
       { label: "Sustainability", to: "/sustainability", icon: Leaf, permission: "energy.read" },
     ],
@@ -72,7 +79,8 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Administration",
     items: [
       { label: "Users", to: "/admin/users", icon: UserCog, permission: "users.manage" },
-      { label: "Audit Log", to: "/admin/audit", icon: ScrollText, permission: "audit.read" },
+      { label: "Permissions", to: "/admin/permissions", icon: KeyRound, permission: "users.manage" },
+      { label: "Audit log", to: "/admin/audit", icon: ScrollText, permission: "audit.read" },
     ],
   },
 ];

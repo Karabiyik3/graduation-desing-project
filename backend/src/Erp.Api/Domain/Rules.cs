@@ -50,8 +50,8 @@ public static class Rules
         Require(start.Year is >= 2000 and <= 2200 && end >= start && end.Year == start.Year && end.DayNumber - start.DayNumber < 367, "invalid_leave_dates", "Use ordered dates within one demo calendar year (2000-2200).");
         var days = 0;
         for (var day = start; day <= end; day = day.AddDays(1))
-            if (day.DayOfWeek is not DayOfWeek.Saturday and not DayOfWeek.Sunday) days++;
-        Require(days > 0, "no_working_days", "The interval must contain a weekday.");
+            if (Holidays.IsWorkingDay(day)) days++;
+        Require(days > 0, "no_working_days", "The interval must contain a working day (weekends and public holidays are excluded).");
         return days;
     }
     public static void Period(DateTimeOffset start, DateTimeOffset end) => Require(start < end && start.Offset == TimeSpan.Zero && end.Offset == TimeSpan.Zero, "invalid_interval", "Use an ordered UTC interval.");

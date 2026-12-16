@@ -106,10 +106,10 @@ public sealed class PostgresFixture : IAsyncDisposable
     }
 
     public Guid Subject(string role) => subjects[role];
-    public HttpClient Client(string role)
+    public HttpClient Client(string role, string? aal = null)
     {
         var client = application!.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", AuthenticationTests.Token(Key, Issuer, "authenticated", "authenticated", subjects[role].ToString(), false));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", AuthenticationTests.Token(Key, Issuer, "authenticated", "authenticated", subjects[role].ToString(), false, aal));
         return client;
     }
     public async Task<TOut> SendAsync<TIn, TOut>(string role, string path, TIn data, Guid? requestId = null, HttpMethod? method = null)

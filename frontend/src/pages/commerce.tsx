@@ -9,10 +9,13 @@ import { Input, Select } from "@/components/ui/input";
 import { DefinitionList, EmptyState, ErrorNote, PageHeader, StatusBadge, attempt, useSubmit } from "@/components/ui/kit";
 import { Label } from "@/components/ui/label";
 import { invoiceOpen, onHand, orderTotal, partnerName, productName, warehouseName } from "@/data/selectors";
-import { confirmQuote, createOrder, decidePurchase, fulfilOrder, postInvoice, returnOrder, submitPurchase, useDb } from "@/data/store";
+import { cancelOrder, confirmQuote, createOrder, today, decidePurchase, fulfilOrder, postInvoice, returnOrder, submitPurchase, useDb } from "@/data/store";
 import type { Db, Order, OrderKind, OrderLine } from "@/data/types";
 import { cn } from "@/lib/utils";
 import { useActor } from "@/hooks/use-auth";
+import { api } from "@/lib/api";
+import { AttachmentsPanel } from "@/components/attachments";
+import { LIVE } from "@/lib/mode";
 import { date, dateTime, money, qty } from "@/lib/format";
 
 const COPY = {
@@ -25,7 +28,12 @@ interface DraftLine {
   qty: string;
   price: string;
   discount: string;
+  /** Quantity and price are per purchase unit (for example a box). */
+  inPurchaseUnit?: boolean;
 }
+
+const CURRENCIES = ["TRY", "USD", "EUR", "GBP"];
+const percent = (rate?: number) => (rate ? String(Math.round(rate * 10000) / 100) : "");
 
 function OrderDialog({ kind, open, onClose }: { kind: OrderKind; open: boolean; onClose: () => void }) {
   const db = useDb();
@@ -34,25 +42,32 @@ function OrderDialog({ kind, open, onClose }: { kind: OrderKind; open: boolean; 
   const partners = db.partners.filter((p) => p.kind === copy.partnerKind && p.active);
   const products = db.products.filter((p) => p.active && (kind === "sales" ? p.type !== "Raw Material" : p.type !== "Finished Good"));
   const warehouses = db.warehouses.filter((w) => w.active);
-  const blank = (): DraftLine => {
-    const product = products[0];
-    return { productId: product.id, qty: "1", price: kind === "sales" ? String(product.salePrice) : "", discount: "" };
-  };
   const [partnerId, setPartnerId] = useState("");
+  const [currency, setCurrency] = useState("TRY");
+  const [rate, setRate] = useState("");
+  const discountOf = (id: string) => (kind === "sales" ? percent(db.partners.find((p) => p.id === id)?.discountRate) : "");
+  const blank = (forPartner = partnerId): DraftLine => {
+    const product = products[0];
+    return { productId: product.id, qty: "1", price: kind === "sales" ? String(product.salePrice) : "", discount: discountOf(forPartner) };
+  };
   const [warehouseId, setWarehouseId] = useState("");
   const [note, setNote] = useState("");
   const [quote, setQuote] = useState(false);
+  const [validUntil, setValidUntil] = useState("");
   const [lines, setLines] = useState<DraftLine[]>([]);
   const { error, clearError, submit } = useSubmit(onClose);
 
   useEffect(() => {
     if (!open) return;
     setPartnerId(partners[0]?.id ?? "");
+    setCurrency("TRY");
+    setRate("");
     const preferred = kind === "sales" ? "DEP-MRK" : "DEP-URT";
     setWarehouseId(db.warehouses.some((w) => w.id === preferred) ? preferred : (db.warehouses.find((w) => w.active)?.id ?? ""));
     setNote("");
     setQuote(false);
-    setLines([blank()]);
+    setValidUntil("");
+    setLines([blank(partners[0]?.id ?? "")]);
     clearError();
     // The form only resets when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -64,6 +79,27 @@ function OrderDialog({ kind, open, onClose }: { kind: OrderKind; open: boolean; 
   /** Line discount is applied to the unit price before it is sent; the order stores the net unit price. */
   const netPrice = (l: DraftLine) => Math.round(Number(l.price) * (1 - (Number(l.discount) || 0) / 100) * 100) / 100;
   const total = lines.reduce((sum, l) => sum + Number(l.qty) * netPrice(l), 0);
+  const foreign = currency !== "TRY";
+  const fx = foreign ? Number(rate) || 0 : 1;
+  const factorOf = (l: DraftLine) => (l.inPurchaseUnit ? (products.find((p) => p.id === l.productId)?.purchaseFactor ?? 1) : 1);
+  /** What the server stores: stock-unit quantity and a TRY unit price. */
+  const toStored = (l: DraftLine) => {
+    const factor = factorOf(l);
+    return { productId: l.productId, qty: Math.round(Number(l.qty) * factor * 10000) / 10000, price: Math.round((netPrice(l) * fx * 100) / factor) / 100, vat: 20 };
+  };
+
+  async function changeCurrency(next: string) {
+    setCurrency(next);
+    setRate("");
+    if (next === "TRY" || !LIVE) return;
+    try {
+      const rates = await api.get<{ rates: { code: string; selling: number | null }[] }>("/v1/exchange-rates");
+      const selling = rates.rates.find((r) => r.code === next)?.selling;
+      if (selling) setRate(String(selling));
+    } catch {
+      // The rate stays empty and must be typed in.
+    }
+  }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -74,7 +110,10 @@ function OrderDialog({ kind, open, onClose }: { kind: OrderKind; open: boolean; 
         warehouseId,
         note: note.trim(),
         quote: kind === "sales" && quote,
-        lines: lines.map((l) => ({ productId: l.productId, qty: Number(l.qty), price: netPrice(l), vat: 20 })),
+        validUntil: kind === "sales" && quote && validUntil ? validUntil : undefined,
+        currency,
+        exchangeRate: foreign ? fx : undefined,
+        lines: lines.map(toStored),
       });
       if (typeof id === "string") return navigate(`${copy.base}/${id}`);
       return id.then((created) => navigate(`${copy.base}/${created}`));
@@ -87,7 +126,14 @@ function OrderDialog({ kind, open, onClose }: { kind: OrderKind; open: boolean; 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
             <Label htmlFor="partner" className="text-xs">{copy.partner}</Label>
-            <Select id="partner" value={partnerId} onChange={(e) => setPartnerId(e.target.value)}>
+            <Select
+              id="partner"
+              value={partnerId}
+              onChange={(e) => {
+                setPartnerId(e.target.value);
+                if (kind === "sales") setLines((current) => current.map((l) => ({ ...l, discount: discountOf(e.target.value) })));
+              }}
+            >
               {partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
           </div>
@@ -97,6 +143,18 @@ function OrderDialog({ kind, open, onClose }: { kind: OrderKind; open: boolean; 
               {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </Select>
           </div>
+          <div className="space-y-1">
+            <Label htmlFor="currency" className="text-xs">Currency</Label>
+            <Select id="currency" value={currency} onChange={(e) => void changeCurrency(e.target.value)}>
+              {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
+            </Select>
+          </div>
+          {foreign && (
+            <div className="space-y-1">
+              <Label htmlFor="rate" className="text-xs">Rate (1 {currency} = ? TRY)</Label>
+              <Input id="rate" type="number" min="0" step="any" required value={rate} onChange={(e) => setRate(e.target.value)} />
+            </div>
+          )}
         </div>
         <fieldset className="space-y-2">
           <legend className="mb-1 text-xs font-medium">Lines</legend>
@@ -107,7 +165,7 @@ function OrderDialog({ kind, open, onClose }: { kind: OrderKind; open: boolean; 
                 value={line.productId}
                 onChange={(e) => {
                   const product = products.find((p) => p.id === e.target.value);
-                  patch(index, { productId: e.target.value, price: kind === "sales" ? String(product?.salePrice ?? "") : line.price });
+                  patch(index, { productId: e.target.value, price: kind === "sales" && !foreign ? String(product?.salePrice ?? "") : line.price, inPurchaseUnit: false });
                 }}
               >
                 {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -118,11 +176,24 @@ function OrderDialog({ kind, open, onClose }: { kind: OrderKind; open: boolean; 
               <Button variant="ghost" size="icon" className="size-8" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, i) => i !== index))}>
                 <Trash2 />
               </Button>
+              {kind === "purchase" && products.find((p) => p.id === line.productId)?.purchaseUnit && (() => {
+                const product = products.find((p) => p.id === line.productId)!;
+                return (
+                  <label className="col-span-5 flex items-center gap-2 text-xs text-muted-foreground">
+                    <input type="checkbox" checked={!!line.inPurchaseUnit} onChange={(e) => patch(index, { inPurchaseUnit: e.target.checked })} />
+                    Quantity and price per {product.purchaseUnit} (1 {product.purchaseUnit} = {qty(product.purchaseFactor ?? 1)} {product.unit})
+                    {line.inPurchaseUnit && <span className="num">→ {qty(toStored(line).qty)} {product.unit}</span>}
+                  </label>
+                );
+              })()}
             </div>
           ))}
           <div className="flex items-center justify-between">
             <Button variant="ghost" size="sm" onClick={() => setLines([...lines, blank()])}><Plus />Add line</Button>
-            <span className="text-xs text-muted-foreground">Excl. VAT <span className="num text-foreground">{money(total || 0)}</span> · 20% VAT (demo)</span>
+            <span className="text-xs text-muted-foreground">
+              Excl. VAT{" "}
+              <span className="num text-foreground">{foreign ? `${(total || 0).toFixed(2)} ${currency} ≈ ${money(total * fx || 0)}` : money(total || 0)}</span> · 20% VAT (demo)
+            </span>
           </div>
         </fieldset>
         <div className="space-y-1">
@@ -134,6 +205,12 @@ function OrderDialog({ kind, open, onClose }: { kind: OrderKind; open: boolean; 
             <input type="checkbox" checked={quote} onChange={(e) => setQuote(e.target.checked)} />
             Save as a quote (no stock is reserved until it is converted to an order)
           </label>
+        )}
+        {kind === "sales" && quote && (
+          <div className="space-y-1">
+            <Label htmlFor="valid-until" className="text-xs">Valid until (optional)</Label>
+            <Input id="valid-until" type="date" className="w-44" min={today()} value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
+          </div>
         )}
         {error && <ErrorNote>{error}</ErrorNote>}
         <ModalFooter onClose={onClose} submitLabel="Create" />
@@ -193,11 +270,13 @@ function FulfilDialog({ order, open, onClose }: { order: Order; open: boolean; o
   const copy = COPY[order.kind];
   const pending = order.lines.filter((l) => l.fulfilled < l.qty);
   const [values, setValues] = useState<Record<string, string>>({});
+  const [lots, setLots] = useState<Record<string, string>>({});
   const { error, clearError, submit } = useSubmit(onClose);
 
   useEffect(() => {
     if (!open) return;
     setValues(Object.fromEntries(pending.map((l) => [l.productId, String(l.qty - l.fulfilled)])));
+    setLots({});
     clearError();
     // Quantities reset to the remaining amount only when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -206,7 +285,7 @@ function FulfilDialog({ order, open, onClose }: { order: Order; open: boolean; o
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     submit(
-      () => fulfilOrder(order.id, Object.fromEntries(Object.entries(values).map(([key, value]) => [key, Number(value)]))),
+      () => fulfilOrder(order.id, Object.fromEntries(Object.entries(values).map(([key, value]) => [key, Number(value)])), lots),
       `${copy.action} saved. Stock and accounting were updated together.`,
     );
   }
@@ -220,14 +299,16 @@ function FulfilDialog({ order, open, onClose }: { order: Order; open: boolean; o
     >
       <form onSubmit={handleSubmit} className="space-y-3">
         {pending.map((line) => (
-          <div key={line.productId} className="grid grid-cols-[1fr_96px] items-center gap-3">
+          <div key={line.productId} className="grid grid-cols-[1fr_96px_96px] items-center gap-3">
             <Label htmlFor={line.productId} className="block text-[13px]">
               {productName(db, line.productId)}
               <span className="block text-xs font-normal text-muted-foreground">
                 Remaining {qty(line.qty - line.fulfilled)}
                 {order.kind === "sales" && ` · In stock ${qty(onHand(db, line.productId, order.warehouseId))}`}
+                {db.products.find((p) => p.id === line.productId)?.binLocation && ` · Bin ${db.products.find((p) => p.id === line.productId)?.binLocation}`}
               </span>
             </Label>
+            <Input aria-label={`Lot for ${productName(db, line.productId)}`} placeholder="Lot (optional)" maxLength={60} value={lots[line.productId] ?? ""} onChange={(e) => setLots({ ...lots, [line.productId]: e.target.value })} />
             <Input
               id={line.productId}
               type="number"
@@ -269,6 +350,7 @@ function OrderProgress({ db, order }: { db: Db; order: Order }) {
           { label: billed && billed < ordered ? "Partly invoiced" : "Invoiced", done: billed >= ordered, partial: billed > 0 },
           { label: "Paid", done: paid },
         ];
+  if (order.status === "Cancelled") return <p className="mb-4 rounded-md bg-muted px-3 py-2 text-[13px] text-muted-foreground">This order was cancelled{order.cancelReason ? `: ${order.cancelReason}` : "."}</p>;
   if (order.status === "Rejected") return <p className="mb-4 rounded-md bg-bad-soft px-3 py-2 text-[13px] text-bad">This purchase was rejected and will not move further.</p>;
   const current = steps.findIndex((step) => !step.done);
   return (
@@ -342,7 +424,7 @@ export function OrderDetailPage({ kind }: { kind: OrderKind }) {
   const { id } = useParams();
   const db = useDb();
   const { can } = useActor();
-  const [dialog, setDialog] = useState<"fulfil" | "approve" | "reject" | "return" | null>(null);
+  const [dialog, setDialog] = useState<"fulfil" | "approve" | "reject" | "return" | "cancel" | null>(null);
   const copy = COPY[kind];
   const order = db.orders.find((o) => o.id === id && o.kind === kind);
   if (!order) return <EmptyState title="Order not found" />;
@@ -353,12 +435,16 @@ export function OrderDetailPage({ kind }: { kind: OrderKind }) {
   const canInvoice = can("finance.write") && order.lines.some((l) => l.fulfilled > l.invoiced);
   const canReturn = can(kind === "sales" ? "sales.deliver" : "purchase.receive") && order.lines.some((l) => l.fulfilled > l.invoiced);
   const invoices = db.invoices.filter((i) => i.orderId === order.id);
+  const expired = order.status === "Quote" && !!order.validUntil && order.validUntil < today();
+  const canCancel = can(kind === "sales" ? "sales.write" : "purchase.write") && ["Quote", "Draft", "Approved", "Pending Approval"].includes(order.status) && order.fulfilments.length === 0;
 
   const lineColumns: Column<OrderLine>[] = [
     { header: "Product", cell: (l) => <span className="font-medium">{productName(db, l.productId)}</span> },
     { header: "Quantity", align: "right", mono: true, cell: (l) => qty(l.qty) },
     { header: kind === "sales" ? "Delivered" : "Received", align: "right", mono: true, cell: (l) => qty(l.fulfilled) },
+    { header: kind === "sales" ? "To deliver" : "To receive", align: "right", mono: true, cell: (l) => (l.qty - l.fulfilled > 0 ? <span className="text-warn">{qty(l.qty - l.fulfilled)}</span> : "—"), text: (l) => l.qty - l.fulfilled },
     { header: "Invoiced", align: "right", mono: true, cell: (l) => qty(l.invoiced), optional: true },
+    { header: "To invoice", align: "right", mono: true, cell: (l) => (l.fulfilled - l.invoiced > 0 ? qty(l.fulfilled - l.invoiced) : "—"), text: (l) => l.fulfilled - l.invoiced, optional: true },
     { header: "Unit price", align: "right", mono: true, cell: (l) => money(l.price), optional: true },
     { header: "Amount", align: "right", mono: true, cell: (l) => money(l.qty * l.price) },
   ];
@@ -371,11 +457,12 @@ export function OrderDetailPage({ kind }: { kind: OrderKind }) {
             <ArrowLeft className="size-3.5" />{copy.title}
           </Link>
         }
-        title={<span className="flex items-center gap-2.5">{order.id}<StatusBadge status={order.status} /></span>}
+        title={<span className="flex items-center gap-2.5">{order.id}<StatusBadge status={order.status} />{expired && <StatusBadge status="Expired" />}</span>}
         description={partnerName(db, order.partnerId)}
         actions={
           <>
-            {order.status === "Quote" && can("sales.write") && (
+            {canCancel && <Button variant="ghost" onClick={() => setDialog("cancel")}>Cancel order</Button>}
+            {order.status === "Quote" && can("sales.write") && !expired && (
               <Button onClick={() => attempt(() => confirmQuote(order.id, order.version), "Quote converted to an order.")}>Convert to order</Button>
             )}
             {canReturn && <Button variant="outline" onClick={() => setDialog("return")}>Return goods</Button>}
@@ -408,6 +495,10 @@ export function OrderDetailPage({ kind }: { kind: OrderKind }) {
               ["VAT (demo)", <span className="num">{money(total.vat)}</span>],
               ["Total", <span className="num">{money(total.gross)}</span>],
               ["Note", order.note || "—"],
+              ...(order.currency && order.currency !== "TRY"
+                ? [["Currency", <span className="num">{order.currency} · 1 {order.currency} = {order.exchangeRate} TRY · {(total.gross / (order.exchangeRate || 1)).toFixed(2)} {order.currency}</span>] as [string, React.ReactNode]]
+                : []),
+              ...(order.validUntil ? [["Valid until", date(order.validUntil)] as [string, string]] : []),
             ]}
           />
         </Card>
@@ -425,7 +516,7 @@ export function OrderDetailPage({ kind }: { kind: OrderKind }) {
                 {order.fulfilments.map((f) => (
                   <li key={f.id} className="border-b px-4 py-2.5 text-[13px] last:border-b-0">
                     <div className="flex justify-between gap-3"><span className="num font-medium">{f.id}</span><span className="text-xs text-muted-foreground">{date(f.date)} · {f.by}</span></div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">{f.lines.map((l) => `${productName(db, l.productId)} × ${qty(l.qty)}`).join(", ")}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{f.lines.map((l) => `${productName(db, l.productId)} × ${qty(l.qty)}${l.lot ? ` (lot ${l.lot})` : ""}`).join(", ")}</p>
                   </li>
                 ))}
                 {order.returns.map((r) => (
@@ -459,10 +550,22 @@ export function OrderDetailPage({ kind }: { kind: OrderKind }) {
             )}
           </Card>
         </div>
+        <AttachmentsPanel targetType="Order" targetId={order.id} canEdit={can(kind === "sales" ? "sales.write" : "purchase.write")} />
       </div>
 
       <FulfilDialog order={order} open={dialog === "fulfil"} onClose={() => setDialog(null)} />
       {dialog === "return" && <ReturnDialog order={order} onClose={() => setDialog(null)} />}
+      <FormDialog
+        open={dialog === "cancel"}
+        onClose={() => setDialog(null)}
+        title={`Cancel ${order.id}`}
+        description="Only orders without deliveries or receipts can be cancelled. The order stays in the list with its reason."
+        fields={[{ name: "reason", label: "Reason", type: "textarea", required: true }]}
+        submitLabel="Cancel order"
+        danger
+        success="Order cancelled."
+        onSubmit={(v) => cancelOrder(order.id, order.version, v.reason.trim())}
+      />
       <FormDialog
         open={dialog === "approve" || dialog === "reject"}
         onClose={() => setDialog(null)}

@@ -6,6 +6,7 @@ import { Input, Select, Textarea } from "@/components/ui/input";
 import { ErrorNote, useSubmit } from "@/components/ui/kit";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { t, tn } from "@/lib/i18n";
 
 export function Modal({
   open,
@@ -35,9 +36,9 @@ export function Modal({
         >
           <div className="flex items-start justify-between gap-3 border-b px-4 py-3">
             <div>
-              <Dialog.Title className="text-sm font-semibold">{title}</Dialog.Title>
+              <Dialog.Title className="text-sm font-semibold">{tn(title)}</Dialog.Title>
               {description && (
-                <Dialog.Description className="mt-0.5 text-xs text-muted-foreground">{description}</Dialog.Description>
+                <Dialog.Description className="mt-0.5 text-xs text-muted-foreground">{tn(description)}</Dialog.Description>
               )}
             </div>
             <Dialog.Close aria-label="Close" className="rounded p-1 hover:bg-muted">
@@ -55,10 +56,10 @@ export function ModalFooter({ onClose, submitLabel, danger }: { onClose: () => v
   return (
     <div className="mt-4 flex justify-end gap-2">
       <Button variant="ghost" onClick={onClose}>
-        Cancel
+        {t("Cancel")}
       </Button>
       <Button type="submit" variant={danger ? "destructive" : "default"}>
-        {submitLabel}
+        {t(submitLabel)}
       </Button>
     </div>
   );
@@ -139,7 +140,7 @@ export function FormDialog({
             return (
               <div key={field.name} className={cn("space-y-1", full && "col-span-2")}>
                 <Label htmlFor={field.name} className="text-xs font-medium">
-                  {field.label}
+                  {t(field.label)}
                 </Label>
                 {field.type === "select" ? (
                   <Select {...common}>

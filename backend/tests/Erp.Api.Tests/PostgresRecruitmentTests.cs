@@ -121,4 +121,34 @@ public sealed class PostgresRecruitmentTests
         var hired = await f.SendAsync<ApplicationDecisionInput, ApplicationDto>("HR Officer", $"/api/v1/applications/{strong.Id}/decision", new(shortlisted.Version, "Hired", "Offer accepted"));
         Assert.Equal("Hired", hired.Status);
     }
+    [PostgresFact]
+    public async Task Interview_is_scored_and_old_rejections_are_anonymized()
+    {
+        await using var f = await PostgresFixture.CreateAsync();
+        var posting = await f.SendAsync<JobPostingInput, JobPostingDto>("HR Officer", "/api/v1/job-postings", new(null, null, "Analyst", "Synthetic", "Open", 0, [new("SQL", [], 3, false)]));
+        var path = $"/api/v1/job-postings/{posting.Id}/applications";
+        async Task<ApplicationDto> Upload(string name) =>
+            await f.SendAsync<ApplicationInput, ApplicationDto>("HR Officer", path, new(name, name.ToLowerInvariant() + "@example.test", name + ".txt", Base64(Encoding.UTF8.GetBytes("Synthetic CV: SQL reports for " + name))));
+        var kept = await Upload("Kept"); var old = await Upload("Old");
+
+        // Scoring needs the Interview stage and a 1-5 score.
+        Assert.Equal(HttpStatusCode.Conflict, await f.StatusAsync("HR Officer", $"/api/v1/applications/{kept.Id}/evaluation", new EvaluationInput(kept.Version, 4, null)));
+        var interview = await f.SendAsync<ApplicationDecisionInput, ApplicationDto>("HR Officer", $"/api/v1/applications/{kept.Id}/decision", new(kept.Version, "Interview", null));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, await f.StatusAsync("HR Officer", $"/api/v1/applications/{kept.Id}/evaluation", new EvaluationInput(interview.Version, 6, null)));
+        var scored = await f.SendAsync<EvaluationInput, ApplicationDto>("HR Officer", $"/api/v1/applications/{kept.Id}/evaluation", new(interview.Version, 4, "Clear answers"));
+        Assert.Equal((4, "Clear answers"), (scored.InterviewScore, scored.InterviewNote));
+
+        await f.SendAsync<ApplicationDecisionInput, ApplicationDto>("HR Officer", $"/api/v1/applications/{old.Id}/decision", new(old.Version, "Rejected", "Missing experience"));
+        await f.Admin.Database.ExecuteSqlInterpolatedAsync($"UPDATE erp.job_applications SET created_at = {DateTimeOffset.UtcNow.AddDays(-400)} WHERE id = {old.Id}");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, await f.StatusAsync("HR Officer", "/api/v1/applications/anonymize", new RetentionInput(5)));
+        var result = await f.SendAsync<RetentionInput, RetentionResult>("HR Officer", "/api/v1/applications/anonymize", new(365));
+        Assert.Equal(1, result.Anonymized);
+        var row = await f.Admin.Set<JobApplication>().AsNoTracking().SingleAsync(x => x.Id == old.Id);
+        Assert.Equal(("Anonymized candidate", null, "", null), (row.CandidateName, row.Email, row.CvText, row.DecisionNote));
+        Assert.NotNull(row.AnonymizedAt);
+        Assert.Equal("Kept", (await f.Admin.Set<JobApplication>().AsNoTracking().SingleAsync(x => x.Id == kept.Id)).CandidateName);
+        using var hr = f.Client("HR Officer");
+        Assert.Equal(HttpStatusCode.Gone, (await hr.GetAsync($"/api/v1/applications/{old.Id}/file")).StatusCode);
+        Assert.Equal(0, (await f.SendAsync<RetentionInput, RetentionResult>("HR Officer", "/api/v1/applications/anonymize", new(365))).Anonymized);
+    }
 }

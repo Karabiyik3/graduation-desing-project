@@ -115,7 +115,7 @@ public sealed class HumanResourcesService(ErpDbContext db, TimeProvider time, No
         var leave = await db.Set<LeaveRequest>().Where(x => x.EmployeeId == employee.Id && x.Status == "Approved" && x.StartDate < next && x.EndDate >= first).ToArrayAsync(ct);
         for (var day = first; day < next; day = day.AddDays(1))
         {
-            if (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) continue;
+            if (!Holidays.IsWorkingDay(day)) continue;
             Rules.Require(entries.Any(x => x.Day == day && x.Kind == "Normal") || leave.Any(x => x.StartDate <= day && x.EndDate >= day),
                 "missing_payroll_inputs", "Every weekday needs reviewed normal time or approved leave in this demo policy.");
         }

@@ -23,6 +23,16 @@ additional_redirect_urls = ["http://127.0.0.1:5173"]
 enable_signup = false
 enable_anonymous_sign_ins = false
 
+# Two-step verification with an authenticator app (TOTP). Users turn it on under "Account security".
+# Restart Supabase after changing this. Set Erp:RequireMfaForPrivilegedRoles=true in the API to require it for
+# administrators and accountants.
+[auth.mfa]
+max_enrolled_factors = 10
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
 # "Continue with Google". Off until a Google OAuth web client exists; then export the two variables,
 # set enabled = true, restart Supabase and start the web client with VITE_GOOGLE_AUTH=true.
 # Authorised redirect URI in Google Cloud: http://127.0.0.1:54321/auth/v1/callback

@@ -214,7 +214,44 @@ public sealed class RecruitmentService(ErpDbContext db, CvTextExtractor extracto
         return Dto(application);
     }
 
+    /// <summary>Records the interviewer's score. Only an application in the Interview stage can be scored.</summary>
+    public async Task<ApplicationDto> EvaluateAsync(Guid id, EvaluationInput input, CancellationToken ct)
+    {
+        await db.LockAsync<JobApplication>([id], ct);
+        var application = Rules.Found(await db.Set<JobApplication>().FindAsync([id], ct));
+        Rules.Version(application.Version, input.ExpectedVersion);
+        Rules.Require(application.Status == "Interview", "invalid_application_status", "Only an application in the Interview stage can be scored.", 409);
+        Rules.Require(input.Score is >= 1 and <= 5, "invalid_interview_score", "Score the interview from 1 to 5.");
+        application.InterviewScore = input.Score;
+        application.InterviewNote = Rules.OptionalText(input.Note, 160);
+        await db.SaveChangesAsync(ct);
+        return Dto(application);
+    }
+
+    public const string AnonymizedName = "Anonymized candidate";
+
+    /// <summary>KVKK retention: clears name, e-mail, CV text and notes of rejected applications older than the cut-off.
+    /// The uploaded file row is immutable in the database; once anonymized it is no longer served.</summary>
+    public async Task<RetentionResult> AnonymizeAsync(RetentionInput input, CancellationToken ct)
+    {
+        Rules.Require(input.OlderThanDays is >= 30 and <= 3650, "invalid_retention", "Keep rejected applications for 30 to 3650 days.");
+        var cutoff = time.GetUtcNow().AddDays(-input.OlderThanDays);
+        var ids = await db.Set<JobApplication>().AsNoTracking()
+            .Where(x => x.Status == "Rejected" && x.AnonymizedAt == null && x.CreatedAt < cutoff).Select(x => x.Id).Take(500).ToArrayAsync(ct);
+        if (ids.Length == 0) return new(0);
+        await db.LockAsync<JobApplication>(ids, ct);
+        var rows = await db.Set<JobApplication>().Where(x => ids.Contains(x.Id)).ToListAsync(ct);
+        var now = time.GetUtcNow();
+        foreach (var x in rows)
+        {
+            x.CandidateName = AnonymizedName; x.Email = null; x.CvText = ""; x.DecisionNote = null;
+            x.InterviewNote = null; x.InterviewLocation = null; x.MeetingUrl = null; x.AnonymizedAt = now;
+        }
+        await db.SaveChangesAsync(ct);
+        return new(rows.Count);
+    }
+
     public static KeywordRule[] Keywords(JobPosting posting) => JsonSerializer.Deserialize<KeywordRule[]>(posting.Keywords, Json) ?? [];
     public static JobPostingDto Dto(JobPosting x, int applications) => new(x.Id, x.Title, x.Description, x.Status, x.MinScore, Keywords(x), x.Version, x.CreatedAt, applications);
-    public static ApplicationDto Dto(JobApplication x) => new(x.Id, x.PostingId, x.CandidateName, x.Email, x.FileName, x.FileSize, x.ExtractionStatus, x.Status, x.Score, x.Version, x.CreatedAt, x.Band, x.Recommendation, x.DecisionNote, x.InterviewStart, x.InterviewEnd, x.InterviewLocation, x.MeetingUrl);
+    public static ApplicationDto Dto(JobApplication x) => new(x.Id, x.PostingId, x.CandidateName, x.Email, x.FileName, x.FileSize, x.ExtractionStatus, x.Status, x.Score, x.Version, x.CreatedAt, x.Band, x.Recommendation, x.DecisionNote, x.InterviewStart, x.InterviewEnd, x.InterviewLocation, x.MeetingUrl, x.InterviewScore, x.InterviewNote, x.AnonymizedAt);
 }

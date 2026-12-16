@@ -20,6 +20,12 @@ public sealed class ReferenceService(ErpDbContext db)
         product.Code = Rules.Text(input.Code, 40); product.Name = Rules.Text(input.Name); product.Unit = Rules.Text(input.Unit, 20);
         product.ReorderLevel = input.ReorderLevel; product.Active = input.Active;
         Rules.Nonnegative(input.SalePrice); Rules.Precision(input.SalePrice, 2); product.SalePrice = input.SalePrice;
+        product.BinLocation = Rules.OptionalText(input.BinLocation, 40);
+        product.PurchaseUnit = Rules.OptionalText(input.PurchaseUnit, 20);
+        Rules.Require(input.PurchaseFactor > 0 && input.PurchaseFactor <= 100000, "invalid_purchase_factor", "A purchase unit holds between 0 and 100000 stock units.");
+        Rules.Precision(input.PurchaseFactor, 4);
+        Rules.Require(product.PurchaseUnit is not null || input.PurchaseFactor == 1, "invalid_purchase_factor", "Name the purchase unit before setting its factor.");
+        product.PurchaseFactor = input.PurchaseFactor;
         if (input.Id is null) db.Add(product);
         await db.SaveChangesAsync(ct);
         return new(product.Id, product.Version);
@@ -49,6 +55,13 @@ public sealed class ReferenceService(ErpDbContext db)
         partner.Contact = System.Text.Json.JsonSerializer.Serialize(new { syntheticContact = input.Contact }); partner.Active = input.Active;
         Rules.Require(input.PaymentTermDays is >= 0 and <= 365, "invalid_payment_term", "Payment terms must be 0 to 365 days.");
         partner.TaxNumber = Rules.OptionalText(input.TaxNumber, 20); partner.City = Rules.OptionalText(input.City, 80); partner.PaymentTermDays = input.PaymentTermDays;
+        Rules.Nonnegative(input.CreditLimit); Rules.Precision(input.CreditLimit, 2);
+        Rules.Require(input.CreditLimit == 0 || input.Kind == "Customer", "invalid_credit_limit", "Only customers have a credit limit.");
+        partner.CreditLimit = input.CreditLimit;
+        Rules.Require(input.DiscountRate is >= 0 and <= 0.5m, "invalid_discount", "The discount must be between 0 and 50 %.");
+        Rules.Precision(input.DiscountRate, 4);
+        Rules.Require(input.DiscountRate == 0 || input.Kind == "Customer", "invalid_discount", "Only customers have a sales discount.");
+        partner.DiscountRate = input.DiscountRate;
         if (input.Id is null) db.Add(partner);
         await db.SaveChangesAsync(ct);
         return new(partner.Id, partner.Version);

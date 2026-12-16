@@ -7,6 +7,11 @@ namespace Erp.Api.Modules;
 
 public sealed class FinanceService(ErpDbContext db, TimeProvider time)
 {
+    /// <summary>Invoice total minus payments and credit notes.</summary>
+    public async Task<decimal> OutstandingAsync(Invoice invoice, CancellationToken ct) =>
+        invoice.Total - await db.Set<Allocation>().Where(x => x.InvoiceId == invoice.Id).SumAsync(x => x.Amount, ct)
+        - await db.Set<CreditNote>().Where(x => x.InvoiceId == invoice.Id).SumAsync(x => x.Total, ct);
+
     public async Task<Guid> AccountAsync(string code, CancellationToken ct) => Rules.Found(await db.Set<Account>().SingleOrDefaultAsync(x => x.Code == code && x.Active, ct)).Id;
 
     public async Task<Journal> PostAsync(string sourceType, Guid sourceId, Guid requestId, IEnumerable<JournalItem> items, string reason, CancellationToken ct,
@@ -25,7 +30,7 @@ public sealed class FinanceService(ErpDbContext db, TimeProvider time)
         var journal = new Journal { SourceType = sourceType, SourceId = sourceId, RequestId = requestId, PostedAt = time.GetUtcNow(), Reason = Rules.Text(reason, 500), ReversalOf = reversalOf };
         journal.Reference = reference is null ? $"J-{journal.Id:N}" : Rules.Text(reference, 100);
         db.Add(journal);
-        db.AddRange(lines.Select(line => new JournalLine { JournalId = journal.Id, AccountId = line.AccountId, Debit = line.Debit, Credit = line.Credit }));
+        db.AddRange(lines.Select(line => new JournalLine { JournalId = journal.Id, AccountId = line.AccountId, Debit = line.Debit, Credit = line.Credit, CostCenter = Rules.OptionalText(line.CostCenter, 40) }));
         return journal;
     }
 
@@ -54,6 +59,19 @@ public sealed class FinanceService(ErpDbContext db, TimeProvider time)
         var reversal = await ReverseInternalAsync(original, input.Reason, requestId, ct);
         await db.SaveChangesAsync(ct);
         return new(reversal.Id);
+    }
+
+    /// <summary>Sets (or replaces) the budget of one account for one month.</summary>
+    public async Task<BudgetDto> BudgetAsync(BudgetInput input, CancellationToken ct)
+    {
+        Rules.Require(System.Text.RegularExpressions.Regex.IsMatch(input.Period ?? "", "^[0-9]{4}-(0[1-9]|1[0-2])$"), "invalid_period", "Use a month as yyyy-MM.");
+        Rules.Nonnegative(input.Amount); Rules.Precision(input.Amount, 2);
+        Rules.Require(await db.Set<Account>().AnyAsync(x => x.Id == input.AccountId && x.Active, ct), "invalid_account", "Choose an active account.");
+        var budget = await db.Set<Budget>().SingleOrDefaultAsync(x => x.AccountId == input.AccountId && x.Period == input.Period, ct);
+        if (budget is null) db.Add(budget = new Budget { AccountId = input.AccountId, Period = input.Period! });
+        budget.Amount = input.Amount;
+        await db.SaveChangesAsync(ct);
+        return new(budget.Id, budget.AccountId, budget.Period, budget.Amount, budget.Version);
     }
 
     public async Task<InvoiceResult> InvoiceAsync(InvoiceInput input, Guid requestId, CancellationToken ct)
@@ -120,8 +138,7 @@ public sealed class FinanceService(ErpDbContext db, TimeProvider time)
             Rules.Positive(allocation.Amount); Rules.Precision(allocation.Amount, 2);
             var invoice = Rules.Found(await db.Set<Invoice>().FindAsync([allocation.InvoiceId], ct));
             Rules.Require(invoice.PartnerId == partner.Id && invoice.Status == "Posted" && invoice.Kind == (partner.Kind == "Customer" ? "Sale" : "Purchase"), "invalid_payment_invoice", "The invoice is not eligible for this partner.");
-            var used = await db.Set<Allocation>().Where(x => x.InvoiceId == invoice.Id).SumAsync(x => x.Amount, ct);
-            Rules.Require(allocation.Amount <= invoice.Total - used, "excess_allocation", "Allocation exceeds the invoice balance.", 409);
+            Rules.Require(allocation.Amount <= await OutstandingAsync(invoice, ct), "excess_allocation", "Allocation exceeds the invoice balance.", 409);
             db.Add(new Allocation { PaymentId = payment.Id, InvoiceId = invoice.Id, Amount = allocation.Amount });
         }
         var total = input.Allocations.Sum(x => x.Amount);
@@ -133,5 +150,54 @@ public sealed class FinanceService(ErpDbContext db, TimeProvider time)
         payment.JournalId = (await PostAsync("Payment", payment.Id, requestId, lines, "Synthetic payment; no bank transfer", ct)).Id;
         db.Add(payment); await db.SaveChangesAsync(ct);
         return new(payment.Id, payment.JournalId, input.Amount, total, input.Amount - total);
+    }
+
+    public async Task<CreditNoteResult> CreditNoteAsync(Guid invoiceId, CreditNoteInput input, Guid requestId, InventoryService inventory, CancellationToken ct)
+    {
+        Rules.Items(input.Lines); Rules.Distinct(input.Lines.Select(x => x.ProductId));
+        var reason = Rules.Text(input.Reason, 160);
+        await db.LockAsync<Invoice>([invoiceId], ct);
+        var invoice = Rules.Found(await db.Set<Invoice>().FindAsync([invoiceId], ct));
+        Rules.Require(invoice.Kind == "Sale" && invoice.Status == "Posted", "invalid_credit_source", "Credit notes are issued against posted sales invoices.", 409);
+        var invoiceLines = await db.Set<InvoiceLine>().Where(x => x.InvoiceId == invoiceId).ToArrayAsync(ct);
+        var note = new CreditNote { Number = Rules.Text(input.Number, 80), InvoiceId = invoiceId, PartnerId = invoice.PartnerId, Reason = reason, RequestId = requestId, WarehouseId = input.ReturnWarehouseId };
+        var changes = new List<StockChange>();
+        foreach (var item in input.Lines)
+        {
+            Rules.Positive(item.Quantity); Rules.Precision(item.Quantity);
+            var source = Rules.Found(invoiceLines.SingleOrDefault(x => x.ProductId == item.ProductId));
+            var credited = await (from l in db.Set<CreditNoteLine>() join n in db.Set<CreditNote>() on l.CreditNoteId equals n.Id
+                where n.InvoiceId == invoiceId && l.ProductId == item.ProductId select l.Quantity).SumAsync(ct);
+            Rules.Require(item.Quantity <= source.Quantity - credited, "excess_credit_quantity", "The credit exceeds the invoiced quantity not yet credited.", 409);
+            var value = Rules.LineTotal(item.Quantity, source.UnitPrice, source.DemoTaxRate);
+            decimal unitCost = 0;
+            if (input.ReturnWarehouseId is { } warehouse)
+            {
+                // Goods come back at the cost they left with: the order's delivery stock lines for this product.
+                var issued = await (from line in db.Set<StockLine>() join delivery in db.Set<Delivery>() on line.MovementId equals delivery.MovementId
+                    where delivery.OrderId == invoice.OrderId && line.ProductId == item.ProductId select new { line.SignedQuantity, line.SignedValue }).ToArrayAsync(ct);
+                var quantity = -issued.Sum(x => x.SignedQuantity);
+                unitCost = quantity > 0 ? decimal.Round(-issued.Sum(x => x.SignedValue) / quantity, 4) : 0;
+                changes.Add(new(item.ProductId, warehouse, item.Quantity, Rules.Money(item.Quantity * unitCost)));
+            }
+            note.Net += value.Net; note.Tax += value.Tax;
+            db.Add(new CreditNoteLine { CreditNoteId = note.Id, ProductId = item.ProductId, Quantity = item.Quantity, UnitPrice = source.UnitPrice, DemoTaxRate = source.DemoTaxRate,
+                Net = value.Net, Tax = value.Tax, UnitCost = unitCost });
+        }
+        note.Total = note.Net + note.Tax; Rules.Positive(note.Total);
+        var outstanding = await OutstandingAsync(invoice, ct);
+        Rules.Require(note.Total <= outstanding, "excess_credit", "The credit note exceeds the unpaid invoice balance; refunds of paid amounts are not supported.", 409);
+        // One request posts one journal: the revenue reversal and, for returned goods, the stock value back from cost of sales.
+        var items = new List<JournalItem> { new(await AccountAsync("REVENUE", ct), note.Net, 0), new(await AccountAsync("OUTPUT_TAX", ct), note.Tax, 0), new(await AccountAsync("AR", ct), 0, note.Total) };
+        if (changes.Count > 0)
+        {
+            var posting = await inventory.PostAsync("Return", "CreditNote", note.Id, requestId, changes.ToArray(), reason, ct);
+            note.MovementId = posting.Movement.Id;
+            var value = posting.Lines.Sum(x => x.SignedValue);
+            if (value > 0) items.AddRange([new(await AccountAsync("INVENTORY", ct), value, 0), new(await AccountAsync("COGS", ct), 0, value)]);
+        }
+        note.JournalId = (await PostAsync("CreditNote", note.Id, requestId, items, reason, ct)).Id;
+        db.Add(note); await db.SaveChangesAsync(ct);
+        return new(note.Id, note.JournalId, note.MovementId, note.Net, note.Tax, note.Total, outstanding - note.Total);
     }
 }

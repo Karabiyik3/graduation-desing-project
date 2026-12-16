@@ -122,5 +122,14 @@ export function createBaseDb(): Db {
       { id: "NAK-001", date: "2026-10-20", vehicle: "34 DMO 01", route: "Ankara → Kırıkkale → Ankara", km: 200, litersPer100: 8, observationId: "ENJ-004" },
     ],
     audit: [],
+    creditNotes: [],
+    workCenters: [
+      { id: "IST-01", name: "Assembly line", hoursPerDay: 8, active: true },
+      { id: "IST-02", name: "Packing", hoursPerDay: 16, active: true },
+    ],
+    inspections: [],
+    purchaseRequests: [],
+    budgets: [],
+    attachments: [],
   };
 }

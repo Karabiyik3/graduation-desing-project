@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Plus, Printer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,8 +8,10 @@ import { Modal, ModalFooter } from "@/components/ui/dialogs";
 import { Input, Select } from "@/components/ui/input";
 import { Badge, DefinitionList, EmptyState, ErrorNote, PageHeader, Stat, StatGrid, StatusBadge, Tabs, attempt, useSubmit, useTab } from "@/components/ui/kit";
 import { Label } from "@/components/ui/label";
-import { accountName, invoiceOpen, invoicePaid, invoiceStatus, linesTotal, partnerName, paymentUnallocated } from "@/data/selectors";
-import { allocatePayment, postManualJournal, recordPayment, reverseJournal, today, useDb } from "@/data/store";
+import { parseBankCsv, reconcile, type StatementLine } from "@/data/reports";
+import { accountName, invoiceCredited, invoiceOpen, productName, warehouseName, invoicePaid, invoiceStatus, linesTotal, partnerName, paymentUnallocated } from "@/data/selectors";
+import { AttachmentsPanel } from "@/components/attachments";
+import { allocatePayment, invoiceLineProduct, issueCreditNote, postManualJournal, recordPayment, reverseJournal, today, useDb } from "@/data/store";
 import type { Account, Invoice, InvoiceLine, Journal, Payment } from "@/data/types";
 import { useActor } from "@/hooks/use-auth";
 import { date, money, qty, round2 } from "@/lib/format";
@@ -42,6 +44,8 @@ export function InvoicesPage() {
 export function InvoiceDetailPage() {
   const { id } = useParams();
   const db = useDb();
+  const { can } = useActor();
+  const [crediting, setCrediting] = useState(false);
   const invoice = db.invoices.find((i) => i.id === id);
   if (!invoice) return <EmptyState title="Invoice not found" />;
   const total = linesTotal(invoice.lines);
@@ -54,13 +58,20 @@ export function InvoiceDetailPage() {
     { header: "Net", align: "right", mono: true, cell: (l) => money(l.qty * l.price) },
   ];
   const orderPath = `/${invoice.kind === "sales" ? "sales" : "purchasing"}/${invoice.orderId}`;
+  const credits = db.creditNotes.filter((c) => c.invoiceId === invoice.id);
+  const canCredit = invoice.kind === "sales" && can("finance.write") && invoiceOpen(db, invoice) > 0;
   return (
     <>
       <PageHeader
         back={<Link to="/invoices" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground print:hidden"><ArrowLeft className="size-3.5" />Invoices</Link>}
         title={<span className="flex items-center gap-2.5">{invoice.id}<StatusBadge status={invoiceStatus(db, invoice, today())} /></span>}
         description={partnerName(db, invoice.partnerId)}
-        actions={<Button variant="outline" onClick={() => window.print()}><Printer />Print / PDF</Button>}
+        actions={
+          <>
+            {canCredit && <Button variant="outline" onClick={() => setCrediting(true)}>Credit note</Button>}
+            <Button variant="outline" onClick={() => window.print()}><Printer />Print / PDF</Button>
+          </>
+        }
       />
       <div className="space-y-4">
         <Card>
@@ -74,6 +85,7 @@ export function InvoiceDetailPage() {
               ["VAT (demo)", <span className="num">{money(total.vat)}</span>],
               ["Total", <span className="num">{money(total.gross)}</span>],
               ["Outstanding", <span className="num">{money(invoiceOpen(db, invoice))}</span>],
+              ...(credits.length ? [["Credited", <span className="num">{money(invoiceCredited(db, invoice))}</span>] as [string, ReactNode]] : []),
             ]}
           />
         </Card>
@@ -81,6 +93,19 @@ export function InvoiceDetailPage() {
           <CardHeader title="Lines" />
           <DataTable caption="Invoice lines" columns={columns} rows={invoice.lines} rowKey={(l) => l.description} />
         </Card>
+        {credits.length > 0 && (
+          <Card>
+            <CardHeader title="Credit notes" />
+            <ul>
+              {credits.map((c) => (
+                <li key={c.id} className="border-b px-4 py-2.5 text-[13px] last:border-b-0">
+                  <div className="flex justify-between gap-3"><span><span className="num font-medium">{c.id}</span><span className="ml-2 text-xs text-muted-foreground">{date(c.date)}</span></span><span className="num">{money(c.total)}</span></div>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{c.lines.map((l) => `${productName(db, l.productId)} × ${qty(l.qty)}`).join(", ")} · {c.reason}{c.warehouseId ? ` · returned to ${warehouseName(db, c.warehouseId)}` : ""}</p>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
         <Card>
           <CardHeader title="Payment allocations" description={`Paid ${money(invoicePaid(db, invoice))}`} />
           {allocations.length === 0 ? (
@@ -97,7 +122,56 @@ export function InvoiceDetailPage() {
           )}
         </Card>
       </div>
+      <div className="mt-4"><AttachmentsPanel targetType="Invoice" targetId={invoice.id} canEdit={can("finance.write")} /></div>
+      {crediting && <CreditNoteDialog invoice={invoice} onClose={() => setCrediting(false)} />}
     </>
+  );
+}
+
+function CreditNoteDialog({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
+  const db = useDb();
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState("");
+  const [warehouseId, setWarehouseId] = useState("");
+  const { error, submit } = useSubmit(onClose);
+  const credited = (productId: string) => db.creditNotes.filter((c) => c.invoiceId === invoice.id).flatMap((c) => c.lines).filter((l) => l.productId === productId).reduce((s, l) => s + l.qty, 0);
+  const rows = invoice.lines.map((l) => ({ ...l, productId: invoiceLineProduct(db, l) })).filter((l) => l.productId);
+  const total = linesTotal(rows.map((r) => ({ qty: Number(quantities[r.productId]) || 0, price: r.price, vat: r.vat }))).gross;
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    submit(() => issueCreditNote(invoice.id, Object.fromEntries(Object.entries(quantities).map(([k, v]) => [k, Number(v) || 0])), reason, warehouseId || undefined), "Credit note issued.");
+  }
+
+  return (
+    <Modal open onClose={onClose} wide title={`Credit note · ${invoice.id}`} description={`Open balance ${money(invoiceOpen(db, invoice))}. The credit cannot exceed the unpaid amount.`}>
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <div className="space-y-1.5">
+          {rows.map((r) => (
+            <div key={r.productId} className="grid grid-cols-[1fr_110px] items-center gap-3">
+              <Label htmlFor={`cn-${r.productId}`} className="text-[13px] font-normal">{r.description}<span className="ml-2 text-xs text-muted-foreground">invoiced {qty(r.qty)}, credited {qty(credited(r.productId))} · {money(r.price)}</span></Label>
+              <Input id={`cn-${r.productId}`} type="number" min="0" max={r.qty - credited(r.productId)} step="any" value={quantities[r.productId] ?? ""} onChange={(e) => setQuantities({ ...quantities, [r.productId]: e.target.value })} />
+            </div>
+          ))}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label htmlFor="cn-reason" className="text-xs">Reason</Label>
+            <Input id="cn-reason" required value={reason} onChange={(e) => setReason(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="cn-wh" className="text-xs">Goods returned to</Label>
+            <Select id="cn-wh" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
+              <option value="">No goods returned (price correction)</option>
+              {db.warehouses.filter((w) => w.active).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </Select>
+          </div>
+        </div>
+        <p className="text-right text-xs text-muted-foreground">Credit incl. VAT <span className="num text-foreground">{money(total)}</span></p>
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <ModalFooter onClose={onClose} submitLabel="Issue credit note" danger />
+      </form>
+    </Modal>
   );
 }
 
@@ -190,6 +264,7 @@ export function PaymentsPage() {
   const db = useDb();
   const { can } = useActor();
   const [dialog, setDialog] = useState<Payment | "new" | null>(null);
+  const [tab, setTab] = useTab("list");
   const writable = can("finance.write");
   const columns: Column<Payment>[] = [
     { header: "No", cell: (p) => p.id, mono: true, sort: (p) => p.id },
@@ -212,9 +287,10 @@ export function PaymentsPage() {
         description="Allocation is limited to the remaining amount of both the payment and the invoice. No bank transfers are made."
         actions={writable && <Button onClick={() => setDialog("new")}><Plus />New record</Button>}
       />
-      <Card>
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: "list", label: "Payments" }, { id: "bank", label: "Bank reconciliation" }]} />
+      {tab === "bank" ? <BankReconciliation /> : <Card>
         <DataTable caption="Payments" columns={columns} rows={db.payments} rowKey={(p) => p.id} search={(p) => `${p.id} ${partnerName(db, p.partnerId)}`} searchPlaceholder="Search no. or partner" />
-      </Card>
+      </Card>}
       {dialog && <PaymentDialog key={dialog === "new" ? "new" : dialog.id} existing={dialog === "new" ? undefined : dialog} onClose={() => setDialog(null)} />}
     </>
   );
@@ -222,7 +298,7 @@ export function PaymentsPage() {
 
 function JournalDialog({ onClose }: { onClose: () => void }) {
   const db = useDb();
-  const blank = { account: db.accounts[0].code, debit: "", credit: "" };
+  const blank = { account: db.accounts[0].code, debit: "", credit: "", costCenter: "" };
   const [description, setDescription] = useState("");
   const [lines, setLines] = useState([blank, { ...blank, account: db.accounts[1].code }]);
   const { error, submit } = useSubmit(onClose);
@@ -232,7 +308,7 @@ function JournalDialog({ onClose }: { onClose: () => void }) {
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    submit(() => postManualJournal(description.trim(), lines.map((l) => ({ account: l.account, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0 }))), "Journal entry saved.");
+    submit(() => postManualJournal(description.trim(), lines.map((l) => ({ account: l.account, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, costCenter: l.costCenter.trim() || undefined }))), "Journal entry saved.");
   }
 
   return (
@@ -244,16 +320,20 @@ function JournalDialog({ onClose }: { onClose: () => void }) {
         </div>
         <div className="space-y-1.5">
           {lines.map((line, index) => (
-            <div key={index} className="grid grid-cols-[1fr_92px_92px_32px] gap-1.5">
+            <div key={index} className="grid grid-cols-[1fr_92px_92px_110px_32px] gap-1.5">
               <Select aria-label="Account" value={line.account} onChange={(e) => patch(index, { account: e.target.value })}>
                 {db.accounts.map((a) => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}
               </Select>
               <Input aria-label="Debit" placeholder="Debit" type="number" min="0" step="0.01" value={line.debit} onChange={(e) => patch(index, { debit: e.target.value })} />
               <Input aria-label="Credit" placeholder="Credit" type="number" min="0" step="0.01" value={line.credit} onChange={(e) => patch(index, { credit: e.target.value })} />
+              <Input aria-label="Cost center" placeholder="Cost center" maxLength={40} list="cost-centers" value={line.costCenter} onChange={(e) => patch(index, { costCenter: e.target.value })} />
               <Button variant="ghost" size="icon" className="size-8" aria-label="Remove line" disabled={lines.length <= 2} onClick={() => setLines(lines.filter((_, i) => i !== index))}><Trash2 /></Button>
             </div>
           ))}
         </div>
+        <datalist id="cost-centers">
+          {[...new Set([...db.employees.map((e) => e.department).filter(Boolean), ...db.journals.flatMap((j) => j.lines.map((l) => l.costCenter ?? "")).filter(Boolean)])].map((c) => <option key={c} value={c} />)}
+        </datalist>
         <div className="flex items-center justify-between">
           <Button variant="ghost" size="sm" onClick={() => setLines([...lines, blank])}><Plus />Add line</Button>
           <span className={debit === credit ? "text-xs text-muted-foreground" : "text-xs text-bad"}>
@@ -337,7 +417,7 @@ export function AccountingPage() {
             <tbody>
               {selected.lines.map((line, index) => (
                 <tr key={index} className="border-b last:border-b-0">
-                  <td className="py-1.5"><span className="num mr-2">{line.account}</span>{accountName(db, line.account)}</td>
+                  <td className="py-1.5"><span className="num mr-2">{line.account}</span>{accountName(db, line.account)}{line.costCenter && <span className="ml-2"><Badge>{line.costCenter}</Badge></span>}</td>
                   <td className="num py-1.5 text-right">{line.debit ? money(line.debit) : "—"}</td>
                   <td className="num py-1.5 text-right">{line.credit ? money(line.credit) : "—"}</td>
                 </tr>
@@ -354,5 +434,65 @@ export function AccountingPage() {
         </Modal>
       )}
     </>
+  );
+}
+
+/** Read-only check of a bank statement export against recorded bank payments. Nothing is posted from here. */
+function BankReconciliation() {
+  const db = useDb();
+  const [parsed, setParsed] = useState<{ lines: StatementLine[]; errors: string[] } | null>(null);
+  const result = parsed ? reconcile(db, parsed.lines) : null;
+  const matched = result?.matches.filter((m) => m.payment).length ?? 0;
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader title="Bank statement" description="Upload a CSV with date, description and amount (incoming positive, outgoing negative). Lines are matched to bank payments with the same amount within 3 days." />
+        <div className="flex flex-wrap items-center gap-3 p-3">
+          <Input aria-label="Statement CSV" type="file" accept=".csv,text/csv" className="w-72" onChange={(e) => { const file = e.target.files?.[0]; if (file) void file.text().then((t) => setParsed(parseBankCsv(t))); }} />
+          {parsed && <span className="text-xs text-muted-foreground">{parsed.lines.length} line(s) read · {matched} matched · {parsed.lines.length - matched} not in the ERP</span>}
+        </div>
+        {parsed?.errors.length ? <p className="px-3 pb-3 text-xs text-bad">{parsed.errors.slice(0, 5).join(" · ")}</p> : null}
+      </Card>
+      {result && (
+        <>
+          <StatGrid count={3}>
+            <Stat label="Matched lines" value={matched} />
+            <Stat label="Statement lines not recorded" value={result.matches.length - matched} tone={result.matches.length - matched ? "warn" : undefined} />
+            <Stat label="ERP bank payments not on the statement" value={result.unrecorded.length} tone={result.unrecorded.length ? "warn" : undefined} />
+          </StatGrid>
+          <Card>
+            <DataTable<(typeof result.matches)[number]>
+              caption="Statement matching"
+              columns={[
+                { header: "Row", cell: (m) => m.line.index, mono: true },
+                { header: "Date", cell: (m) => date(m.line.date), mono: true },
+                { header: "Description", cell: (m) => m.line.description },
+                { header: "Amount", align: "right", mono: true, cell: (m) => money(m.line.amount) },
+                { header: "ERP payment", cell: (m) => (m.payment ? <span className="num">{m.payment.id} · {partnerName(db, m.payment.partnerId)}</span> : <Badge tone="warn">Not recorded</Badge>), text: (m) => m.payment?.id ?? "Not recorded" },
+              ]}
+              rows={result.matches}
+              rowKey={(m) => String(m.line.index)}
+              pageSize={20}
+            />
+          </Card>
+          {result.unrecorded.length > 0 && (
+            <Card>
+              <CardHeader title="Recorded in the ERP but missing from the statement" />
+              <DataTable<Payment>
+                caption="Unmatched ERP payments"
+                columns={[
+                  { header: "No", cell: (p) => p.id, mono: true },
+                  { header: "Date", cell: (p) => date(p.date), mono: true },
+                  { header: "Partner", cell: (p) => partnerName(db, p.partnerId) },
+                  { header: "Amount", align: "right", mono: true, cell: (p) => money(p.kind === "Collection" ? p.amount : -p.amount) },
+                ]}
+                rows={result.unrecorded}
+                rowKey={(p) => p.id}
+              />
+            </Card>
+          )}
+        </>
+      )}
+    </div>
   );
 }

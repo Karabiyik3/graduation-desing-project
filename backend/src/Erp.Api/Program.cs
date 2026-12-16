@@ -46,6 +46,8 @@ builder.Services.AddScoped<HumanResourcesService>();
 builder.Services.AddScoped<SustainabilityService>();
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<RecruitmentService>();
+builder.Services.AddScoped<PurchaseRequestService>();
+builder.Services.AddScoped<AttachmentService>();
 builder.Services.Configure<IntegrationOptions>(builder.Configuration.GetSection(IntegrationOptions.SectionName));
 builder.Services.AddScoped<Notifier>();
 builder.Services.AddSingleton<IMailSender, SmtpMailSender>();

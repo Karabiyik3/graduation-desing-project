@@ -23,6 +23,7 @@ public sealed class CommandExecutor(ErpDbContext db, ActorAccess access, TimePro
         {
             var actor = await access.RequireAsync(ct, permissions);
             db.ActorId = actor.Id;
+            db.Changes.Clear();
             authorize?.Invoke(actor);
             var hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { resourceKey, data = command.Data,
                 ownEmployee = operation == "RequestOwnLeave" ? actor.EmployeeId : null }, Json)));
@@ -42,8 +43,10 @@ public sealed class CommandExecutor(ErpDbContext db, ActorAccess access, TimePro
                 entry.Entity.CreatedBy = actor.Id;
             db.Add(new CommandRequest { ActorId = actor.Id, Operation = operation, RequestId = command.RequestId, PayloadHash = hash,
                 ResultReference = JsonSerializer.Serialize(result, Json), CreatedAt = time.GetUtcNow() });
-            db.Add(new AuditEvent { ActorId = actor.Id, Operation = operation, TargetType = "Command", RequestId = command.RequestId,
-                Outcome = "Succeeded", OccurredAt = time.GetUtcNow(), RedactedMetadata = "{}", CreatedBy = actor.Id });
+            var first = db.Changes.FirstOrDefault();
+            db.Add(new AuditEvent { ActorId = actor.Id, Operation = operation, TargetType = first?.Entity ?? "Command", TargetId = first?.Id, RequestId = command.RequestId,
+                Outcome = "Succeeded", OccurredAt = time.GetUtcNow(), CreatedBy = actor.Id,
+                RedactedMetadata = db.Changes.Count == 0 ? "{}" : JsonSerializer.Serialize(new { changes = db.Changes }, Json) });
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return result;
@@ -52,6 +55,7 @@ public sealed class CommandExecutor(ErpDbContext db, ActorAccess access, TimePro
         {
             try { await transaction.RollbackAsync(CancellationToken.None); } catch { /* A disconnected connection cannot roll back; preserve the original error. */ }
             db.ChangeTracker.Clear();
+            db.Changes.Clear();
             throw;
         }
     }
