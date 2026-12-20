@@ -17,7 +17,7 @@ Sunum Arda'nın MacBook M3 Pro'sunda yapılacak. Cevapları normalde Gemini veri
 
 ## 2. Projeyi kurma
 
-1. Depoyu çek, sunum dalına geç (ekibin karar verdiği dal; birleşmediyse `cem/local-llm-fallback`).
+1. Depoyu çek ve `main` dalında kal (projede tek dal var): `git checkout main && git pull`.
 2. VS Code → **File → Open Workspace from File** → `Erp.code-workspace`.
 3. Docker Desktop açıkken **Terminal → Run Task… → Yerel: ilk kurulum**. Supabase, yerel ayarlar, migration ve dokuz sentetik hesap hazırlanır.
 4. Giriş bilgileri Git dışındaki `.local/demo-accounts.json` dosyasındadır.
