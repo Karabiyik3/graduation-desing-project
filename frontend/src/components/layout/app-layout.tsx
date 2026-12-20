@@ -38,7 +38,7 @@ function SidebarContent({ collapsed, onNavigate }: { collapsed: boolean; onNavig
         return (
           <div key={group.label} className="mb-4">
             {!collapsed && (
-              <p className="mb-1 px-2.5 text-[11px] font-medium text-side-ink-2">{t(group.label)}</p>
+              <p className="mb-1 px-2.5 text-[11px] font-semibold text-side-ink-2">{t(group.label)}</p>
             )}
             {items.map((item) => (
               <NavLink
@@ -50,8 +50,8 @@ function SidebarContent({ collapsed, onNavigate }: { collapsed: boolean; onNavig
                 aria-label={t(item.label)}
                 className={({ isActive }) =>
                   cn(
-                    "mb-0.5 flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] hover:bg-side-hover hover:text-white",
-                    isActive && "bg-side-active font-medium text-white",
+                    "mb-0.5 flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium hover:bg-side-hover hover:text-white",
+                    isActive && "bg-side-active font-semibold text-white",
                     collapsed && "justify-center px-0",
                   )
                 }
@@ -80,7 +80,7 @@ function RoleSwitcher() {
           {initials}
         </span>
         <span className="hidden sm:block">
-          <span className="block text-[13px] leading-tight font-medium">{actor.name}</span>
+          <span className="block text-[13px] leading-tight font-semibold">{actor.name}</span>
           <span className="block text-[11px] leading-tight text-muted-foreground">{ROLE_LABELS[actor.role]}</span>
         </span>
         <ChevronsUpDown className="size-3.5 text-muted-foreground" aria-hidden />

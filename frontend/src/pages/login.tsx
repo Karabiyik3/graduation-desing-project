@@ -38,7 +38,7 @@ const HIGHLIGHTS = [
   { icon: Leaf, title: "Measured sustainability", text: "Energy per unit, with missing data never counted as zero." },
 ];
 
-const FIELD_CLASS = "h-12 rounded-lg border-transparent bg-muted px-4 text-sm";
+const FIELD_CLASS = "h-12 rounded-lg border-transparent bg-muted px-4 text-sm font-medium";
 
 /** Authentication only changes here once backend sign-in is ready. Error messages are shown to the user. */
 async function authenticate(
@@ -94,7 +94,7 @@ function LoginForm({ autoFocus, onDemo }: { autoFocus: boolean; onDemo: () => vo
       <h1 className="mb-8 text-center text-4xl font-semibold tracking-tight">Sign In</h1>
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="space-y-2">
-        <Label htmlFor="identifier" className="text-[13px] font-normal text-muted-foreground">
+        <Label htmlFor="identifier" className="text-[13px] font-semibold text-foreground/80">
           Username or email
         </Label>
         <Input
@@ -111,7 +111,7 @@ function LoginForm({ autoFocus, onDemo }: { autoFocus: boolean; onDemo: () => vo
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="password" className="text-[13px] font-normal text-muted-foreground">
+        <Label htmlFor="password" className="text-[13px] font-semibold text-foreground/80">
           Password
         </Label>
         <div className="relative">
